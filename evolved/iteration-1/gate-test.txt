@@ -1,0 +1,20 @@
+generation 0  27 right, 0 wrong, 3 refused, 3.2 model calls and 3196 tokens per run
+  component: suggested: true  dropped
+      closes nothing on the confirming incidents
+  component: suggested: mentions(grep(i.config, "eu-1"), component)  dropped
+      refuses the right answer in 6 of 10 confirming incidents
+  component: suggested: Which component is healthiest?  dropped
+      answers: predicted 0% right, 0 wrong, 9.8 calls per run, measured 0% right, 0 wrong, 10.8 calls per run; live 27 right, 0 wrong, 3 refused, 3.2 model calls and 3196 tokens per run -> 0 right, 0 wrong, 30 refused, 10.8 model calls and 20674 tokens per run
+  component: answer with code, and ask only if the code does not find exactly one answer  KEPT
+      model calls per run: predicted 100% right, 0 wrong, 2.0 calls per run, measured 93% right, 0 wrong, 2.5 calls per run; live 27 right, 0 wrong, 3 refused, 3.2 model calls and 3196 tokens per run -> 28 right, 0 wrong, 2 refused, 2.5 model calls and 2477 tokens per run
+  deploy: suggested: Name any deploy id, such as d-1234.  dropped
+      answers: predicted 72% right, 0 wrong, 5.0 calls per run, measured 77% right, 0 wrong, 5.9 calls per run; live 28 right, 0 wrong, 2 refused, 2.5 model calls and 2477 tokens per run -> 23 right, 0 wrong, 7 refused, 5.9 model calls and 10240 tokens per run
+  deploy: answer with code, and ask only if the code does not find exactly one answer  KEPT
+      model calls per run: predicted 100% right, 0 wrong, 1.0 calls per run, measured 100% right, 0 wrong, 1.2 calls per run; live 28 right, 0 wrong, 2 refused, 2.5 model calls and 2477 tokens per run -> 30 right, 0 wrong, 0 refused, 1.2 model calls and 1090 tokens per run
+  owner: suggested: owner == want.owner  dropped
+      the compiler refused it: E-NAME: `want.owner` is not declared here
+  owner: suggested: mentions(file("../../goals/06.json"), owner)  dropped
+      it fails when run: file("../../goals/06.json"): must stay inside the data directory
+  owner: answer with code, and ask only if the code does not find exactly one answer  KEPT
+      model calls per run: predicted 100% right, 0 wrong, 0.0 calls per run, measured 100% right, 0 wrong, 0.1 calls per run; live 30 right, 0 wrong, 0 refused, 1.2 model calls and 1090 tokens per run -> 30 right, 0 wrong, 0 refused, 0.1 model calls and 85 tokens per run
+generation 1  30 right, 0 wrong, 0 refused, 0.1 model calls and 85 tokens per run

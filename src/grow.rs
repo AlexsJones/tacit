@@ -103,7 +103,7 @@ impl Lab {
         let p = parse(text)?;
         let (mut out, t) = (vec![], seen.by.get(b).cloned().unwrap_or_default());
         let n = self.learn.len() as u64;
-        let history = format!("in {n} recorded runs `{b}` was right {} times, wrong {} and refused {}, using {} model calls", t.right, t.wrong, t.refused, t.turns);
+        let history = [(t.right, format!("{} of {n} right", t.right)), (t.wrong, format!("{} of {n} wrong", t.wrong)), (t.refused, format!("{} of {n} refused", t.refused))].into_iter().filter(|x| x.0 > 0).map(|x| x.1).collect::<Vec<_>>().join(", ");
         let mut ar = self.arenas(&p, b, &self.learn, seen)?;
         let before = holes(&ar);
         if before > 0 {
@@ -128,16 +128,16 @@ impl Lab {
             best.sort();
             for (left, _, c, op) in best.into_iter().take(3) {
                 out.push(Proposal { says: format!("{} `{c}`", if op == "add_check" { "also require" } else { "require" }), edit: json!({"op": op, "belief": b, "check": c}),
-                    because: format!("{history}; {} wrong answers per incident pass its checks", per(before, n)), predicted: json!({"wrong_answers_that_pass_per_incident": per(left, n)}) });
+                    because: format!("{} wrong words pass its checks; {history}", num(&json!(per(before, n)))), predicted: json!({"wrong_answers_that_pass_per_incident": per(left, n)}) });
             }
         }
         if !out.is_empty() { return Ok(out) }
         let settled = p.agents[0].body.iter().any(|s| matches!(&s.kind, Kind::Let { name, expr: Expr::Settle(..), .. } if name == b));
         if t.settled < n && (t.wrong + t.refused > 0 || t.turns > n) && !text.contains(&format!("{b}_source")) {
-            out.push(Proposal { says: "put the text its checks point at into the question".into(), edit: json!({"op": "explain", "belief": b}), because: history.clone(), predicted: Value::Null });
+            out.push(Proposal { says: "put the text its checks point to in the question".into(), edit: json!({"op": "explain", "belief": b}), because: format!("{history}, {} model calls", t.turns), predicted: Value::Null });
         }
         let sure = ar.iter().filter(|a| a.holes.is_empty()).count() as u64;
-        if !settled && sure * 2 >= n { out.push(Proposal { says: "answer with code, and ask only if the code does not find exactly one answer".into(), edit: json!({"op": "settle", "belief": b}), because: format!("in {sure} of {n} incidents only the right answer passes the checks; {history}"), predicted: Value::Null }) }
+        if !settled && sure * 2 >= n { out.push(Proposal { says: "answer with code, ask only if that fails".into(), edit: json!({"op": "settle", "belief": b}), because: format!("only the right answer passes, {sure} of {n}; {} model calls", t.turns), predicted: Value::Null }) }
         Ok(out)
     }
 
@@ -233,9 +233,9 @@ impl Lab {
     }
 }
 fn brief(v: &Value) -> String {
-    if v["wrong_answers_that_pass_per_incident"].is_number() { return format!("{} per incident", v["wrong_answers_that_pass_per_incident"]) }
+    if v["wrong_answers_that_pass_per_incident"].is_number() { return format!("{} wrong words pass", num(&v["wrong_answers_that_pass_per_incident"])) }
     let n = |k: &str| v[k].as_f64().unwrap_or(0.0);
-    format!("{:.0}% right, {} wrong, {} calls per run", n("right") / (n("right") + n("wrong") + n("refused")).max(1.0) * 100.0, v["wrong"], v["calls_per_run"])
+    format!("{:.0}% right, {}{} calls", n("right") / (n("right") + n("wrong") + n("refused")).max(1.0) * 100.0, if v["wrong"] == 0 { String::new() } else { format!("{} wrong, ", v["wrong"]) }, num(&v["calls_per_run"]))
 }
 
 /// Put back the program exactly as it was before the last kept edit.
@@ -257,7 +257,7 @@ pub fn undo(dir: &Path) -> Result<String, String> {
 
 fn num(v: &Value) -> String {
     let n = v.as_f64().unwrap_or(0.0);
-    if n < 100.0 { return if n.fract() == 0.0 { format!("{n:.0}") } else { format!("{n:.1}") } }
+    if n < 100.0 { return if n.fract() == 0.0 { format!("{n:.0}") } else { format!("{n:.2}").trim_end_matches('0').into() } }
     let d = format!("{n:.0}");
     d.chars().enumerate().flat_map(|(i, c)| if i > 0 && (d.len() - i) % 3 == 0 { vec![',', c] } else { vec![c] }).collect()
 }
@@ -265,8 +265,8 @@ fn num(v: &Value) -> String {
 fn worth(e: &Value) -> String {
     let (a, z) = (&e["live_before"], &e["live_after"]);
     let mut v = vec![];
-    if e["measured"]["was"].is_number() { v.push(format!("wrong words that pass {} → {} per incident", num(&e["measured"]["was"]), num(&e["measured"]["wrong_answers_that_pass_per_incident"]))) }
-    for (k, n) in [("right", "right"), ("wrong", "wrong"), ("calls_per_run", "model calls"), ("tokens_per_run", "tokens")] { if a[k] != z[k] { v.push(format!("{n} {} → {}", num(&a[k]), num(&z[k]))) } }
+    if e["measured"]["was"].is_number() { v.push(format!("wrong words {} → {}", num(&e["measured"]["was"]), num(&e["measured"]["wrong_answers_that_pass_per_incident"]))) }
+    for (k, n) in [("right", "right"), ("wrong", "wrong"), ("tokens_per_run", "tokens")] { if a[k] != z[k] || (k == "right" && !e["measured"]["was"].is_number()) { v.push(format!("{n} {} → {}", num(&a[k]), num(&z[k]))) } }
     v.join(", ")
 }
 /// One page for a person: what changed, why, and what it was worth.
@@ -284,25 +284,26 @@ pub fn report(dir: &Path) -> Result<String, String> {
         for r in x["programs"].as_array().into_iter().flatten() { o += &format!("| {} | {} | {} | {} | {} | {} |\n", r["name"].as_str().unwrap_or(""), r["right"], r["wrong"], r["refused"], num(&r["calls_per_run"]), num(&r["tokens_per_run"])) }
         o += "\n";
     }
-    o += &format!("## Generation by generation\n\nOn the {} incidents used to confirm edits:\n\n| Generation | Edits kept | Right | Wrong | Refused | Model calls per run | Tokens per run |\n|---|---|---|---|---|---|---|\n", a["confirm"]["incidents"]);
-    for g in &gens { let c = &g["confirm"]; o += &format!("| {} | {} | {} | {} | {} | {} | {} |\n", g["generation"], g["kept"].as_u64().unwrap_or(0), c["right"], c["wrong"], c["refused"], num(&c["calls_per_run"]), num(&c["tokens_per_run"])) }
-    o += &format!("\n## Every change, why, and what it was worth\n\nPredicted on {} incidents, then measured on {} others.\n\n| # | Question | Change | Why | Predicted | Measured | Worth |\n|---|---|---|---|---|---|---|\n", a["learn"]["incidents"], a["confirm"]["incidents"]);
-    for e in &edits { o += &format!("| {}{} | {} | {} | {} | {} | {} | {} |\n", e["id"], if gone.contains(&&e["id"]) { " (undone)" } else { "" }, e["belief"].as_str().unwrap_or(""), e["change"].as_str().unwrap_or(""), e["because"].as_str().unwrap_or(""), brief(&e["predicted"]), brief(&e["measured"]), worth(e)) }
-    if dropped.is_empty() { o += "\nEvery edit it tried was kept, so this run says nothing about whether bad edits get dropped.\n" }
+    o += &format!("## Generation by generation, on the {} incidents used to confirm edits\n\n| Generation | Edits kept | Right | Wrong | Refused | Model calls per run | Tokens per run |\n|---|---|---|---|---|---|---|\n", a["confirm"]["incidents"]);
+    for g in gens.iter().filter(|g| g["kept"] != 0) { let c = &g["confirm"]; o += &format!("| {} | {} | {} | {} | {} | {} | {} |\n", g["generation"], g["kept"].as_u64().unwrap_or(0), c["right"], c["wrong"], c["refused"], num(&c["calls_per_run"]), num(&c["tokens_per_run"])) }
+    o += &format!("\n## Every change, why, and what it was worth\n\nPredicted on {} incidents, then measured on {} others. Wrong words and tokens are per incident.\n\n| # | Question | Change | Why | Predicted | Measured, before → after |\n|---|---|---|---|---|---|\n", a["learn"]["incidents"], a["confirm"]["incidents"]);
+    for e in &edits { o += &format!("| {}{} | {} | {} | {} | {} | {} |\n", e["id"], if gone.contains(&&e["id"]) { " (undone)" } else { "" }, e["belief"].as_str().unwrap_or(""), e["change"].as_str().unwrap_or(""), e["because"].as_str().unwrap_or(""), brief(&e["predicted"]), worth(e)) }
+    if dropped.is_empty() { o += "\nEvery edit it tried was kept, so this run does not show whether bad edits get dropped.\n" }
     else { o += "\nTried and dropped:\n\n"; for e in &dropped { o += &format!("- `{}`, {}: {}\n", e["belief"].as_str().unwrap_or(""), e["change"].as_str().unwrap_or(""), e["verdict"].as_str().unwrap_or("")) } }
     let text = read(&dir.join("programs").join(format!("{}.tac", z["program"].as_str().unwrap_or(""))))?;
     let p = parse(&text)?;
-    o += "\n## How it answers now\n\n";
+    let (mut code, mut asks) = (vec![], vec![]);
     for s in &p.agents[0].body {
-        let Kind::Let { name, expr, .. } = &s.kind else { continue };
-        let checks = checks_of(&p, name).iter().map(|c| format!("`{}`", show_expr(c))).collect::<Vec<_>>().join(", ");
-        match expr {
-            Expr::Settle(b, _) => { if let Some(Kind::For { over, .. }) = b.first().map(|s| &s.kind) { o += &format!("- **{name}:** code tries each of `{}`. If exactly one passes every check, that is the answer. Otherwise it asks the model. Checks: {checks}\n", show_expr(over)) } }
-            Expr::Ask(_) => o += &format!("- **{name}:** asks the model. Checks: {checks}\n"),
+        match &s.kind {
+            Kind::Let { name, expr: Expr::Settle(b, _), .. } => if let Some(Kind::For { over: Expr::Call(_, a), .. }) = b.first().map(|s| &s.kind) { code.push(format!("**{name}** in `{}`", show_expr(&a[0]))) },
+            Kind::Let { name, expr: Expr::Ask(_), .. } => asks.push(format!("**{name}**")),
             _ => {}
         }
     }
-    o += &format!("\n## Check it yourself\n\n- The program: `{d}/current.tac`\n- Replay every recording with no model: `tacit replay {d}/runs/*.jsonl`\n- Take back the last change: `tacit undo {d}`\n");
+    o += "\n## How it answers now\n\n";
+    if !code.is_empty() { o += &format!("Code looks for {}. Unless exactly one word there passes every check, it asks the model.\n", code.join(", ")) }
+    if !asks.is_empty() { o += &format!("It always asks the model for {}.\n", asks.join(", ")) }
+    o += &format!("\n## Check it yourself\n\nThe program is `{d}/current.tac`. `tacit replay {d}/runs/*.jsonl` replays every recording with no model. `tacit undo {d}` takes back the last change.\n");
     Ok(o)
 }
 
