@@ -140,6 +140,17 @@ impl Lab {
         Ok(out)
     }
 
+    /// What the search would try next, without running anything.
+    pub fn preview(&self, file: &str) -> Result<(), String> {
+        let text = read(Path::new(file))?;
+        for b in beliefs(&parse(&text)?) {
+            let mut n = 0;
+            let q = self.propose(&text, &b, &Score::default(), &mut n)?;
+            println!("{b}: {n} checks considered");
+            for q in q { println!("  {}   predicted {}", q.says, q.predicted) }
+        }
+        Ok(())
+    }
     pub fn grow(&self, file: &str) -> Result<(), String> {
         for d in ["programs", "runs"] { std::fs::create_dir_all(self.out.join(d)).map_err(|e| e.to_string())? }
         if lineage(&self.out).iter().any(|e| !e["undo"].is_null()) { return Err(format!("{} has undone edits; use a new --out so that decision is kept", self.out.display())) }
