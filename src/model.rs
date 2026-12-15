@@ -32,7 +32,7 @@ impl Model {
                 Ok(Reply { tool: t["tool"].as_str().unwrap_or("").into(), args: t["args"].clone(), prompt: t["prompt"].as_u64().unwrap_or(0), cached: t["cached"].as_u64().unwrap_or(0), output: t["output"].as_u64().unwrap_or(0) })
             }
             Model::Live { url, seed } => {
-                let body = json!({"messages": msgs, "tools": tools, "tool_choice": "required", "temperature": 0, "seed": seed, "max_tokens": 600,
+                let body = json!({"messages": msgs, "tools": tools, "tool_choice": "required", "temperature": 0, "seed": seed, "max_tokens": 200,
                     "cache_prompt": true, "chat_template_kwargs": {"enable_thinking": false}});
                 let mut c = Command::new("curl").args(["-sS", "-m", "900", "-H", "Content-Type: application/json", "--data-binary", "@-", &format!("{url}/v1/chat/completions")])
                     .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;

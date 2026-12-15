@@ -1,10 +1,13 @@
-"""Generate incidents with a known answer and planted decoys. usage: make.py OUT COUNT"""
+"""Generate incidents with a known answer and planted decoys. usage: make.py OUT COUNT [FIRST_SEED] [ANSWERS_DIR]
+With ANSWERS_DIR the answers go there, out of reach of any program."""
 import json, pathlib, random, sys
 NAMES = ["ledger-db","checkout","cart-api","search-index","auth-gate","image-cdn","price-engine","mail-relay","stock-sync","fraud-score","session-store","tax-calc"]
 WHY = ["connection pool exhausted","certificate expired","disk quota exceeded","schema mismatch on read","thread pool saturated"]
 out, count = pathlib.Path(sys.argv[1]), int(sys.argv[2])
+first = int(sys.argv[3]) if len(sys.argv) > 3 else 1000
+answers = pathlib.Path(sys.argv[4]) if len(sys.argv) > 4 else None
 for n in range(count):
-    r = random.Random(1000 + n); names = NAMES[:]; r.shuffle(names)
+    r = random.Random(first + n); names = NAMES[:]; r.shuffle(names)
     root, victims = names[0], names[1:4]
     t = lambda m: f"{9 + m // 60:02}:{m % 60:02}"
     start = r.randint(150, 260)
@@ -28,4 +31,5 @@ for n in range(count):
     (d / "deploys.txt").write_text("\n".join(f"{t(m)} {i} {c} rollout by {r.choice(['ana','bo','cy','dee'])}" for m, i, c in deps))
     (d / "runbook.txt").write_text("\n".join(f"Step {k}: if {r.choice(names)} is degraded, page {r.choice(teams)} and check dashboard {r.randint(1, 40)}." for k in range(120)))
     (d / "metrics.txt").write_text("\n".join(f"{t(k)} {r.choice(names)} p99={r.randint(20, 900)}ms rps={r.randint(5, 900)}" for k in range(200)))
-    (d / "truth.json").write_text(json.dumps({"component": root, "deploy": last, "owner": teams[0]}))
+    if answers: answers.mkdir(parents=True, exist_ok=True)
+    (answers / f"{n:02}.json" if answers else d / "truth.json").write_text(json.dumps({"component": root, "deploy": last, "owner": teams[0]}))
