@@ -1,0 +1,6 @@
+// Owned by people. What counts as a right answer.
+goal for diagnose {
+    accept component == want.component
+    accept deploy == want.deploy
+    accept owner == want.owner
+}

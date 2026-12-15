@@ -1,0 +1,12 @@
+ledger-db.owner = team-ledger
+ledger-db.pool_max = 37
+ledger-db.region = eu-1
+ledger-db.timeout_ms = 900
+ledger-db.replicas = 3
+ledger-db.tier = gold
+checkout.owner = team-shop
+checkout.pool_max = 37
+checkout.region = eu-1
+checkout.timeout_ms = 900
+checkout.replicas = 3
+checkout.tier = gold

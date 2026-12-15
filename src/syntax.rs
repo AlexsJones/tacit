@@ -1,0 +1,253 @@
+//! Lexer, AST and parser.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ty { Text, Int, Bool, OneOf(Vec<String>) }
+impl std::fmt::Display for Ty {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Ty::Text => write!(f, "Text"), Ty::Int => write!(f, "Int"), Ty::Bool => write!(f, "Bool"),
+            Ty::OneOf(v) => write!(f, "{}", v.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>().join(" | ")),
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Label { Public, Local, Secret }
+#[derive(Clone, Debug)]
+pub enum Part { Lit(String), Ref(String) }
+#[derive(Clone, Debug)]
+pub enum Expr {
+    Str(Vec<Part>), Int(i64), Bool(bool), Ref(String),
+    Call(String, Vec<Expr>), Bin(String, Box<Expr>, Box<Expr>), Ask(Vec<Part>),
+}
+#[derive(Clone, Debug)]
+pub struct Field { pub name: String, pub label: Label, pub ty: Ty, pub init: Expr, pub src: String, pub line: usize }
+#[derive(Clone, Debug)]
+pub struct Context { pub name: String, pub fields: Vec<Field> }
+#[derive(Clone, Debug)]
+pub struct Check { pub expr: Expr, pub src: String }
+#[derive(Clone, Debug)]
+pub enum Kind {
+    Let { name: String, ty: Option<Ty>, expr: Expr, src: String },
+    Set { cell: String, expr: Expr },
+    Commit { name: String, checks: Vec<Check>, revise: u32 },
+}
+#[derive(Clone, Debug)]
+pub struct Stmt { pub line: usize, pub kind: Kind }
+#[derive(Clone, Debug)]
+pub struct Agent { pub name: String, pub param: String, pub ctx: String, pub budget: Option<usize>, pub body: Vec<Stmt>, pub line: usize }
+#[derive(Clone, Debug)]
+pub struct Test {
+    pub name: String, pub agent: String, pub with: Vec<(String, Expr)>, pub mocks: Vec<String>,
+    pub after: Vec<(usize, String, Expr)>, pub expects: Vec<Check>, pub line: usize,
+}
+/// Owned by people. Lives in its own file; programs cannot name `want.*`, and no mutation can touch it.
+#[derive(Clone, Debug)]
+pub struct Goal { pub agent: String, pub accept: Vec<Check> }
+#[derive(Clone, Debug, Default)]
+pub struct Program { pub contexts: Vec<Context>, pub agents: Vec<Agent>, pub tests: Vec<Test>, pub goals: Vec<Goal> }
+
+#[derive(Clone, Debug, PartialEq)]
+enum T { Id(String), Str(String), Int(i64), Sym(String), Eof }
+struct Tok { t: T, line: usize, start: usize, end: usize }
+
+fn lex(s: &str) -> Result<Vec<Tok>, String> {
+    let b = s.as_bytes();
+    let (mut i, mut line, mut out) = (0, 1, vec![]);
+    while i < b.len() {
+        let (start, c) = (i, b[i]);
+        if c == b'\n' { line += 1; i += 1; continue }
+        if c.is_ascii_whitespace() { i += 1; continue }
+        if s[i..].starts_with("//") { while i < b.len() && b[i] != b'\n' { i += 1 } continue }
+        let l0 = line;
+        let t = if c == b'"' {
+            i += 1;
+            let mut v = vec![];
+            loop {
+                match b.get(i) {
+                    None => return Err(format!("line {l0}: string is never closed")),
+                    Some(b'"') => { i += 1; break }
+                    Some(b'\\') => { v.push(match b.get(i + 1) { Some(b'n') => b'\n', Some(x) => *x, None => b'\\' }); i += 2 }
+                    Some(x) => { if *x == b'\n' { line += 1 } v.push(*x); i += 1 }
+                }
+            }
+            T::Str(String::from_utf8(v).map_err(|e| e.to_string())?)
+        } else if c.is_ascii_digit() {
+            while i < b.len() && b[i].is_ascii_digit() { i += 1 }
+            T::Int(s[start..i].parse().map_err(|_| format!("line {line}: number too large"))?)
+        } else if c.is_ascii_alphabetic() || c == b'_' {
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || (b[i] == b'.' && b.get(i + 1).is_some_and(|x| x.is_ascii_alphabetic()))) { i += 1 }
+            T::Id(s[start..i].into())
+        } else {
+            let two = s.get(i..i + 2).unwrap_or("");
+            let sym = if ["==", "!=", "<=", ">="].contains(&two) { two } else if b"{}():=,|<>".contains(&c) { &s[i..i + 1] }
+                else { return Err(format!("line {line}: unexpected character {:?}", s[i..].chars().next().unwrap())) };
+            i += sym.len();
+            T::Sym(sym.into())
+        };
+        out.push(Tok { t, line: l0, start, end: i });
+    }
+    out.push(Tok { t: T::Eof, line, start: s.len(), end: s.len() });
+    Ok(out)
+}
+
+fn parts(s: &str) -> Vec<Part> {
+    let (mut out, mut rest) = (vec![], s);
+    while let Some(a) = rest.find('{') {
+        let Some(z) = rest[a..].find('}') else { break };
+        if a > 0 { out.push(Part::Lit(rest[..a].into())) }
+        out.push(Part::Ref(rest[a + 1..a + z].trim().into()));
+        rest = &rest[a + z + 1..];
+    }
+    if !rest.is_empty() { out.push(Part::Lit(rest.into())) }
+    out
+}
+
+struct P<'a> { s: &'a str, t: Vec<Tok>, i: usize }
+type R<X> = Result<X, String>;
+impl P<'_> {
+    fn peek(&self) -> &T { &self.t[self.i].t }
+    fn line(&self) -> usize { self.t[self.i].line }
+    fn next(&mut self) -> T { let t = self.t[self.i].t.clone(); if self.i + 1 < self.t.len() { self.i += 1 } t }
+    fn is(&self, w: &str) -> bool { matches!(self.peek(), T::Id(x) | T::Sym(x) if x == w) }
+    fn eat(&mut self, w: &str) -> bool { let y = self.is(w); if y { self.next(); } y }
+    fn want(&mut self, w: &str) -> R<()> { if self.eat(w) { Ok(()) } else { Err(format!("line {}: expected `{w}`, found {:?}", self.line(), self.peek())) } }
+    fn id(&mut self) -> R<String> { let l = self.line(); match self.next() { T::Id(x) => Ok(x), x => Err(format!("line {l}: expected a name, found {x:?}")) } }
+    fn str(&mut self) -> R<String> { let l = self.line(); match self.next() { T::Str(x) => Ok(x), x => Err(format!("line {l}: expected a string, found {x:?}")) } }
+    fn int(&mut self) -> R<usize> { let l = self.line(); match self.next() { T::Int(x) => Ok(x as usize), x => Err(format!("line {l}: expected a number, found {x:?}")) } }
+    fn ty(&mut self) -> R<Ty> {
+        if let T::Str(_) = self.peek() {
+            let mut v = vec![self.str()?];
+            while self.eat("|") { v.push(self.str()?) }
+            return Ok(Ty::OneOf(v));
+        }
+        let l = self.line();
+        match self.id()?.as_str() { "Text" => Ok(Ty::Text), "Int" => Ok(Ty::Int), "Bool" => Ok(Ty::Bool), x => Err(format!("line {l}: unknown type `{x}` (Text, Int, Bool, or \"a\" | \"b\")")) }
+    }
+    fn expr(&mut self) -> R<Expr> {
+        let a = self.atom()?;
+        for op in ["==", "!=", "<=", ">=", "<", ">"] {
+            if self.eat(op) { return Ok(Expr::Bin(op.into(), Box::new(a), Box::new(self.atom()?))) }
+        }
+        Ok(a)
+    }
+    fn atom(&mut self) -> R<Expr> {
+        let l = self.line();
+        Ok(match self.next() {
+            T::Str(s) => Expr::Str(parts(&s)),
+            T::Int(i) => Expr::Int(i),
+            T::Id(x) if x == "true" || x == "false" => Expr::Bool(x == "true"),
+            T::Id(x) if x == "ask" => Expr::Ask(parts(&self.str()?)),
+            T::Id(x) if self.is("(") => {
+                self.next();
+                let mut a = vec![];
+                while !self.eat(")") { a.push(self.expr()?); if !self.is(")") { self.want(",")? } }
+                Expr::Call(x, a)
+            }
+            T::Id(x) => Expr::Ref(x),
+            x => return Err(format!("line {l}: expected a value, found {x:?}")),
+        })
+    }
+    fn spanned(&mut self) -> R<(Expr, String)> {
+        let a = self.t[self.i].start;
+        let e = self.expr()?;
+        Ok((e, self.s[a..self.t[self.i - 1].end].into()))
+    }
+    fn check(&mut self) -> R<Check> { let (expr, src) = self.spanned()?; Ok(Check { expr, src }) }
+    fn stmt(&mut self) -> R<Stmt> {
+        let line = self.line();
+        let kind = if self.eat("let") {
+            let name = self.id()?;
+            let ty = if self.eat(":") { Some(self.ty()?) } else { None };
+            self.want("=")?;
+            let (expr, src) = self.spanned()?;
+            Kind::Let { name, ty, expr, src }
+        } else if self.eat("commit") {
+            let (name, mut checks, mut revise) = (self.id()?, vec![], 0);
+            if self.eat("requires") { checks.push(self.check()?); while self.eat(",") { checks.push(self.check()?) } }
+            if self.eat("else") { self.want("revise")?; revise = self.int()? as u32 }
+            Kind::Commit { name, checks, revise }
+        } else { let cell = self.id()?; self.want("=")?; Kind::Set { cell, expr: self.expr()? } };
+        Ok(Stmt { line, kind })
+    }
+}
+
+pub fn parse(s: &str) -> Result<Program, String> {
+    let mut p = P { s, t: lex(s)?, i: 0 };
+    let mut g = Program::default();
+    while *p.peek() != T::Eof {
+        let line = p.line();
+        if p.eat("context") {
+            let name = p.id()?; p.want("{")?;
+            let mut fields = vec![];
+            while !p.eat("}") {
+                let line = p.line();
+                let label = if p.eat("secret") { Label::Secret } else if p.eat("local") { Label::Local } else { Label::Public };
+                let name = p.id()?; p.want(":")?; let ty = p.ty()?; p.want("=")?;
+                let (init, src) = p.spanned()?;
+                fields.push(Field { name, label, ty, init, src, line });
+            }
+            g.contexts.push(Context { name, fields });
+        } else if p.eat("agent") {
+            let name = p.id()?; p.want("(")?; let param = p.id()?; p.want(":")?; let ctx = p.id()?; p.want(")")?;
+            let budget = if p.eat("budget") { Some(p.int()?) } else { None };
+            p.want("{")?;
+            let mut body = vec![];
+            while !p.eat("}") { body.push(p.stmt()?) }
+            g.agents.push(Agent { name, param, ctx, budget, body, line });
+        } else if p.eat("test") {
+            let name = p.str()?; p.want("for")?; let agent = p.id()?; p.want("{")?;
+            let mut t = Test { name, agent, with: vec![], mocks: vec![], after: vec![], expects: vec![], line };
+            while !p.eat("}") {
+                if p.eat("with") { let c = p.id()?; p.want("=")?; t.with.push((c, p.expr()?)) }
+                else if p.eat("model") { t.mocks.push(p.str()?); while p.eat(",") { t.mocks.push(p.str()?) } }
+                else if p.eat("after") { p.want("ask")?; let n = p.int()?; let c = p.id()?; p.want("=")?; t.after.push((n, c, p.expr()?)) }
+                else { p.want("expect")?; t.expects.push(p.check()?) }
+            }
+            g.tests.push(t);
+        } else if p.eat("goal") {
+            p.want("for")?; let agent = p.id()?; p.want("{")?;
+            let mut accept = vec![];
+            while !p.eat("}") { p.want("accept")?; accept.push(p.check()?) }
+            g.goals.push(Goal { agent, accept });
+        } else { return Err(format!("line {line}: expected `context`, `agent` or `test`, found {:?}", p.peek())) }
+    }
+    Ok(g)
+}
+
+pub fn parse_check(s: &str) -> Result<Check, String> {
+    let mut p = P { s, t: lex(s)?, i: 0 };
+    let c = p.check()?;
+    if *p.peek() != T::Eof { return Err(format!("unexpected {:?} after the expression", p.peek())) }
+    Ok(c)
+}
+
+// --- the text view of a program ---
+fn quote(p: &[Part]) -> String {
+    let s: String = p.iter().map(|x| match x { Part::Lit(l) => l.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"), Part::Ref(r) => format!("{{{r}}}") }).collect();
+    format!("\"{s}\"")
+}
+pub fn show_expr(e: &Expr) -> String {
+    match e {
+        Expr::Str(p) => quote(p), Expr::Ask(p) => format!("ask {}", quote(p)), Expr::Int(i) => i.to_string(), Expr::Bool(b) => b.to_string(), Expr::Ref(r) => r.clone(),
+        Expr::Call(f, a) => format!("{f}({})", a.iter().map(show_expr).collect::<Vec<_>>().join(", ")),
+        Expr::Bin(o, a, b) => format!("{} {o} {}", show_expr(a), show_expr(b)),
+    }
+}
+/// Contexts and agents only: tests and goals are not part of what evolves.
+pub fn show(p: &Program) -> String {
+    let mut o = String::new();
+    for c in &p.contexts {
+        o += &format!("context {} {{\n", c.name);
+        for f in &c.fields { o += &format!("    {}{}: {} = {}\n", match f.label { Label::Public => "", Label::Local => "local ", Label::Secret => "secret " }, f.name, f.ty, show_expr(&f.init)) }
+        o += "}\n";
+    }
+    for a in &p.agents {
+        o += &format!("agent {}({}: {}) {{\n", a.name, a.param, a.ctx);
+        for s in &a.body { o += &match &s.kind {
+            Kind::Let { name, ty, expr, .. } => format!("    let {name}{} = {}\n", ty.as_ref().map_or(String::new(), |t| format!(": {t}")), show_expr(expr)),
+            Kind::Set { cell, expr } => format!("    {cell} = {}\n", show_expr(expr)),
+            Kind::Commit { name, checks, revise } => format!("    commit {name}{}{}\n", if checks.is_empty() { String::new() } else { format!(" requires {}", checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join(", ")) }, if *revise > 0 { format!(" else revise {revise}") } else { String::new() }),
+        } }
+        o += "}\n";
+    }
+    o
+}

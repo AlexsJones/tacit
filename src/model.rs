@@ -1,0 +1,52 @@
+//! The only source of nondeterminism. Everything a model does arrives as one `Reply`.
+use serde_json::{json, Value};
+use std::{collections::VecDeque, io::Write, process::{Command, Stdio}};
+
+#[derive(Clone, Debug)]
+pub struct Reply { pub tool: String, pub args: Value, pub prompt: u64, pub cached: u64, pub output: u64 }
+pub enum Model { Script(VecDeque<String>), Live { url: String, seed: u64 }, Replay(VecDeque<Value>) }
+
+pub fn hash(v: &Value) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in v.to_string().bytes() { h = (h ^ b as u64).wrapping_mul(0x100000001b3) }
+    format!("{h:016x}")
+}
+
+impl Model {
+    pub fn turn(&mut self, msgs: &[Value], tools: &Value, ask: &str) -> Result<Reply, String> {
+        let est = |m: &[Value]| m.iter().map(|x| x.to_string().len() as u64 / 4).sum();
+        match self {
+            // `open x`, `search x: pattern`, anything else is the answer
+            Model::Script(q) => {
+                let s = q.pop_front().ok_or(format!("the script ran out of model replies at ask `{ask}`"))?;
+                let (tool, args) = if let Some(r) = s.strip_prefix("open ") { ("open", json!({"name": r})) }
+                    else if let Some((n, p)) = s.strip_prefix("search ").and_then(|r| r.split_once(": ")) { ("search", json!({"name": n, "pattern": p})) }
+                    else { ("answer", json!({"value": s})) };
+                Ok(Reply { tool: tool.into(), args, prompt: est(msgs), cached: 0, output: 0 })
+            }
+            Model::Replay(q) => {
+                let t = q.pop_front().ok_or(format!("DIVERGED at ask `{ask}`: the recording has no more model turns"))?;
+                let h = hash(&json!(msgs));
+                if t["request"] != json!(h) { return Err(format!("DIVERGED at ask `{ask}` (recorded as `{}`): the model would now see something different", t["ask"].as_str().unwrap_or("?"))) }
+                Ok(Reply { tool: t["tool"].as_str().unwrap_or("").into(), args: t["args"].clone(), prompt: t["prompt"].as_u64().unwrap_or(0), cached: t["cached"].as_u64().unwrap_or(0), output: t["output"].as_u64().unwrap_or(0) })
+            }
+            Model::Live { url, seed } => {
+                let body = json!({"messages": msgs, "tools": tools, "tool_choice": "required", "temperature": 0, "seed": seed, "max_tokens": 600,
+                    "cache_prompt": true, "chat_template_kwargs": {"enable_thinking": false}});
+                let mut c = Command::new("curl").args(["-sS", "-m", "900", "-H", "Content-Type: application/json", "--data-binary", "@-", &format!("{url}/v1/chat/completions")])
+                    .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+                c.stdin.take().unwrap().write_all(body.to_string().as_bytes()).map_err(|e| e.to_string())?;
+                let o = c.wait_with_output().map_err(|e| e.to_string())?;
+                let v: Value = serde_json::from_slice(&o.stdout).map_err(|_| format!("model call failed: {}{}", String::from_utf8_lossy(&o.stderr), String::from_utf8_lossy(&o.stdout)))?;
+                if !v["error"].is_null() { return Err(format!("model error: {}", v["error"])) }
+                let (m, u) = (&v["choices"][0]["message"], &v["usage"]);
+                let f = &m["tool_calls"][0]["function"];
+                let (tool, args) = match f["name"].as_str() {
+                    Some(n) => (n.to_string(), serde_json::from_str(f["arguments"].as_str().unwrap_or("{}")).unwrap_or(json!({}))),
+                    None => ("none".into(), json!({"text": m["content"]})),
+                };
+                Ok(Reply { tool, args, prompt: u["prompt_tokens"].as_u64().unwrap_or(0), cached: u["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0), output: u["completion_tokens"].as_u64().unwrap_or(0) })
+            }
+        }
+    }
+}
