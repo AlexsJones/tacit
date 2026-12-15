@@ -5,8 +5,8 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Val { S(String), I(i64), B(bool) }
-impl std::fmt::Display for Val { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { match self { Val::S(s) => write!(f, "{s}"), Val::I(i) => write!(f, "{i}"), Val::B(b) => write!(f, "{b}") } } }
+pub enum Val { S(String), I(i64), B(bool), L(Vec<String>) }
+impl std::fmt::Display for Val { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { match self { Val::S(s) => write!(f, "{s}"), Val::I(i) => write!(f, "{i}"), Val::B(b) => write!(f, "{b}"), Val::L(v) => write!(f, "{}", v.join("\n")) } } }
 
 /// How a belief came to depend on a value.
 pub type Deps = BTreeMap<String, (u32, String)>;
@@ -16,7 +16,7 @@ pub enum Policy { None, Eager, Cards }
 
 #[derive(Clone, Default)]
 struct Mark { msgs: usize, told: BTreeMap<String, u32>, seen: Deps }
-pub struct Outcome { pub name: String, pub committed: bool, pub attempts: u32, pub value: String, pub checks: Vec<(String, bool)>, pub basis: Deps, pub unopened: Vec<String>, pub notes: Vec<String> }
+pub struct Outcome { pub name: String, pub committed: bool, pub attempts: u32, pub value: String, pub checks: Vec<(String, bool)>, pub basis: Deps, pub unopened: Vec<String>, pub notes: Vec<String>, /** still in scope */ pub live: bool, /** answered by code */ pub settled: bool }
 #[derive(Default)]
 pub struct Cost { pub turns: u64, pub prompt: u64, pub cached: u64, pub output: u64, pub reads: u64, pub peak: u64 }
 
@@ -24,6 +24,10 @@ pub struct Rt<'a> {
     pub cells: Vec<Cell>, pub outcomes: Vec<Outcome>, pub cost: Cost, pub log: Vec<Value>,
     agent: &'a Agent, model: Model, policy: Policy, plan: Value, data: PathBuf,
     msgs: Vec<Value>, now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
+    /// Outer values that rest on a refused belief whose scope has ended.
+    tainted: BTreeMap<String, String>,
+    /// What decided that the current code runs at all.
+    control: Vec<Deps>,
 }
 const SMALL: usize = 200;
 const PAGE: usize = 80;
@@ -40,7 +44,7 @@ pub fn grep(t: &str, pat: &str) -> Vec<String> {
 impl<'a> Rt<'a> {
     pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, data: PathBuf, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
         let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], agent, model, policy, plan, data, msgs: vec![json!({"role": "system", "content": SYSTEM})],
-            now: Mark::default(), marks: BTreeMap::new(), asks: 0, after };
+            now: Mark::default(), marks: BTreeMap::new(), asks: 0, after, tainted: BTreeMap::new(), control: vec![] };
         for f in &p.contexts.iter().find(|c| c.name == agent.ctx).ok_or("no such context")?.fields {
             let name = format!("{}.{}", agent.param, f.name);
             let over = with.iter().find(|(n, _)| *n == name);
@@ -52,13 +56,17 @@ impl<'a> Rt<'a> {
     }
     pub fn get(&self, n: &str) -> Option<&Cell> { self.cells.iter().find(|c| c.name == n) }
     pub fn declare(&mut self, c: Cell) {
+        self.tainted.remove(&c.name);
         self.log.push(json!({"event": "value", "name": c.name, "version": c.version, "from": c.deps.iter().map(|(k, v)| format!("{k}@{}", v.0)).collect::<Vec<_>>(),
             "value": if c.label == Label::Secret { "<secret>".into() } else { clip(&c.val.to_string(), 300) }}));
         match self.cells.iter_mut().find(|x| x.name == c.name) { Some(x) => { let v = x.version + 1; *x = Cell { version: v, ..c } } None => self.cells.push(c) }
     }
     pub fn set(&mut self, n: &str, e: &Expr) -> Result<(), String> {
-        let (val, deps) = self.eval(e)?;
+        let (val, mut deps) = self.eval(e)?;
+        for d in &self.control { deps.extend(d.clone()) }
         let c = self.get(n).ok_or(format!("no such value `{n}`"))?;
+        // A value built from its own previous version rests on whatever that version rested on.
+        if deps.remove(n).is_some() { for (d, v) in &c.deps { deps.entry(d.clone()).or_insert(v.clone()); } }
         let c = Cell { name: n.into(), val, ty: c.ty.clone(), label: c.label, version: c.version, deps, origin: "assignment".into() };
         self.declare(c);
         Ok(())
@@ -82,10 +90,15 @@ impl<'a> Rt<'a> {
                 let o = match (&x, &y) { (Val::I(a), Val::I(b)) => a.cmp(b), _ => x.to_string().cmp(&y.to_string()) };
                 (Val::B(match op.as_str() { "==" => o.is_eq(), "!=" => o.is_ne(), "<" => o.is_lt(), ">" => o.is_gt(), "<=" => o.is_le(), _ => o.is_ge() }), d)
             }
-            Expr::Call(f, a) if f == "committed" || f == "attempts" => {
+            Expr::Call(f, a) if f == "asked" && a.is_empty() => (Val::I(self.asks as i64), Deps::new()),
+            Expr::Call(f, a) if ["committed", "attempts", "settled", "commits"].contains(&f.as_str()) => {
                 let Some(Expr::Ref(n)) = a.first() else { return Err(format!("`{f}` takes a belief name")) };
                 let o = self.outcomes.iter().rev().find(|o| o.name == *n);
-                (if f == "committed" { Val::B(o.is_some_and(|o| o.committed)) } else { Val::I(o.map_or(0, |o| o.attempts as i64)) }, Deps::new())
+                (match f.as_str() {
+                    "committed" => Val::B(o.is_some_and(|o| o.committed)), "settled" => Val::B(o.is_some_and(|o| o.settled)),
+                    "commits" => Val::I(self.outcomes.iter().filter(|o| o.name == *n && o.committed).count() as i64),
+                    _ => Val::I(o.map_or(0, |o| o.attempts as i64)),
+                }, Deps::new())
             }
             Expr::Call(f, a) => {
                 let (mut v, mut d) = (vec![], Deps::new());
@@ -99,13 +112,16 @@ impl<'a> Rt<'a> {
                     "contains" => Val::B(!v[1].trim().is_empty() && v[0].to_lowercase().contains(&v[1].to_lowercase())),
                     // Whole names only: "api" is not mentioned by "cart-api".
                     "mentions" => Val::B(!v[1].is_empty() && v[0].split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_')).any(|w| w == v[1])),
+                    "like" => Val::B(like(&v[0], &v[1])),
+                    "words" => Val::L(words(&v[0])),
+                    "rows" => Val::L(v[0].lines().filter(|l| !l.trim().is_empty()).map(String::from).collect()),
                     "first" => Val::S(v[0].lines().next().unwrap_or("").into()),
                     "last" => Val::S(v[0].lines().last().unwrap_or("").into()),
                     "lines" => Val::I(v[0].lines().count() as i64),
                     _ => return Err(format!("no function `{f}`")),
                 }, d)
             }
-            Expr::Ask(_) => return Err("`ask` must be the whole right-hand side of a `let`".into()),
+            Expr::Ask(_) | Expr::Settle(..) => return Err("`ask` and `settle` must be the whole right-hand side of a `let`".into()),
         })
     }
 
@@ -170,7 +186,7 @@ impl<'a> Rt<'a> {
             pre += &format!("Already read for you, {tool} {} {pat:?}:\n{r}\n\n", h["name"].as_str().unwrap_or(""));
         }
         self.msgs.push(json!({"role": "user", "content": format!("{news}{pre}{feedback}Question: {q}\nAnswer type: {ty}")}));
-        let schema = match ty { Ty::Int => json!({"type": "integer"}), Ty::Bool => json!({"type": "boolean"}), Ty::Text => json!({"type": "string"}), Ty::OneOf(v) => json!({"type": "string", "enum": v}) };
+        let schema = match ty { Ty::Int => json!({"type": "integer"}), Ty::Bool => json!({"type": "boolean"}), Ty::Text => json!({"type": "string"}), Ty::List => json!({"type": "array", "items": {"type": "string"}}), Ty::OneOf(v) => json!({"type": "string", "enum": v}) };
         let f = |n: &str, d: &str, p: Value, r: Value| json!({"type": "function", "function": {"name": n, "description": d, "parameters": {"type": "object", "properties": p, "required": r}}});
         let mut tools = vec![f("answer", "Give the final answer.", json!({"value": schema}), json!(["value"]))];
         if self.policy == Policy::Cards {
@@ -180,7 +196,11 @@ impl<'a> Rt<'a> {
         let tools = json!(tools);
         for k in 0..12 {
             let req = hash(&json!(self.msgs));
-            let r = self.model.turn(&self.msgs, &tools, site)?;
+            let r = match self.model.turn(&self.msgs, &tools, site) {
+                Ok(r) => r,
+                // A refusal by the model server is part of what happened, so it is recorded too.
+                Err(e) => { if e.starts_with("model error") { self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": "!error", "args": {"error": e}})) } return Err(e) }
+            };
             self.cost.turns += 1; self.cost.prompt += r.prompt; self.cost.cached += r.cached; self.cost.output += r.output; self.cost.peak = self.cost.peak.max(r.prompt);
             self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": r.tool, "args": r.args, "prompt": r.prompt, "cached": r.cached, "output": r.output}));
             let id = format!("c{}", self.msgs.len());
@@ -205,30 +225,56 @@ impl<'a> Rt<'a> {
     }
     pub fn exec_let(&mut self, s: &Stmt, feedback: &str) -> Result<(), String> {
         let Kind::Let { name, ty, expr, src } = &s.kind else { return Ok(()) };
-        let (val, deps, ty) = if let Expr::Ask(p) = expr {
+        let mut hint = feedback.to_string();
+        let mut code = None;
+        if let Expr::Settle(body, _) = expr {
+            // Code gets the first try. Once its answer has been refused, only the model may answer.
+            if feedback.is_empty() {
+                let (mut found, mut d) = (vec![], Deps::new());
+                let mut locals = vec![];
+                self.compute(body, &mut found, &mut d, &mut locals)?;
+                let mut one: Vec<String> = vec![];
+                for x in found { if !one.contains(&x) { one.push(x) } }
+                d.retain(|k, _| !locals.contains(k));
+                let want = ty.clone().unwrap_or(Ty::Text);
+                let v = if one.len() == 1 { typed(&json!(one[0]), &want).ok() } else { None };
+                self.log.push(json!({"event": "settle", "ask": name, "found": one.iter().take(8).collect::<Vec<_>>(), "count": one.len(), "settled": v.is_some()}));
+                if v.is_none() && (2..=8).contains(&one.len()) { hint = format!("Code has narrowed the answer to one of: {}.\n\n", one.join(", ")) }
+                code = v.map(|v| (v, d));
+            }
+        }
+        let by_code = code.is_some();
+        let (val, deps, ty) = if let Some((v, d)) = code { (v, d, ty.clone().unwrap_or(Ty::Text)) }
+        else if let Expr::Ask(p) | Expr::Settle(_, p) = expr {
             if feedback.is_empty() { let mut m = self.now.clone(); m.msgs = self.msgs.len(); self.marks.insert(name.clone(), m); }
             let t = ty.clone().unwrap_or(Ty::Text);
-            let (v, mut d) = self.ask(name, p, &t, feedback)?;
+            let (v, mut d) = self.ask(name, p, &t, &hint)?;
             d.remove(name); // an earlier attempt at this belief is not evidence for it
             (v, d, t)
         } else {
             let (v, d) = self.eval(expr)?;
-            let t = ty.clone().unwrap_or(match v { Val::S(_) => Ty::Text, Val::I(_) => Ty::Int, Val::B(_) => Ty::Bool });
+            let t = ty.clone().unwrap_or(match v { Val::S(_) => Ty::Text, Val::I(_) => Ty::Int, Val::B(_) => Ty::Bool, Val::L(_) => Ty::List });
             (v, d, t)
         };
+        let mut deps = deps;
+        for d in &self.control { for (k, v) in d { deps.entry(k.clone()).or_insert(v.clone()); } }
         let label = if deps.keys().any(|k| self.get(k).is_some_and(|c| c.label == Label::Secret)) { Label::Secret } else { Label::Public };
-        self.declare(Cell { name: name.clone(), val, ty, label, version: 1, deps, origin: src.clone() });
-        if matches!(expr, Expr::Ask(_)) { let v = self.get(name).unwrap().version; self.now.told.insert(name.clone(), v); self.now.seen.insert(name.clone(), (v, "its own answer".into())); }
+        self.declare(Cell { name: name.clone(), val, ty, label, version: 1, deps, origin: if by_code { "code".into() } else { src.clone() } });
+        if matches!(expr, Expr::Ask(_) | Expr::Settle(..)) && !by_code { let v = self.get(name).unwrap().version; self.now.told.insert(name.clone(), v); self.now.seen.insert(name.clone(), (v, "its own answer".into())); }
         Ok(())
     }
     /// Walk the basis of a belief and report the beliefs formed from values that have since moved.
-    fn stale(&self, n: &str, out: &mut Vec<(String, String)>) {
+    /// A change that a belief itself caused does not count against that belief.
+    fn stale(&self, n: &str, out: &mut Vec<(String, String)>) { self.stale_from(n, out, &mut vec![]) }
+    fn stale_from(&self, n: &str, out: &mut Vec<(String, String)>, seen: &mut Vec<String>) {
+        if seen.iter().any(|x| x == n) { return }
+        seen.push(n.into());
         let Some(c) = self.get(n) else { return };
         for (d, (v, _)) in &c.deps {
             let cur = self.get(d).map_or(0, |x| x.version);
-            let hit = (n.to_string(), format!("`{n}` was formed from {d} v{v}, which is now v{cur}"));
-            if cur != *v && !out.contains(&hit) { out.push(hit) }
-            if d != n { self.stale(d, out) }
+            let own = || { let mut r = vec![]; self.reach(d, &mut r); r.iter().any(|x| x == n) };
+            if cur != *v && !own() { out.push((n.to_string(), format!("`{n}` was formed from {d} v{v}, which is now v{cur}"))) }
+            self.stale_from(d, out, seen);
         }
     }
     /// Everything a belief rests on, directly or through values computed from other values.
@@ -243,26 +289,121 @@ impl<'a> Rt<'a> {
         let mut done: Vec<String> = vec![];
         while let Some(n) = todo.pop() {
             if done.contains(&n) { continue }
-            if n != name && self.outcomes.iter().rev().find(|o| o.name == n).is_some_and(|o| !o.committed) { return Some(n) }
+            if n != name && self.outcomes.iter().rev().find(|o| o.live && o.name == n).is_some_and(|o| !o.committed) { return Some(n) }
+            if let Some(b) = self.tainted.get(&n) { return Some(b.clone()) }
             // Merely sharing a conversation with an earlier answer is not resting on it.
             if let Some(c) = self.get(&n) { todo.extend(c.deps.iter().filter(|(_, (_, how))| how != "its own answer").map(|(d, _)| d.clone())) }
             done.push(n);
         }
         None
     }
+    /// Run a `settle` block: plain code over values, no model, nothing written outside it.
+    fn compute(&mut self, b: &[Stmt], found: &mut Vec<String>, d: &mut Deps, locals: &mut Vec<String>) -> Result<bool, String> {
+        let base = self.cells.len();
+        let mut stopped = false;
+        for s in b {
+            match &s.kind {
+                Kind::Let { name, expr, .. } => {
+                    let (val, e) = self.eval(expr)?;
+                    d.extend(e);
+                    locals.push(name.clone());
+                    self.cells.push(Cell { name: name.clone(), val, ty: Ty::Text, label: Label::Local, version: 1, deps: Deps::new(), origin: String::new() });
+                }
+                Kind::For { var, over, body } => {
+                    let (v, e) = self.eval(over)?;
+                    d.extend(e);
+                    locals.push(var.clone());
+                    for x in items(v) {
+                        self.cells.push(Cell { name: var.clone(), val: Val::S(x), ty: Ty::Text, label: Label::Local, version: 1, deps: Deps::new(), origin: String::new() });
+                        let r = self.compute(body, found, d, locals);
+                        self.cells.pop();
+                        if r? { break }
+                    }
+                }
+                Kind::If { cond, then, other } => {
+                    let (v, e) = self.eval(cond)?;
+                    d.extend(e);
+                    stopped = self.compute(if v == Val::B(true) { then } else { other }, found, d, locals)?;
+                }
+                Kind::Yield(e) => { let (v, e) = self.eval(e)?; d.extend(e); found.push(v.to_string()) }
+                Kind::Stop => stopped = true,
+                _ => return Err("a `settle` block only computes".into()),
+            }
+            if stopped { break }
+        }
+        self.cells.truncate(base);
+        Ok(stopped)
+    }
+    /// A block is a scope for names *and* for the conversation. What the model read inside does not follow it out,
+    /// so two passes of a loop cannot influence each other except through values the program assigns.
+    fn scoped(&mut self, item: Option<Cell>, b: &'a [Stmt]) -> Result<bool, String> {
+        let (cells, msgs, now, done) = (self.cells.len(), self.msgs.len(), self.now.clone(), self.outcomes.len());
+        if let Some(c) = item { self.declare(c) }
+        let stopped = self.block(b)?;
+        self.msgs.truncate(msgs);
+        self.now = now;
+        let gone = self.cells.split_off(cells);
+        // An outer value assigned from something inside now rests on whatever that rested on.
+        let mut tainted = vec![];
+        for c in &mut self.cells {
+            let mut seen: Vec<String> = vec![];
+            while let Some(k) = c.deps.keys().find(|k| gone.iter().any(|g| g.name == **k)).cloned() {
+                c.deps.remove(&k);
+                if seen.contains(&k) { continue }
+                if self.outcomes.iter().rev().find(|o| o.live && o.name == k).is_some_and(|o| !o.committed) { tainted.push((c.name.clone(), k.clone())) }
+                let g = gone.iter().find(|g| g.name == k).unwrap();
+                for (d, v) in &g.deps { if *d != c.name && !seen.contains(d) { c.deps.entry(d.clone()).or_insert(v.clone()); } }
+                seen.push(k);
+            }
+        }
+        self.tainted.extend(tainted);
+        for g in &gone { self.marks.remove(&g.name); }
+        for o in &mut self.outcomes[done..] { o.live = false }
+        Ok(stopped)
+    }
+    /// Whatever a branch or loop could have assigned rests on what decided it, even if it was not assigned.
+    fn decided(&mut self, by: &Deps, blocks: &[&[Stmt]]) {
+        let mut names = vec![];
+        for b in blocks { assigned(b, &mut names) }
+        for c in self.cells.iter_mut().filter(|c| names.contains(&c.name)) { for (k, v) in deciding(by) { if k != c.name { c.deps.entry(k).or_insert(v); } } }
+    }
     pub fn exec(&mut self) -> Result<(), String> {
-        let body = &self.agent.body;
+        let r = self.block(&self.agent.body).map(|_| ());
+        self.log.push(json!({"event": "end", "error": r.as_ref().err()}));
+        r
+    }
+    fn block(&mut self, body: &'a [Stmt]) -> Result<bool, String> {
         for (i, s) in body.iter().enumerate() {
             match &s.kind {
                 Kind::Let { .. } => self.exec_let(s, "")?,
                 Kind::Set { cell, expr } => self.set(cell, expr)?,
-                Kind::Commit { name, checks, revise } => self.commit(i, name, checks, *revise)?,
+                Kind::Commit { name, checks, revise } => self.commit(body, i, name, checks, *revise)?,
+                Kind::For { var, over, body } => {
+                    let (v, deps) = self.eval(over)?;
+                    let label = if deps.keys().any(|k| self.get(k).is_some_and(|c| c.label == Label::Secret)) { Label::Secret } else { Label::Public };
+                    self.control.push(deciding(&deps));
+                    for x in items(v) {
+                        let c = Cell { name: var.clone(), val: Val::S(x), ty: Ty::Text, label, version: 1, deps: deps.clone(), origin: show_expr(over) };
+                        if self.scoped(Some(c), body)? { break }
+                    }
+                    self.control.pop();
+                    self.decided(&deps, &[body]);
+                }
+                Kind::If { cond, then, other } => {
+                    let (v, deps) = self.eval(cond)?;
+                    self.control.push(deciding(&deps));
+                    let stopped = self.scoped(None, if v == Val::B(true) { then } else { other })?;
+                    self.control.pop();
+                    self.decided(&deps, &[then, other]);
+                    if stopped { return Ok(true) }
+                }
+                Kind::Stop => return Ok(true),
+                Kind::Yield(_) => return Err("`yield` outside `settle`".into()),
             }
         }
-        Ok(())
+        Ok(false)
     }
-    fn commit(&mut self, at: usize, name: &str, checks: &[Check], revise: u32) -> Result<(), String> {
-        let body = &self.agent.body;
+    fn commit(&mut self, body: &'a [Stmt], at: usize, name: &str, checks: &[Check], revise: u32) -> Result<(), String> {
         let idx = |n: &str| body.iter().position(|s| matches!(&s.kind, Kind::Let { name, .. } if name == n));
         let mut notes = vec![];
         for attempt in 1.. {
@@ -279,15 +420,19 @@ impl<'a> Rt<'a> {
             self.log.push(json!({"event": "commit", "name": name, "ok": ok, "attempt": attempt, "value": clip(&value, 200), "failed": failed, "rests_on_refused": on, "stale": st.iter().map(|x| &x.1).collect::<Vec<_>>()}));
             for s in &st { notes.push(format!("attempt {attempt}: stale, {}", s.1)) }
             for f in &failed { notes.push(format!("attempt {attempt}: {:?} failed {f}", clip(&value, 60))) }
-            if ok || attempt > revise || on.is_some() {
+            let first = st.iter().filter_map(|s| idx(&s.0)).min();
+            // Outdated because of something outside this block: it cannot be redone from here.
+            let stuck = !st.is_empty() && first.is_none();
+            if ok || attempt > revise || on.is_some() || stuck {
                 let basis = self.get(name).unwrap().deps.clone();
                 let mut reach = vec![];
                 self.reach(name, &mut reach);
                 let unopened = self.cells.iter().filter(|c| c.label == Label::Public && !reach.contains(&c.name) && self.now.told.contains_key(&c.name)).map(|c| c.name.clone()).collect();
-                self.outcomes.push(Outcome { name: name.into(), committed: ok, attempts: attempt, value, checks: res, basis, unopened, notes });
+                let settled = self.get(name).unwrap().origin == "code";
+                self.outcomes.push(Outcome { name: name.into(), committed: ok, attempts: attempt, value, checks: res, basis, unopened, notes, live: true, settled });
                 return Ok(());
             }
-            let Some(first) = st.iter().filter_map(|s| idx(&s.0)).min() else {
+            let Some(first) = first else {
                 self.exec_let(&body[idx(name).unwrap()], &format!("Your previous answer {:?} was rejected because this was false: {}. Look again.\n\n", clip(&value, 120), failed.join("; ")))?;
                 continue;
             };
@@ -300,10 +445,44 @@ impl<'a> Rt<'a> {
         Ok(())
     }
 }
+/// The same words that `mentions` can match, once each, in order.
+pub fn words(t: &str) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    t.split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_')).filter(|w| !w.is_empty() && seen.insert(*w)).map(String::from).collect()
+}
+/// Shape of a word: `#` is a run of digits, `*` is a run of letters, `-` and `_`; anything else is itself.
+pub fn like(s: &str, shape: &str) -> bool {
+    fn go(s: &[char], p: &[char]) -> bool {
+        match p.first() {
+            None => s.is_empty(),
+            Some(k @ ('#' | '*')) => {
+                let ok = |c: &char| if *k == '#' { c.is_ascii_digit() } else { c.is_alphabetic() || *c == '-' || *c == '_' };
+                let n = s.iter().take_while(|c| ok(c)).count();
+                (1..=n).rev().any(|i| go(&s[i..], &p[1..]))
+            }
+            Some(c) => s.first() == Some(c) && go(&s[1..], &p[1..]),
+        }
+    }
+    go(&s.chars().collect::<Vec<_>>(), &shape.chars().collect::<Vec<_>>())
+}
+/// Run an agent and return its full recording: a header, then every event in order.
+pub fn record<'a>(file: &str, p: &'a Program, model: Model, policy: Policy, plan: Value, data: PathBuf) -> Result<(Vec<Value>, Rt<'a>, Result<(), String>), String> {
+    let ag = p.agents.first().ok_or("no agent")?;
+    let head = json!({"event": "run", "program": file, "policy": format!("{policy:?}").to_lowercase(), "data": data, "plan": plan});
+    let mut r = Rt::new(p, ag, model, policy, plan, data, &[], vec![])?;
+    let res = r.exec();
+    Ok((std::iter::once(head).chain(r.log.iter().cloned()).collect(), r, res))
+}
+pub fn lines(v: &[Value]) -> String { v.iter().map(|v| v.to_string() + "\n").collect() }
+pub fn read_log(f: &str) -> Result<Vec<Value>, String> { Ok(std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()) }
+fn deciding(d: &Deps) -> Deps { d.iter().map(|(k, v)| (k.clone(), (v.0, "decided whether this ran".into()))).collect() }
+fn assigned(b: &[Stmt], out: &mut Vec<String>) { for s in b { match &s.kind { Kind::Set { cell, .. } => out.push(cell.clone()), Kind::For { body, .. } => assigned(body, out), Kind::If { then, other, .. } => { assigned(then, out); assigned(other, out) } _ => {} } } }
+fn items(v: Val) -> Vec<String> { match v { Val::L(v) => v, v => v.to_string().lines().filter(|l| !l.trim().is_empty()).map(String::from).collect() } }
 pub fn clip(s: &str, n: usize) -> String { if s.chars().count() <= n { s.into() } else { s.chars().take(n).collect::<String>() + "…" } }
 fn typed(v: &Value, ty: &Ty) -> Result<Val, String> {
     let s = v.as_str().map(|x| x.trim().to_string()).unwrap_or_else(|| v.to_string());
     match ty {
+        Ty::List => v.as_array().map(|a| Val::L(a.iter().map(|x| x.as_str().map_or(x.to_string(), String::from)).collect())).ok_or(format!("{s:?} is not a list")),
         Ty::Text if !v.is_null() => Ok(Val::S(s)), Ty::Int => s.parse().map(Val::I).map_err(|_| format!("{s:?} is not an Int")),
         Ty::Bool => s.parse().map(Val::B).map_err(|_| format!("{s:?} is not true or false")),
         Ty::OneOf(o) if o.contains(&s) => Ok(Val::S(s)), _ => Err(format!("{s:?} is not {ty}")),

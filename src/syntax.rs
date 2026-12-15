@@ -1,10 +1,10 @@
 //! Lexer, AST and parser.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Ty { Text, Int, Bool, OneOf(Vec<String>) }
+pub enum Ty { Text, Int, Bool, List, OneOf(Vec<String>) }
 impl std::fmt::Display for Ty {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Ty::Text => write!(f, "Text"), Ty::Int => write!(f, "Int"), Ty::Bool => write!(f, "Bool"),
+            Ty::Text => write!(f, "Text"), Ty::Int => write!(f, "Int"), Ty::Bool => write!(f, "Bool"), Ty::List => write!(f, "List"),
             Ty::OneOf(v) => write!(f, "{}", v.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>().join(" | ")),
         }
     }
@@ -17,6 +17,8 @@ pub enum Part { Lit(String), Ref(String) }
 pub enum Expr {
     Str(Vec<Part>), Int(i64), Bool(bool), Ref(String),
     Call(String, Vec<Expr>), Bin(String, Box<Expr>, Box<Expr>), Ask(Vec<Part>),
+    /// Code that answers a question when exactly one value survives, and otherwise asks.
+    Settle(Vec<Stmt>, Vec<Part>),
 }
 #[derive(Clone, Debug)]
 pub struct Field { pub name: String, pub label: Label, pub ty: Ty, pub init: Expr, pub src: String, pub line: usize }
@@ -29,11 +31,15 @@ pub enum Kind {
     Let { name: String, ty: Option<Ty>, expr: Expr, src: String },
     Set { cell: String, expr: Expr },
     Commit { name: String, checks: Vec<Check>, revise: u32 },
+    For { var: String, over: Expr, body: Vec<Stmt> },
+    If { cond: Expr, then: Vec<Stmt>, other: Vec<Stmt> },
+    Yield(Expr),
+    Stop,
 }
 #[derive(Clone, Debug)]
 pub struct Stmt { pub line: usize, pub kind: Kind }
 #[derive(Clone, Debug)]
-pub struct Agent { pub name: String, pub param: String, pub ctx: String, pub budget: Option<usize>, pub body: Vec<Stmt>, pub line: usize }
+pub struct Agent { pub name: String, pub param: String, pub ctx: String, pub body: Vec<Stmt> }
 #[derive(Clone, Debug)]
 pub struct Test {
     pub name: String, pub agent: String, pub with: Vec<(String, Expr)>, pub mocks: Vec<String>,
@@ -120,7 +126,7 @@ impl P<'_> {
             return Ok(Ty::OneOf(v));
         }
         let l = self.line();
-        match self.id()?.as_str() { "Text" => Ok(Ty::Text), "Int" => Ok(Ty::Int), "Bool" => Ok(Ty::Bool), x => Err(format!("line {l}: unknown type `{x}` (Text, Int, Bool, or \"a\" | \"b\")")) }
+        match self.id()?.as_str() { "Text" => Ok(Ty::Text), "Int" => Ok(Ty::Int), "Bool" => Ok(Ty::Bool), "List" => Ok(Ty::List), x => Err(format!("line {l}: unknown type `{x}` (Text, Int, Bool, List, or \"a\" | \"b\")")) }
     }
     fn expr(&mut self) -> R<Expr> {
         let a = self.atom()?;
@@ -136,6 +142,11 @@ impl P<'_> {
             T::Int(i) => Expr::Int(i),
             T::Id(x) if x == "true" || x == "false" => Expr::Bool(x == "true"),
             T::Id(x) if x == "ask" => Expr::Ask(parts(&self.str()?)),
+            T::Id(x) if x == "settle" && self.is("{") => {
+                let body = self.block()?;
+                self.want("else")?; self.want("ask")?;
+                Expr::Settle(body, parts(&self.str()?))
+            }
             T::Id(x) if self.is("(") => {
                 self.next();
                 let mut a = vec![];
@@ -152,6 +163,12 @@ impl P<'_> {
         Ok((e, self.s[a..self.t[self.i - 1].end].into()))
     }
     fn check(&mut self) -> R<Check> { let (expr, src) = self.spanned()?; Ok(Check { expr, src }) }
+    fn block(&mut self) -> R<Vec<Stmt>> {
+        self.want("{")?;
+        let mut b = vec![];
+        while !self.eat("}") { b.push(self.stmt()?) }
+        Ok(b)
+    }
     fn stmt(&mut self) -> R<Stmt> {
         let line = self.line();
         let kind = if self.eat("let") {
@@ -165,7 +182,15 @@ impl P<'_> {
             if self.eat("requires") { checks.push(self.check()?); while self.eat(",") { checks.push(self.check()?) } }
             if self.eat("else") { self.want("revise")?; revise = self.int()? as u32 }
             Kind::Commit { name, checks, revise }
-        } else { let cell = self.id()?; self.want("=")?; Kind::Set { cell, expr: self.expr()? } };
+        } else if self.eat("for") {
+            let var = self.id()?; self.want("in")?;
+            Kind::For { var, over: self.expr()?, body: self.block()? }
+        } else if self.eat("if") {
+            let (cond, then) = (self.expr()?, self.block()?);
+            Kind::If { cond, then, other: if self.eat("else") { self.block()? } else { vec![] } }
+        } else if self.eat("yield") { Kind::Yield(self.expr()?) }
+        else if self.eat("stop") { Kind::Stop }
+        else { let cell = self.id()?; self.want("=")?; Kind::Set { cell, expr: self.expr()? } };
         Ok(Stmt { line, kind })
     }
 }
@@ -188,11 +213,8 @@ pub fn parse(s: &str) -> Result<Program, String> {
             g.contexts.push(Context { name, fields });
         } else if p.eat("agent") {
             let name = p.id()?; p.want("(")?; let param = p.id()?; p.want(":")?; let ctx = p.id()?; p.want(")")?;
-            let budget = if p.eat("budget") { Some(p.int()?) } else { None };
-            p.want("{")?;
-            let mut body = vec![];
-            while !p.eat("}") { body.push(p.stmt()?) }
-            g.agents.push(Agent { name, param, ctx, budget, body, line });
+            let body = p.block()?;
+            g.agents.push(Agent { name, param, ctx, body });
         } else if p.eat("test") {
             let name = p.str()?; p.want("for")?; let agent = p.id()?; p.want("{")?;
             let mut t = Test { name, agent, with: vec![], mocks: vec![], after: vec![], expects: vec![], line };
@@ -230,6 +252,7 @@ pub fn show_expr(e: &Expr) -> String {
         Expr::Str(p) => quote(p), Expr::Ask(p) => format!("ask {}", quote(p)), Expr::Int(i) => i.to_string(), Expr::Bool(b) => b.to_string(), Expr::Ref(r) => r.clone(),
         Expr::Call(f, a) => format!("{f}({})", a.iter().map(show_expr).collect::<Vec<_>>().join(", ")),
         Expr::Bin(o, a, b) => format!("{} {o} {}", show_expr(a), show_expr(b)),
+        Expr::Settle(b, q) => { let mut s = "settle {\n".to_string(); show_block(b, 2, &mut s); format!("{s}    }} else ask {}", quote(q)) }
     }
 }
 /// Contexts and agents only: tests and goals are not part of what evolves.
@@ -242,12 +265,26 @@ pub fn show(p: &Program) -> String {
     }
     for a in &p.agents {
         o += &format!("agent {}({}: {}) {{\n", a.name, a.param, a.ctx);
-        for s in &a.body { o += &match &s.kind {
-            Kind::Let { name, ty, expr, .. } => format!("    let {name}{} = {}\n", ty.as_ref().map_or(String::new(), |t| format!(": {t}")), show_expr(expr)),
-            Kind::Set { cell, expr } => format!("    {cell} = {}\n", show_expr(expr)),
-            Kind::Commit { name, checks, revise } => format!("    commit {name}{}{}\n", if checks.is_empty() { String::new() } else { format!(" requires {}", checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join(", ")) }, if *revise > 0 { format!(" else revise {revise}") } else { String::new() }),
-        } }
+        show_block(&a.body, 1, &mut o);
         o += "}\n";
     }
     o
+}
+fn show_block(b: &[Stmt], depth: usize, o: &mut String) {
+    let pad = "    ".repeat(depth);
+    for s in b {
+        *o += &pad;
+        match &s.kind {
+            Kind::Let { name, ty, expr, .. } => *o += &format!("let {name}{} = {}\n", ty.as_ref().map_or(String::new(), |t| format!(": {t}")), show_expr(expr)),
+            Kind::Set { cell, expr } => *o += &format!("{cell} = {}\n", show_expr(expr)),
+            Kind::Commit { name, checks, revise } => *o += &format!("commit {name}{}{}\n", if checks.is_empty() { String::new() } else { format!(" requires {}", checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join(", ")) }, if *revise > 0 { format!(" else revise {revise}") } else { String::new() }),
+            Kind::For { var, over, body } => { *o += &format!("for {var} in {} {{\n", show_expr(over)); show_block(body, depth + 1, o); *o += &format!("{pad}}}\n") }
+            Kind::If { cond, then, other } => {
+                *o += &format!("if {} {{\n", show_expr(cond)); show_block(then, depth + 1, o);
+                if other.is_empty() { *o += &format!("{pad}}}\n") } else { *o += &format!("{pad}}} else {{\n"); show_block(other, depth + 1, o); *o += &format!("{pad}}}\n") }
+            }
+            Kind::Yield(e) => *o += &format!("yield {}\n", show_expr(e)),
+            Kind::Stop => *o += "stop\n",
+        }
+    }
 }

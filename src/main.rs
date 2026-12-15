@@ -1,15 +1,20 @@
-mod check; mod evolve; mod model; mod run; mod syntax;
+mod check; mod evolve; mod grow; mod model; mod run; mod syntax;
 use model::Model; use run::*; use serde_json::{json, Value}; use std::{collections::BTreeMap, path::{Path, PathBuf}, process::exit}; use syntax::*;
 
 const HELP: &str = "tacit check FILE            compile-time checks
 tacit test FILE             run every test with scripted models
 tacit audit FILE            delete each commit check in turn; does any test notice?
 tacit run FILE --model URL  run for real  [--policy cards|eager|none] [--data DIR] [--plan F] [--out LOG] [--seed N] [--json]
-tacit replay LOG FILE       re-run a recording with no model; names the first ask that would change
+tacit replay LOG [FILE]     re-run a recording with no model; names the first thing that would change
+tacit replay LOG...         check that many recordings replay exactly
 tacit compile LOG...        learn which reads to hoist into each prompt; prints a plan
 tacit mutate FILE EDIT      apply one typed edit (JSON) and print the new program, or refuse it
 tacit break FILE GOALS      hunt for wrong answers that pass the checks  --cases DIR --want DIR [--only 00,01]
-tacit judge FILE GOALS LOG... score recordings against the goals         --want DIR";
+tacit judge FILE GOALS LOG... score recordings against the goals         --want DIR
+tacit evolve FILE GOALS     improve a program by itself, generation after generation
+                            --cases DIR --want DIR --learn 00,01 --confirm 02,03 --model URL --out DIR [--generations 8]
+tacit undo DIR              take back the last kept edit, exactly
+tacit report DIR            one page: what changed, why, and what it was worth";
 
 fn die(m: &str) -> ! { eprintln!("error: {m}"); exit(2) }
 fn load(f: &str) -> (String, Program) { let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}"))); let p = parse(&s).unwrap_or_else(|e| die(&format!("{f}: {e}"))); if !p.goals.is_empty() { die(&format!("{f}: goals belong to people and live in their own file")) } (s, p) }
@@ -33,6 +38,19 @@ fn test<'a>(p: &'a Program, t: &'a Test, dir: &Path, policy: Policy) -> (Vec<Str
     if let Err(e) = r.exec() { return (vec![e], Some(r)) }
     let f = t.expects.iter().filter_map(|x| match r.eval(&x.expr) { Ok((Val::B(true), _)) => None, Ok(_) => Some(format!("expected {}", x.src)), Err(e) => Some(e) }).collect();
     (f, Some(r))
+}
+/// Remove the k-th check of an agent, wherever it is nested.
+fn drop_check(b: &mut [Stmt], k: &mut usize) -> Option<(usize, String, String)> {
+    for s in b {
+        let line = s.line;
+        match &mut s.kind {
+            Kind::Commit { name, checks, .. } => { if *k < checks.len() { let c = checks.remove(*k); return Some((line, name.clone(), c.src)) } *k -= checks.len() }
+            Kind::For { body, .. } => if let Some(x) = drop_check(body, k) { return Some(x) },
+            Kind::If { then, other, .. } => { if let Some(x) = drop_check(then, k).or_else(|| drop_check(other, k)) { return Some(x) } }
+            _ => {}
+        }
+    }
+    None
 }
 fn policy(s: &str) -> Policy { match s { "cards" => Policy::Cards, "eager" => Policy::Eager, "none" => Policy::None, x => die(&format!("unknown policy {x}")) } }
 
@@ -64,31 +82,23 @@ fn main() {
         "audit" => {
             let (_, p) = load(f); let mut weak = 0;
             if let Some(t) = p.tests.iter().find(|t| !test(&p, t, &dir(f), pol).0.is_empty()) { die(&format!("{:?} already fails; audit needs passing tests", t.name)) }
-            for (ai, ag) in p.agents.iter().enumerate() { for (si, s) in ag.body.iter().enumerate() { if let Kind::Commit { name, checks, .. } = &s.kind { for k in 0..checks.len() {
+            for (ai, ag) in p.agents.iter().enumerate() { for k in 0.. {
                 let mut q = p.clone();
-                if let Kind::Commit { checks, .. } = &mut q.agents[ai].body[si].kind { checks.remove(k); }
+                let Some((line, name, src)) = drop_check(&mut q.agents[ai].body, &mut { k }) else { break };
                 let by: Vec<_> = q.tests.iter().filter(|t| t.agent == ag.name && !test(&q, t, &dir(f), pol).0.is_empty()).map(|t| t.name.clone()).collect();
-                if by.is_empty() { weak += 1; println!("UNPROVEN {}:{} commit {name} requires {}\n         deleting this check breaks no test", f, s.line, checks[k].src) } else { println!("proven   {}:{} {}  <- {:?}", f, s.line, checks[k].src, by[0]) }
-            } } } }
+                if by.is_empty() { weak += 1; println!("UNPROVEN {f}:{line} commit {name} requires {src}\n         deleting this check breaks no test") } else { println!("proven   {f}:{line} {src}  <- {:?}", by[0]) }
+            } }
             if weak > 0 { exit(1) }
         }
-        "run" | "replay" => {
-            let replay = pos[0] == "replay";
-            let rec: Vec<Value> = if replay { std::fs::read_to_string(f).unwrap_or_else(|e| die(&e.to_string())).lines().filter_map(|l| serde_json::from_str(l).ok()).collect() } else { vec![] };
-            let f = if replay { pos.get(2).unwrap_or_else(|| die("replay LOG FILE")) } else { f };
+        "run" => {
             let (_, p) = load(f); if !report(f, &p, true) { exit(1) }
-            let h = rec.first().cloned().unwrap_or(Value::Null);
-            let plan = if replay { h["plan"].clone() } else { o("plan").map_or(Value::Null, |x| serde_json::from_str(&std::fs::read_to_string(x).unwrap_or_else(|e| die(&e.to_string()))).unwrap_or_else(|e| die(&e.to_string()))) };
-            let (model, pol, dir) = if replay { (Model::Replay(rec.iter().filter(|e| e["event"] == "turn").cloned().collect()), policy(h["policy"].as_str().unwrap_or("cards")), PathBuf::from(h["data"].as_str().unwrap_or("."))) }
-                else { (Model::Live { url: o("model").unwrap_or_else(|| die("--model URL is required")).into(), seed: o("seed").and_then(|s| s.parse().ok()).unwrap_or(1) }, pol, dir(f)) };
-            let ag = p.agents.first().unwrap_or_else(|| die("no agent"));
-            let head = json!({"event": "run", "program": f, "policy": format!("{pol:?}").to_lowercase(), "data": dir, "plan": plan});
-            let mut r = Rt::new(&p, ag, model, pol, plan, dir, &[], vec![]).unwrap_or_else(|e| die(&e));
-            let res = r.exec();
-            if let Some(out) = o("out") { std::fs::write(out, std::iter::once(&head).chain(&r.log).map(|v| v.to_string() + "\n").collect::<String>()).unwrap_or_else(|e| die(&e.to_string())) }
+            let plan = o("plan").map_or(Value::Null, |x| serde_json::from_str(&std::fs::read_to_string(x).unwrap_or_else(|e| die(&e.to_string()))).unwrap_or_else(|e| die(&e.to_string())));
+            let model = Model::Live { url: o("model").unwrap_or_else(|| die("--model URL is required")).into(), seed: o("seed").and_then(|s| s.parse().ok()).unwrap_or(1) };
+            let (log, r, res) = record(f, &p, model, pol, plan, dir(f)).unwrap_or_else(|e| die(&e));
+            if let Some(out) = o("out") { std::fs::write(out, lines(&log)).unwrap_or_else(|e| die(&e.to_string())) }
             let c = &r.cost;
             if o("json").is_some() {
-                println!("{}", json!({"error": res.as_ref().err(), "outcomes": r.outcomes.iter().map(|o| json!({"name": o.name, "value": o.value, "committed": o.committed, "attempts": o.attempts})).collect::<Vec<_>>(),
+                println!("{}", json!({"error": res.as_ref().err(), "outcomes": r.outcomes.iter().map(|o| json!({"name": o.name, "value": o.value, "committed": o.committed, "attempts": o.attempts, "settled": o.settled})).collect::<Vec<_>>(),
                     "values": r.cells.iter().filter(|c| c.label != Label::Secret).map(|c| (c.name.clone(), json!(clip(&c.val.to_string(), 200)))).collect::<serde_json::Map<_, _>>(),
                     "turns": c.turns, "reads": c.reads, "prompt": c.prompt, "cached": c.cached, "output": c.output, "peak": c.peak}));
             } else {
@@ -96,7 +106,29 @@ fn main() {
                 println!("  cost: {} model turns, {} prompt tokens ({} cached), {} output, largest prompt {}", c.turns, c.prompt, c.cached, c.output, c.peak);
             }
             if let Err(e) = res { eprintln!("stopped: {e}"); exit(1) }
-            if replay { println!("  replayed exactly, no model used") }
+        }
+        // Every event must come out the same, including a run that stopped part-way.
+        "replay" => {
+            let mut bad = 0;
+            let (logs, file): (Vec<&String>, _) = if pos.len() == 3 && pos[2].ends_with(".tac") { (vec![f], Some(pos[2].clone())) } else { (pos[1..].iter().collect(), None) };
+            for l in &logs {
+                let rec = read_log(l).unwrap_or_else(|e| die(&e));
+                let h = rec.first().cloned().unwrap_or_else(|| die(&format!("{l}: empty recording")));
+                let name = file.clone().unwrap_or_else(|| h["program"].as_str().unwrap_or("").into());
+                let (_, p) = load(&name); if !report(&name, &p, true) { exit(1) }
+                let model = Model::Replay(rec.iter().filter(|e| e["event"] == "turn").cloned().collect());
+                let (log, r, res) = record(h["program"].as_str().unwrap_or(""), &p, model, policy(h["policy"].as_str().unwrap_or("cards")), h["plan"].clone(), PathBuf::from(h["data"].as_str().unwrap_or("."))).unwrap_or_else(|e| die(&e));
+                if logs.len() == 1 { r.outcomes.iter().for_each(show) }
+                // Text form: a number survives a round trip through JSON only as text.
+                let differs = (0..rec.len().max(log.len())).find(|&i| rec.get(i).map(|v| v.to_string()) != log.get(i).map(|v| v.to_string()));
+                match (differs, res) {
+                    (None, _) => if logs.len() == 1 { println!("  replayed exactly, no model used") },
+                    (_, Err(e)) if e.starts_with("DIVERGED") => { bad += 1; eprintln!("{l}: stopped: {e}") }
+                    (Some(i), _) => { bad += 1; eprintln!("{l}: DIVERGED at event {i}: recorded {}, now {}", rec.get(i).map_or("nothing".into(), |v| clip(&v.to_string(), 160)), log.get(i).map_or("nothing".into(), |v| clip(&v.to_string(), 160))) }
+                }
+            }
+            if logs.len() > 1 { println!("{} of {} recordings replayed exactly, no model used", logs.len() - bad, logs.len()) }
+            if bad > 0 { exit(1) }
         }
         "compile" => {
             let mut n = 0; let mut seen: BTreeMap<String, BTreeMap<(String, String, String), u32>> = BTreeMap::new();
@@ -126,6 +158,16 @@ fn main() {
             let (_, p) = load(f); let g = goals(pos.get(2).unwrap_or_else(|| die("judge FILE GOALS LOG...")));
             for l in &pos[3..] { println!("{}", evolve::judge(&p, &g, Path::new(o("want").unwrap_or_else(|| die("--want DIR"))), l).unwrap_or_else(|e| die(&e))) }
         }
+        "evolve" => {
+            let need = |k: &str| o(k).unwrap_or_else(|| die(&format!("--{k} is required"))).to_string();
+            let list = |k: &str| need(k).split(',').map(String::from).collect::<Vec<_>>();
+            let (_, p) = load(f); if !report(f, &p, true) { exit(1) }
+            let lab = grow::Lab { goals: goals(pos.get(2).unwrap_or_else(|| die("evolve FILE GOALS"))), cases: need("cases").into(), want: need("want").into(), out: need("out").into(), url: need("model"), learn: list("learn"), confirm: list("confirm"), generations: o("generations").and_then(|s| s.parse().ok()).unwrap_or(8) };
+            if lab.learn.iter().any(|c| lab.confirm.contains(c)) { die("an incident cannot be used both to learn and to confirm") }
+            lab.grow(f).unwrap_or_else(|e| die(&e));
+        }
+        "undo" => println!("{}", grow::undo(Path::new(f)).unwrap_or_else(|e| die(&e))),
+        "report" => { let r = grow::report(Path::new(f)).unwrap_or_else(|e| die(&e)); grow::put(&Path::new(f).join("report.md"), &r).unwrap_or_else(|e| die(&e)); print!("{r}") }
         _ => { println!("{HELP}"); exit(2) }
     }
 }

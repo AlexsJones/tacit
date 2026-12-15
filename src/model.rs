@@ -28,6 +28,7 @@ impl Model {
                 let t = q.pop_front().ok_or(format!("DIVERGED at ask `{ask}`: the recording has no more model turns"))?;
                 let h = hash(&json!(msgs));
                 if t["request"] != json!(h) { return Err(format!("DIVERGED at ask `{ask}` (recorded as `{}`): the model would now see something different", t["ask"].as_str().unwrap_or("?"))) }
+                if t["tool"] == "!error" { return Err(t["args"]["error"].as_str().unwrap_or("").into()) }
                 Ok(Reply { tool: t["tool"].as_str().unwrap_or("").into(), args: t["args"].clone(), prompt: t["prompt"].as_u64().unwrap_or(0), cached: t["cached"].as_u64().unwrap_or(0), output: t["output"].as_u64().unwrap_or(0) })
             }
             Model::Live { url, seed } => {
