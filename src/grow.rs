@@ -271,3 +271,60 @@ pub fn report(dir: &Path) -> Result<String, String> {
     o += &format!("\n## The program now\n\n```\n{}```\n\n## Check it yourself\n\n- Replay every recording with no model: `tacit replay {d}/runs/*.jsonl`\n- Take back the last change: `tacit undo {d}`\n", &text[text.find("agent ").unwrap_or(0)..], d = dir.display());
     Ok(o)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn weak() -> String { std::fs::read_to_string("bench/weak.tac").unwrap() }
+    fn apply(text: &str, e: Value) -> Result<String, String> { mutate(&parse(text)?, &e) }
+    /// An evolution folder with a chain of real edits in it, as `grow` writes it.
+    fn history(name: &str) -> (PathBuf, Vec<String>) {
+        let d = std::env::temp_dir().join(format!("tacit-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("programs")).unwrap();
+        let mut all = vec![weak()];
+        for e in [json!({"op": "replace_checks", "belief": "owner", "check": "mentions(grep(i.config, \"{component}.owner\"), owner)"}), json!({"op": "explain", "belief": "owner"}), json!({"op": "settle", "belief": "owner"})] { let t = apply(all.last().unwrap(), e).unwrap(); all.push(t) }
+        for t in &all { put(&d.join("programs").join(format!("{}.tac", id(t))), t).unwrap() }
+        let l: Vec<Value> = (1..all.len()).map(|i| json!({"id": i, "kept": true, "belief": "owner", "change": "x", "edit": {}, "before": id(&all[i - 1]), "after": id(&all[i])})).collect();
+        put(&d.join("lineage.jsonl"), &lines(&l)).unwrap();
+        put(&d.join("current.tac"), all.last().unwrap()).unwrap();
+        (d, all)
+    }
+    #[test]
+    fn undo_restores_every_earlier_program_byte_for_byte() {
+        let (d, all) = history("undo");
+        for was in all.iter().rev().skip(1) { undo(&d).unwrap(); assert_eq!(&std::fs::read_to_string(d.join("current.tac")).unwrap(), was) }
+        assert!(undo(&d).is_err());
+        assert_eq!(lineage(&d).len(), 6, "history is added to, never rewritten");
+    }
+    #[test]
+    fn undo_refuses_files_that_were_tampered_with() {
+        let (d, all) = history("tamper");
+        std::fs::write(d.join("programs").join(format!("{}.tac", id(&all[2]))), "agent evil").unwrap();
+        assert!(undo(&d).unwrap_err().contains("has been changed"));
+        std::fs::write(d.join("current.tac"), "something else").unwrap();
+        assert!(undo(&d).unwrap_err().contains("not the program"));
+    }
+    #[test]
+    fn settled_code_follows_the_checks() {
+        let t = apply(&weak(), json!({"op": "add_check", "belief": "deploy", "check": "mentions(last(grep(i.deploys, component)), deploy)"})).unwrap();
+        let t = apply(&t, json!({"op": "settle", "belief": "deploy"})).unwrap();
+        assert!(t.contains("for word in words(last(grep(i.deploys, component))) {") && t.contains("if contains(i.deploys, word) {"));
+        let t = apply(&t, json!({"op": "add_check", "belief": "deploy", "check": "like(deploy, \"d-#\")"})).unwrap();
+        assert!(t.contains("if like(word, \"d-#\") {"));
+        assert_eq!(show(&parse(&t).unwrap()), t, "the text view reads back as the same program");
+    }
+    #[test]
+    fn edits_cannot_reach_goals_or_settle_without_somewhere_to_look() {
+        assert!(apply(&weak(), json!({"op": "add_check", "belief": "owner", "check": "owner == want.owner"})).unwrap_err().contains("want.owner"));
+        assert!(apply(&weak(), json!({"op": "settle", "belief": "owner"})).unwrap_err().contains("where to look"));
+    }
+    #[test]
+    fn shapes_generalise_without_naming_an_answer() {
+        let s = |v: &[&str]| shapes(&v.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        assert_eq!(s(&["d-1041", "d-77"]), ["d-#"]);
+        assert_eq!(s(&["team-jade", "team-iris"]), ["*", "team-*"]);
+        assert_eq!(s(&["checkout", "cart-api"]), ["*"]);
+        assert!(like("d-12", "d-#") && !like("d-12x", "d-#") && !like("d-", "d-#") && !like("12", "*"));
+    }
+}
