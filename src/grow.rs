@@ -4,7 +4,7 @@ use crate::{evolve::*, model::{hash, Model}, run::*, syntax::*};
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, BTreeSet}, path::{Path, PathBuf}};
 
-pub struct Lab { pub goals: Vec<Goal>, pub cases: PathBuf, pub want: PathBuf, pub out: PathBuf, pub url: String, pub learn: Vec<String>, pub confirm: Vec<String>, pub generations: usize }
+pub struct Lab { pub goals: Vec<Goal>, pub cases: PathBuf, pub want: PathBuf, pub out: PathBuf, pub url: String, pub learn: Vec<String>, pub confirm: Vec<String>, pub generations: usize, /** edits from someone else; they face the same gate */ pub suggest: Vec<Value> }
 #[derive(Clone, Default, Debug)]
 struct Tally { right: u64, wrong: u64, refused: u64, turns: u64, settled: u64 }
 #[derive(Clone, Default, Debug)]
@@ -132,11 +132,12 @@ impl Lab {
             }
         }
         if !out.is_empty() { return Ok(out) }
+        let settled = p.agents[0].body.iter().any(|s| matches!(&s.kind, Kind::Let { name, expr: Expr::Settle(..), .. } if name == b));
         if t.settled < n && (t.wrong + t.refused > 0 || t.turns > n) && !text.contains(&format!("{b}_source")) {
             out.push(Proposal { says: "put the text its checks point at into the question".into(), edit: json!({"op": "explain", "belief": b}), because: history.clone(), predicted: Value::Null });
         }
         let sure = ar.iter().filter(|a| a.holes.is_empty()).count() as u64;
-        if sure * 2 >= n { out.push(Proposal { says: "answer with code, and ask only if the code does not find exactly one answer".into(), edit: json!({"op": "settle", "belief": b}), because: format!("in {sure} of {n} incidents only the right answer passes the checks; {history}"), predicted: Value::Null }) }
+        if !settled && sure * 2 >= n { out.push(Proposal { says: "answer with code, and ask only if the code does not find exactly one answer".into(), edit: json!({"op": "settle", "belief": b}), because: format!("in {sure} of {n} incidents only the right answer passes the checks; {history}"), predicted: Value::Null }) }
         Ok(out)
     }
 
@@ -168,7 +169,13 @@ impl Lab {
             let start = kept;
             for b in order {
                 let mut tried = 0;
-                for q in self.propose(&cur, &b, &lo, &mut tried)? {
+                let mut list = vec![];
+                for e in self.suggest.iter().filter(|e| g == 1 && e["belief"] == json!(b)) {
+                    let predicted = match mutate(&parse(&cur)?, e) { Ok(t) if e["check"].is_string() => self.arenas(&parse(&t)?, &b, &self.learn, &lo).map_or(Value::Null, |a| json!({"wrong_answers_that_pass_per_incident": per(holes(&a), self.learn.len() as u64)})), _ => Value::Null };
+                    list.push(Proposal { says: format!("suggested: {}", e["check"].as_str().or(e["text"].as_str()).or(e["op"].as_str()).unwrap_or("?")), because: e["because"].as_str().unwrap_or("suggested from outside").into(), edit: e.clone(), predicted });
+                }
+                list.extend(self.propose(&cur, &b, &lo, &mut tried)?);
+                for q in list {
                     let mut e = json!({"generation": g, "belief": b, "change": q.says, "edit": q.edit, "because": q.because, "predicted": q.predicted, "considered": tried, "before": id(&cur), "kept": false});
                     let (next, verdict) = match mutate(&parse(&cur)?, &q.edit) {
                         Err(x) => (None, format!("the compiler refused it: {x}")),
@@ -204,7 +211,8 @@ impl Lab {
         let check = q.edit["check"].is_string();
         let n = self.confirm.len() as u64;
         if check {
-            let (a, z) = (self.arenas(&p0, b, &self.confirm, hi)?, self.arenas(&p1, b, &self.confirm, hi)?);
+            let a = self.arenas(&p0, b, &self.confirm, hi)?;
+            let z = match self.arenas(&p1, b, &self.confirm, hi) { Ok(z) => z, Err(x) => return Ok((None, format!("it fails when run: {x}"))) };
             e["measured"] = json!({"wrong_answers_that_pass_per_incident": per(holes(&z), n), "was": per(holes(&a), n), "right_answers_refused": strict(&z)});
             if strict(&z) > 0 { return Ok((None, format!("refuses the right answer in {} of {n} confirming incidents", strict(&z)))) }
             if holes(&z) >= holes(&a) { return Ok((None, "closes nothing on the confirming incidents".into())) }
@@ -217,7 +225,7 @@ impl Lab {
         let (x, y) = (&hi.all, &h.all);
         let (ok, what) = match q.edit["op"].as_str() {
             Some("settle") => (y.wrong <= x.wrong && y.right >= x.right && y.turns < x.turns, "model calls per run"),
-            Some("explain") => (h.key() < hi.key(), "answers"),
+            Some("explain" | "set_question" | "add_value") => (h.key() < hi.key(), "answers"),
             _ => (y.wrong <= x.wrong, "wrong answers that pass"),
         };
         let story = format!("{what}: predicted {}, measured {}; live {} -> {}", brief(&e["predicted"]), brief(&e["measured"]), hi, h);
@@ -247,28 +255,54 @@ pub fn undo(dir: &Path) -> Result<String, String> {
     Ok(format!("undid edit {}: {} on `{}`; {} is now {h}", e["id"], e["change"].as_str().unwrap_or(""), e["belief"].as_str().unwrap_or(""), dir.join("current.tac").display()))
 }
 
+fn num(v: &Value) -> String {
+    let n = v.as_f64().unwrap_or(0.0);
+    if n < 100.0 { return if n.fract() == 0.0 { format!("{n:.0}") } else { format!("{n:.1}") } }
+    let d = format!("{n:.0}");
+    d.chars().enumerate().flat_map(|(i, c)| if i > 0 && (d.len() - i) % 3 == 0 { vec![',', c] } else { vec![c] }).collect()
+}
+/// What one kept edit did on the confirming incidents, before and after.
+fn worth(e: &Value) -> String {
+    let (a, z) = (&e["live_before"], &e["live_after"]);
+    let mut v = vec![];
+    if e["measured"]["was"].is_number() { v.push(format!("wrong words that pass {} → {} per incident", num(&e["measured"]["was"]), num(&e["measured"]["wrong_answers_that_pass_per_incident"]))) }
+    for (k, n) in [("right", "right"), ("wrong", "wrong"), ("calls_per_run", "model calls"), ("tokens_per_run", "tokens")] { if a[k] != z[k] { v.push(format!("{n} {} → {}", num(&a[k]), num(&z[k]))) } }
+    v.join(", ")
+}
 /// One page for a person: what changed, why, and what it was worth.
 pub fn report(dir: &Path) -> Result<String, String> {
     let l = lineage(dir);
+    let gone: Vec<&Value> = l.iter().filter(|e| !e["undo"].is_null()).map(|e| &e["undo"]).collect();
     let gens: Vec<&Value> = l.iter().filter(|e| !e["confirm"].is_null()).collect();
     let edits: Vec<&Value> = l.iter().filter(|e| e["kept"] == true && !e["edit"].is_null()).collect();
     let dropped: Vec<&Value> = l.iter().filter(|e| e["kept"] == false).collect();
     let (a, z) = (gens.first().ok_or("no lineage here")?, gens.last().unwrap());
-    let mut o = format!("# What the program learned\n\nIt started as `{}` and changed itself {} times over {} generations. Nobody edited it.\n\n", a["from"].as_str().unwrap_or(""), edits.len(), gens.len() - 1);
-    let exam: Option<Value> = read(&dir.join("exam.json")).ok().and_then(|s| serde_json::from_str(&s).ok());
-    if let Some(x) = &exam {
-        o += &format!("## On {} new incidents it had never seen\n\n| Program | Right | Wrong but committed | Refused | Model calls per run | Tokens per run |\n|---|---|---|---|---|---|\n", x["incidents"]);
-        for r in x["programs"].as_array().into_iter().flatten() { o += &format!("| {} | {} | {} | {} | {} | {} |\n", r["name"].as_str().unwrap_or(""), r["right"], r["wrong"], r["refused"], r["calls_per_run"], r["tokens_per_run"]) }
+    let d = dir.display();
+    let mut o = format!("# What the program learned\n\nIt started as `{}` and changed itself {} times. Nobody edited it.\n\n", a["from"].as_str().unwrap_or(""), edits.len());
+    if let Some(x) = read(&dir.join("exam.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
+        o += &format!("## Final test: {} new incidents, made after the program was frozen\n\n| Program | Right | Wrong but committed | Refused | Model calls per run | Tokens per run |\n|---|---|---|---|---|---|\n", x["incidents"]);
+        for r in x["programs"].as_array().into_iter().flatten() { o += &format!("| {} | {} | {} | {} | {} | {} |\n", r["name"].as_str().unwrap_or(""), r["right"], r["wrong"], r["refused"], num(&r["calls_per_run"]), num(&r["tokens_per_run"])) }
         o += "\n";
     }
     o += &format!("## Generation by generation\n\nOn the {} incidents used to confirm edits:\n\n| Generation | Edits kept | Right | Wrong | Refused | Model calls per run | Tokens per run |\n|---|---|---|---|---|---|---|\n", a["confirm"]["incidents"]);
-    for g in &gens { let c = &g["confirm"]; o += &format!("| {} | {} | {} | {} | {} | {} | {} |\n", g["generation"], g["kept"].as_u64().unwrap_or(0), c["right"], c["wrong"], c["refused"], c["calls_per_run"], c["tokens_per_run"]) }
-    o += "\n## Every change, and why\n\n| # | Question | Change | Because | Predicted | Measured |\n|---|---|---|---|---|---|\n";
-    for e in &edits { o += &format!("| {} | {} | {} | {} | {} | {} |\n", e["id"], e["belief"].as_str().unwrap_or(""), e["change"].as_str().unwrap_or(""), e["because"].as_str().unwrap_or(""), brief(&e["predicted"]), brief(&e["measured"])) }
-    o += &format!("\nAnother {} edits were tried on live runs or confirming incidents and dropped. Predictions come from {} learning incidents, measurements from {} others.\n", dropped.len(), a["learn"]["incidents"], a["confirm"]["incidents"]);
-    let h = z["program"].as_str().unwrap_or("");
-    let text = read(&dir.join("programs").join(format!("{h}.tac")))?;
-    o += &format!("\n## The program now\n\n```\n{}```\n\n## Check it yourself\n\n- Replay every recording with no model: `tacit replay {d}/runs/*.jsonl`\n- Take back the last change: `tacit undo {d}`\n", &text[text.find("agent ").unwrap_or(0)..], d = dir.display());
+    for g in &gens { let c = &g["confirm"]; o += &format!("| {} | {} | {} | {} | {} | {} | {} |\n", g["generation"], g["kept"].as_u64().unwrap_or(0), c["right"], c["wrong"], c["refused"], num(&c["calls_per_run"]), num(&c["tokens_per_run"])) }
+    o += &format!("\n## Every change, why, and what it was worth\n\nPredicted on {} incidents, then measured on {} others.\n\n| # | Question | Change | Why | Predicted | Measured | Worth |\n|---|---|---|---|---|---|---|\n", a["learn"]["incidents"], a["confirm"]["incidents"]);
+    for e in &edits { o += &format!("| {}{} | {} | {} | {} | {} | {} | {} |\n", e["id"], if gone.contains(&&e["id"]) { " (undone)" } else { "" }, e["belief"].as_str().unwrap_or(""), e["change"].as_str().unwrap_or(""), e["because"].as_str().unwrap_or(""), brief(&e["predicted"]), brief(&e["measured"]), worth(e)) }
+    if dropped.is_empty() { o += "\nEvery edit it tried was kept, so this run says nothing about whether bad edits get dropped.\n" }
+    else { o += "\nTried and dropped:\n\n"; for e in &dropped { o += &format!("- `{}`, {}: {}\n", e["belief"].as_str().unwrap_or(""), e["change"].as_str().unwrap_or(""), e["verdict"].as_str().unwrap_or("")) } }
+    let text = read(&dir.join("programs").join(format!("{}.tac", z["program"].as_str().unwrap_or(""))))?;
+    let p = parse(&text)?;
+    o += "\n## How it answers now\n\n";
+    for s in &p.agents[0].body {
+        let Kind::Let { name, expr, .. } = &s.kind else { continue };
+        let checks = checks_of(&p, name).iter().map(|c| format!("`{}`", show_expr(c))).collect::<Vec<_>>().join(", ");
+        match expr {
+            Expr::Settle(b, _) => { if let Some(Kind::For { over, .. }) = b.first().map(|s| &s.kind) { o += &format!("- **{name}:** code tries each of `{}`. If exactly one passes every check, that is the answer. Otherwise it asks the model. Checks: {checks}\n", show_expr(over)) } }
+            Expr::Ask(_) => o += &format!("- **{name}:** asks the model. Checks: {checks}\n"),
+            _ => {}
+        }
+    }
+    o += &format!("\n## Check it yourself\n\n- The program: `{d}/current.tac`\n- Replay every recording with no model: `tacit replay {d}/runs/*.jsonl`\n- Take back the last change: `tacit undo {d}`\n");
     Ok(o)
 }
 

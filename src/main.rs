@@ -13,6 +13,7 @@ tacit break FILE GOALS      hunt for wrong answers that pass the checks  --cases
 tacit judge FILE GOALS LOG... score recordings against the goals         --want DIR
 tacit evolve FILE GOALS     improve a program by itself, generation after generation
                             --cases DIR --want DIR --learn 00,01 --confirm 02,03 --model URL --out DIR [--generations 8]
+                            [--suggest EDITS] one JSON edit per line; they face the same gate
 tacit propose FILE GOALS    what evolve would try next, with no model   --cases DIR --want DIR --learn 00,01
 tacit undo DIR              take back the last kept edit, exactly
 tacit report DIR            one page: what changed, why, and what it was worth";
@@ -163,7 +164,8 @@ fn main() {
             let need = |k: &str| o(k).unwrap_or_else(|| die(&format!("--{k} is required"))).to_string();
             let list = |k: &str| need(k).split(',').map(String::from).collect::<Vec<_>>();
             let (_, p) = load(f); if !report(f, &p, true) { exit(1) }
-            let lab = grow::Lab { goals: goals(pos.get(2).unwrap_or_else(|| die("evolve FILE GOALS"))), cases: need("cases").into(), want: need("want").into(), out: if pos[0] == "propose" { PathBuf::new() } else { need("out").into() }, url: if pos[0] == "propose" { String::new() } else { need("model") }, learn: list("learn"), confirm: o("confirm").map_or(vec![], |_| list("confirm")), generations: o("generations").and_then(|s| s.parse().ok()).unwrap_or(8) };
+            let lab = grow::Lab { goals: goals(pos.get(2).unwrap_or_else(|| die("evolve FILE GOALS"))), cases: need("cases").into(), want: need("want").into(), out: if pos[0] == "propose" { PathBuf::new() } else { need("out").into() }, url: if pos[0] == "propose" { String::new() } else { need("model") }, learn: list("learn"), confirm: o("confirm").map_or(vec![], |_| list("confirm")), generations: o("generations").and_then(|s| s.parse().ok()).unwrap_or(8),
+                suggest: o("suggest").map_or(vec![], |f| read_log(f).unwrap_or_else(|e| die(&e))) };
             if lab.learn.iter().any(|c| lab.confirm.contains(c)) { die("an incident cannot be used both to learn and to confirm") }
             if pos[0] == "propose" { lab.preview(f) } else { lab.grow(f) }.unwrap_or_else(|e| die(&e));
         }
