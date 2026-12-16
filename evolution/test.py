@@ -5,8 +5,8 @@ import re
 def W(n, code, example=(), sign=None, always=()):
     takes = (re.search(rf"def {n}\((.*?)\)", code) or [0, ""])[1]; return {"op": "word", "name": n, "signature": sign or f"{n}({', '.join(a.strip() + ': Text' for a in takes.split(',') if a.strip())}) -> Text", "always": list(always), "example": list(example), "says": f"prints {n} {{odd}} \"text\"", "code": code, "because": "x"}
 P = lambda n, **k: {"op": "waypoint", "name": n, "ask": f"What is {n} {{here}}?", "because": "x", **k}
-def refused(edits, what, arm="tacit", L=None):
-    try: e.change(L or e.BASE, edits, arm)
+def refused(edits, what, arm="tacit", L=None, d=None):
+    try: e.change(L or e.BASE, edits, arm, d)
     except ValueError as x: assert what in str(x), x; return
     raise AssertionError(f"should have been refused: {edits}")
 L = e.change(e.BASE, [W("pence", "def pence(text):\n    return int(float(text.replace(',', '')) * 100)", ["1,2.50"], "pence(text: Text) -> Int"), W("twice", "import words\ndef twice(text):\n    return 2 * words.pence(text)", ["2"], "twice(text: Text) -> Int", ["result == 2 * words.pence(text)"]), P("rows"), P("dates", after=["rows"])], "tacit")
@@ -18,7 +18,7 @@ assert e.without(L, ["rows"])["points"][0]["after"] == [] and e.show(e.without(L
 import csv, glob
 at = e.book("messy", 0, {"kinds": 8, "size": 50}); back = next(v for r in csv.DictReader(open(f"{at}/bank.csv")) for v in r.values() if v and v[0] in "-(")
 money = W("paid", "from decimal import Decimal\ndef paid(s):\n    t = ''.join(c for c in s if c.isdigit() or c == '.')\n    return -Decimal(t) if s.strip()[0] in '-(' else Decimal(t)", [back], "paid(s: Text) -> Money", ["result < 0"])
-refused([money], "breaks its own promise"); bad = {}; fine = e.working(e.BASE, [money, W("same", "def same(s):\n    return s", ["x"], "same(s: Text) -> Text")], "tacit", [at], (), bad)
+refused([money], "breaks its own promise", d=at); bad = {}; fine = e.working(e.BASE, [money, W("same", "def same(s):\n    return s", ["x"], "same(s: Text) -> Text")], "tacit", [at], (), bad)
 assert [x["name"] for x in fine] == ["same"] and "breaks its own promise" in " ".join(bad.values()), (fine, bad)
 refused([W("early", "def early(s):\n    return s", ["x"], "early(s: Text) -> Text", ["early(s) == s"])], "other words as words.NAME")
 # Every cut still compiles, and the goal and its check are the same in all of them.
