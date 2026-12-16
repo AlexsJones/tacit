@@ -31,17 +31,18 @@ def every_customer_has_one_balance(balances):
     return sorted(balances) == sorted(r["customer"] for r in csv.DictReader(open("customers.csv")))
 """ alone
 '''
-# A waypoint whose author gave no check: values that should come from a column must really be in it.
-KNOWN = '''tool {n}_fits(answer: {t}) -> Bool "Does the answer have the form that was asked for, and is everything in it really in the files?" = python """
+# A waypoint whose author gave no check. Values from a column must stand in it, and the name of that check says that it looks at nothing else: agents took one called `missing_fits` for an oracle, and tried answers on it until their steps ran out.
+KNOWN = '''tool {n}_stand_in_{f}_csv(answer: {t}) -> Bool "Looks only at whether every value stands in the column {c} of {f}.csv. It says nothing about whether the answer is right." = python """
 import csv
-def {n}_fits(answer):
-    column = "{c}"
-    if not column: return True
-    file, name = column.split("."); real = {r[name] for r in csv.DictReader(open(file + ".csv"))}
-    return set(answer if isinstance(answer, list) else [answer]) <= real
+def {n}_stand_in_{f}_csv(answer):
+    return set(answer if isinstance(answer, list) else [answer]) <= {r["{c}"] for r in csv.DictReader(open("{f}.csv"))}
 """ alone
 '''
-def known(p): c = re.fullmatch(r"(?:List<)?(\w+\.\w+)>?", p.get("type") or ""); return KNOWN.replace("{n}", p["name"]).replace("{t}", p.get("type") or "Text").replace("{c}", c[1] if c else "")
+def column(p): return re.fullmatch(r"(?:List<)?(\w+)\.(\w+)>?", p.get("type") or "")
+def known(p): c = column(p); return KNOWN.replace("{n}", p["name"]).replace("{t}", p["type"]).replace("{f}", c[1]).replace("{c}", c[2]) if c else ""
+def checked(p): return p["checks"] or [f'{p["name"]}_stand_in_{column(p)[1]}_csv({p["name"]}) == "true"' if column(p) else f'{p["name"]} == {p["name"]}']
+def follows(L, n): """What is worked out from this answer, without the agent: [(waypoint, word)]."""; return [(x, by.split("(")[0].strip()) for x, by in [*[(p["name"], p.get("by")) for p in L["points"]], ("balances", L.get("by"))] if n in given(by)]
+def asked(L, p): z = follows(L, p["name"]); return p["ask"] + (f"\nThis is all that is asked of you here. As soon as it is answered, " + " and ".join(f"`{x}` is worked out from it by `{w}`" for x, w in z) + ", without you." if z and not p.get("by") else "")
 PYTHON = '''tool python(code: Text) "Run Python to explore and calculate. The files are in the current folder: open them by name, and do not copy their contents into your code. They cannot be changed. Print what you want to see." = python """
 import sys, traceback
 src = sys.argv[1]
@@ -95,7 +96,7 @@ def show(L):
         if x.get("signature"): s += f'tool {x["signature"]} {lit(described(x), True)}' + (" always " + ", ".join(map(lit, x["always"])) if x["always"] else "") + f' = python {lit(x["code"])} alone\n'
         else: s += f'tool {x["name"]}({", ".join(p + ": Text" for p in x["takes"])}) {lit(described(x), True)} = python {lit(x["code"] + ALONE.replace("{}", x["name"]))} alone\n'   # from before words had signatures
     s += "context Books {\n" + FILES + "}\nagent solve(b: Books) {\n    reach balances within " + str(STEPS) + " {\n"
-    for p in L["points"]: s += f'        waypoint {p["name"]}: {p.get("type") or "Text"} {lit(p["ask"], True)}' + (f' after {", ".join(p["after"])}' if p["after"] else "") + using + (f' by {p["by"]}' if p.get("by") else "") + f' requires {", ".join(p["checks"] or [p["name"] + "_fits(" + p["name"] + ") == " + lit("true")])}\n'
+    for p in L["points"]: s += f'        waypoint {p["name"]}: {p.get("type") or "Text"} {lit(asked(L, p), True)}' + (f' after {", ".join(p["after"])}' if p["after"] else "") + " using " + ", ".join(["python", *[x for x in w if x not in {y for _, y in follows(L, p["name"])}]]) + (f' by {p["by"]}' if p.get("by") else "") + f' requires {", ".join(checked(p))}\n'
     ask = GOAL + (f"\n\nNotes from agents who did this before you, on other months:\n{L['notes']}" if L["notes"] else "")
     after = [p["name"] for p in L["points"]]
     return s + f"        waypoint balances: Map<Money> {lit(ask, True)}" + (f' after {", ".join(after)}' if after else "") + using + (f" by {L['by']}" if L.get("by") else "") + ' requires every_customer_has_one_balance(balances) == "true"\n    }\n}\n'
