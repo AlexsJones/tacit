@@ -1,5 +1,6 @@
 """Checks of the experiment itself. No model.   usage: test.py"""
 import os, sys, tempfile
+for x in ("SIZE", "ARMS", "AUTHOR", "STEPS", "WORKERS", "MAX_RUNS"): os.environ.pop(x, None)     # the checks are the same whatever run they come before
 sys.argv = ["evolve.py", tempfile.mkdtemp(prefix="tacit-test-"), "none"]; import evolve as e
 import re
 def W(n, code, example=(), sign=None, always=()):
