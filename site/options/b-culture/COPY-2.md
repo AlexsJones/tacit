@@ -11,7 +11,7 @@ People set the goals and read the outcomes. Agents write, run and change the res
 2. **A second version, written blind.** Another author gets the description, but never the first version or what it printed.
 3. **They meet, or they miss.** Both run on the same input. If they differ, the word is turned away. *Real example:* given `£626.10`, one version of `parse_amount` printed `626.1` and the other `626.10`. It was turned away twice, then described more exactly, and kept.
 4. **Words grow from words.** `month_end` is built from three smaller words: `norm_name`, `parse_amount` and `parse_date`.
-5. **The checking never stops.** Both versions run every time the word is used. If they ever differ, there is no answer, and everything that rested on the word is opened again.
+5. **The checking never stops.** Both versions run every time the word is used. If they ever differ, there is no answer, and everything that rested on the word is opened again. *Real example:* `parse_amount` was caught a second time, inside `month_end`, with the same `626.1` and `626.10`. The worker replaced it with a better version.
 
 ## 2. A language we really grew
 (label: A real practice run, 16 December 2026. One worker, made-up books)
