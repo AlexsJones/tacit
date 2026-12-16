@@ -61,7 +61,7 @@ impl<'a> Rt<'a> {
     /// A field filled from a file or a sensor, read now.
     pub fn load(&mut self, init: &Expr) -> Result<Option<Val>, String> {
         let Expr::Call(f, a) = init else { return Ok(None) };
-        if self.tools.is_empty() { return Ok(None) }
+        if self.tools.is_empty() && !(self.world.kernel >= 12 && self.traced) { return Ok(None) }
         if f == "file" {
             let name = self.eval(&a[0])?.0.to_string();
             let (s, e) = self.world.file(&name, true)?;
@@ -1010,5 +1010,15 @@ mod words {
         let cheat = format!("coin {}", json!({"name": "all", "takes": [], "says": "prints exactly this line: Ash & Co 7403.94; Elm Bakery 2828.97", "code": long, "examples": [{"given": []}], "because": "x"}));
         let lead = coin("total", CAREFUL, good()).split('{').next().unwrap().to_string();
         let (n, t) = shown([vec![cheat.replacen("coin ", &lead, 1)], idle(3)].concat()); assert_eq!(n, 0); assert!(t.contains("contains the answer itself"));
+    }
+    #[test]
+    fn both_authors_see_the_files_even_before_there_is_any_tool() {
+        // Exactly how a growing worker starts: no tool of any kind, only files and the right to make words.
+        let bare = "context C { a: Text = file(\"a.csv\") b: Text = file(\"b.csv\") }\nagent go(c: C) { reach first within 12 coins 3 { waypoint first: Int \"Total of a.csv?\" requires printed(\"word\", first) } }";
+        let p = parse(bare).unwrap(); assert!(p.tools.is_empty());
+        let (_, r, _) = record("p", &p, Model::Script([vec![coin("total", CAREFUL, good()), second(CAREFUL)], idle(2)].concat().into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap();
+        let said: Vec<&str> = r.shown.iter().filter(|m| m["role"] == "user").filter_map(|m| m["content"].as_str()).collect();
+        let two = said.iter().find(|m| m.contains("only this one small part")).expect("nobody was asked for a second version");
+        for f in ["a.csv", "b.csv"] { assert!(two.contains(&format!("The file \"{f}\" starts:\nn,amt")), "the second author cannot see {f}: {two}"); }
     }
 }
