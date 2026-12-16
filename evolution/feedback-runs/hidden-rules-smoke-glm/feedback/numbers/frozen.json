@@ -1,0 +1,15 @@
+{
+ "frozen": "2026-12-16 20:03:40",
+ "winners": {
+  "tacit1": "base",
+  "trails1": "base",
+  "notes1": "base"
+ },
+ "languages": {
+  "base": "93acb8bd799b69b9a6434f517dddcfdd1ec92891b24e4691ed740ba8d436dcaa",
+  "perfect-tacit": "0d682cc1c58cc525668e86a64afe4f47861c516bee8eee517966b2bc0818e2b3",
+  "perfect-word": "5d4fb71c9f57e981b4cf9b23cea6ded714713972584875cfe651672995bf98e8",
+  "perfect-notes": "5adf83b12b10ab33f7585aecc2f6bf57da85553c4871143c26d2551f044ea87a",
+  "perfect-notes-code": "7ba6b9f6f1e1b0d509f49cfcf43dea9a02c255e94736e02c60a8a29ce38d30c5"
+ }
+}

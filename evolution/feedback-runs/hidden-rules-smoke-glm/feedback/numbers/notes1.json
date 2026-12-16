@@ -1,0 +1,110 @@
+{
+ "tag": "notes1",
+ "arm": "notes",
+ "start": "base",
+ "winner": "base",
+ "history": [
+  {
+   "generation": 0,
+   "best": {
+    "n": 2,
+    "right": 0.0,
+    "near": 0.5833333333333333,
+    "each": null,
+    "tokens": 8516.0,
+    "steps": 2.5
+   },
+   "start": {
+    "n": 2,
+    "right": 0.0,
+    "near": 0.5833333333333333,
+    "each": null,
+    "tokens": 8516.0,
+    "steps": 2.5
+   },
+   "elite": [
+    "base"
+   ]
+  },
+  {
+   "generation": 1,
+   "best": {
+    "n": 2,
+    "right": 0.0,
+    "near": 0.16666666666666666,
+    "each": null,
+    "tokens": 10142.0,
+    "steps": 2.5
+   },
+   "start": {
+    "n": 2,
+    "right": 0.0,
+    "near": 0.16666666666666666,
+    "each": null,
+    "tokens": 10142.0,
+    "steps": 2.5
+   },
+   "elite": [
+    "base"
+   ],
+   "made": 0,
+   "of": 2,
+   "all": {
+    "base": {
+     "n": 2,
+     "right": 0.0,
+     "near": 0.16666666666666666,
+     "each": null,
+     "tokens": 10142.0,
+     "steps": 2.5
+    }
+   }
+  },
+  {
+   "generation": 2,
+   "best": {
+    "n": 2,
+    "right": 0.0,
+    "near": 0.3333333333333333,
+    "each": null,
+    "tokens": 12087.0,
+    "steps": 2.5
+   },
+   "start": {
+    "n": 2,
+    "right": 0.0,
+    "near": 0.3333333333333333,
+    "each": null,
+    "tokens": 12087.0,
+    "steps": 2.5
+   },
+   "elite": [
+    "base"
+   ],
+   "made": 0,
+   "of": 2,
+   "all": {
+    "base": {
+     "n": 2,
+     "right": 0.0,
+     "near": 0.3333333333333333,
+     "each": null,
+     "tokens": 12087.0,
+     "steps": 2.5
+    }
+   }
+  }
+ ],
+ "picked on": {
+  "base": {
+   "n": 2,
+   "right": 0.0,
+   "near": 0.41666666666666663,
+   "each": null,
+   "tokens": 9272.0,
+   "steps": 2.0
+  }
+ },
+ "effects": {},
+ "trails": {}
+}
