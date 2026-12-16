@@ -17,7 +17,7 @@ if len(sys.argv) < 3: raise SystemExit(__doc__)
 OUT, DO = os.path.abspath(sys.argv[1]), sys.argv[2]; URL = os.environ.get("MODEL_URL", "http://127.0.0.1:8140"); T = f"{OUT}/tacit"; KINDS = books.KINDS
 WORKERS, MAX_RUNS, STEPS = int(os.environ.get("WORKERS", "32")), int(os.environ.get("MAX_RUNS", "0")), int(os.environ.get("STEPS", "24"))
 SIZES = {  # pop: new versions a generation. keep: how many go on. race: books in each round; the worse half drops out after each
-    "smoke": dict(pop=3, keep=2, gens=1, race=[2, 2], repeats=1, pick=4, exam=6, delta=3, level=3),
+    "smoke": dict(pop=2, keep=1, gens=1, race=[1, 1], repeats=1, pick=2, exam=3, delta=2, level=2),
     "small": dict(pop=10, keep=3, gens=4, race=[4, 8], repeats=1, pick=24, exam=120, delta=60, level=16),
     "medium": dict(pop=20, keep=5, gens=6, race=[6, 10, 16], repeats=2, pick=48, exam=240, delta=120, level=32),
     "full": dict(pop=32, keep=6, gens=8, race=[6, 12, 24], repeats=4, pick=96, exam=400, delta=240, level=48)}
@@ -271,7 +271,7 @@ def versus(a, b):
     p = [((x["result"] == "right") - (y["result"] == "right")) for x, y in zip(a, b) if x and y]; n = len(p); up, down = p.count(1), p.count(-1); k = up + down
     r = random.Random(5); boot = sorted(sum(r.choices(p, k=n)) / n for _ in range(2000)) if n else [0]
     return {"n": n, "gain": (up - down) / max(1, n), "low": boot[int(.025 * len(boot))], "high": boot[min(len(boot) - 1, int(.975 * len(boot)))], "only first": up, "only second": down, "p": min(1, 2 * sum(math.comb(k, i) for i in range(min(up, down) + 1)) / 2 ** k) if k else 1}
-def real(v): return v["p"] < .05 and v["gain"] > 0
+def real(v, tests=1): return v["p"] < .05 / tests and v["gain"] > 0   # several tests at once share the 5%, or luck gets in
 
 # ---------------------------------------------------------------- stages
 def doctor():
@@ -333,21 +333,21 @@ def delta():
     for k, name in (("word", "all words"), ("waypoint", "all waypoints")):
         g = [n for q, n in P if q == k]
         if g: V["without", name] = made(f"{w}.without.{name.replace(' ', '-')}", without(L, g), f"{w} without {name}")
-    m = measure(list(dict.fromkeys(["base", w, *V.values()])), "delta", 0, Z["delta"]); rows = []; say("baseline", brief(m["base"])); say("winner  ", brief(m[w]))
+    m = measure(list(dict.fromkeys(["base", w, *V.values()])), "delta", 0, Z["delta"]); rows, tests = [], len(V); say("baseline", brief(m["base"])); say("winner  ", brief(m[w]))
     for k, n in [*P, *[("group", n) for x, n in V if n.startswith("all ")]]:
         a = versus(m[w], m[V["without", n]]); b = versus(m[V["only", n]], m["base"]) if ("only", n) in V else None
-        rows.append({"kind": k, "name": n, "lost without it": a, "gained alone": b, "matters": real(a) or bool(b and real(b)), "goes with it": sorted(leaves_with(L, n) - {n}) if k != "group" else [], "needs": sorted(needs(L, [n]) - {n}) if k != "group" else [], "history": origin(w, n)})
+        rows.append({"kind": k, "name": n, "lost without it": a, "gained alone": b, "matters": real(a, tests) or bool(b and real(b, tests)), "goes with it": sorted(leaves_with(L, n) - {n}) if k != "group" else [], "needs": sorted(needs(L, [n]) - {n}) if k != "group" else [], "history": origin(w, n)})
         say(f"{k:9} {n:24} lost without it {a['gain']:+.0%} ({a['low']:+.0%} to {a['high']:+.0%})" + (f"   gained alone {b['gain']:+.0%} ({b['low']:+.0%} to {b['high']:+.0%})" if b else "") + ("   MATTERS" if rows[-1]["matters"] else ""))
     core = needs(L, [r["name"] for r in rows if r["matters"] and r["kind"] != "group"]); c = made(f"{w}.core", keep(L, core), f"only the parts of {w} that were shown to matter, and what they need")
     mc = measure([c], "delta", 0, Z["delta"]); v = versus(mc[c], m[w]); u = versus(mc[c], m["base"]); say(f"core ({len(core)} of {len(P)} parts)", brief(mc[c]), f"| against winner {v['gain']:+.0%}, against baseline {u['gain']:+.0%}")
-    put(f"{OUT}/delta.json", json.dumps({"swarm": t, "winner": w, "baseline": score(m["base"]), "score": score(m[w]), "parts": rows, "core": {"node": c, "parts": sorted(core), "score": score(mc[c]), "against winner": v, "against baseline": u}}, indent=1, ensure_ascii=False))
+    put(f"{OUT}/delta.json", json.dumps({"swarm": t, "winner": w, "tests": tests, "baseline": score(m["base"]), "score": score(m[w]), "parts": rows, "core": {"node": c, "parts": sorted(core), "score": score(mc[c]), "against winner": v, "against baseline": u}}, indent=1, ensure_ascii=False))
 def again():
     """Does knowing the delta make the next swarm better? Two new swarms on harder books: one from the baseline, one from what was shown to matter."""
     d = get(f"{OUT}/delta.json")
     if not (d.get("core") or {}).get("parts"): return say("nothing was shown to matter, so there is nothing to start the next swarm from")
     h = level()["harder"]; g = max(1, Z["gens"] // 2); r = [evolve(n, "tacit", s, g, h, max(2, Z["pop"] // 2)) for n, s in (("again-cold", "base"), ("again-warm", d["core"]["node"]))]
     m = measure(list(dict.fromkeys(["base", *[x["winner"] for x in r], d["core"]["node"]])), "again-exam", 0, Z["delta"], h); a, b = (m[x["winner"]] for x in r); v = versus(b, a); say(f"next swarm, warm against cold: {v['gain']:+.0%} ({v['low']:+.0%} to {v['high']:+.0%})")
-    put(f"{OUT}/again.json", json.dumps({"books": h, "baseline": score(m["base"]), "core, before any more growing": score(m[d["core"]["node"]]), "cold": {"winner": r[0]["winner"], "score": score(a)}, "warm": {"winner": r[1]["winner"], "score": score(b)}, "warm against cold": v}, indent=1))
+    put(f"{OUT}/again.json", json.dumps({"books": h, "baseline": score(m["base"]), "core, before any more growing": score(m[d["core"]["node"]]), "cold": {"winner": r[0]["winner"], "score": score(a)}, "warm": {"winner": r[1]["winner"], "score": score(b)}, "warm against cold": v, "cold runs": sum(len(x["all"][k]) and x["all"][k][0] for x in r[0]["history"] if "all" in x for k in x["all"])}, indent=1))
 def report():
     import report as r; r.write(sys.modules[__name__])
 freeze_binary = f"{here}/../target/release/tacit"
