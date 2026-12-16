@@ -1,0 +1,8 @@
+What does each customer owe at the month end?
+
+Answer with one balance for every customer in customers.csv, in pounds and pence, at the month end in period.txt.
+- A customer's balance is the total of their invoices, less what has been paid against them. invoices.csv has the invoices, and bank.csv has the payments, each with the invoice it is for.
+- Leave out invoices and payments dated after the month end.
+- Payments are in pounds. An invoice in another currency is turned into pounds with a rate from rates.csv, which gives the pounds for one unit of that currency, and is rounded to the nearest penny.
+- messages.csv has what customers wrote to us during the month.
+- This company also has house rules that are not written here. Follow any that you are told about. Otherwise use the rules above and nothing else.

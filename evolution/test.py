@@ -15,16 +15,15 @@ assert [n for _, n in e.parts(L)] == ["rows", "dates", "pence", "twice"]
 assert e.leaves_with(L, "pence") == {"pence", "twice"} and e.needs(L, ["twice"]) == {"twice", "pence"} and e.leaves_with(L, "rows") == {"rows"}
 assert e.without(L, ["rows"])["points"][0]["after"] == [] and e.show(e.without(L, [n for _, n in e.parts(L)])) == e.show(e.BASE)
 # A rule that is true of the example and of little else. Real authors wrote this one. The word is tried on the whole column its example stands in.
-import csv, glob
-at = e.book("messy", 0, {"kinds": 8, "size": 50}); back = next(v for r in csv.DictReader(open(f"{at}/bank.csv")) for v in r.values() if v and v[0] in "-(")
-money = W("paid", "from decimal import Decimal\ndef paid(s):\n    t = ''.join(c for c in s if c.isdigit() or c == '.')\n    return -Decimal(t) if s.strip()[0] in '-(' else Decimal(t)", [back], "paid(s: Text) -> Money", ["result < 0"])
+import csv, json
+d = e.book("test", 0); f = f"{e.OUT}/x.tac"; at = d; back = next(csv.DictReader(open(f"{at}/bank.csv")))["amount"]
+money = W("paid", "from decimal import Decimal\ndef paid(s):\n    return Decimal(s)", [back], "paid(s: Text) -> Money", [f"result == Decimal('{back}')"])
 refused([money], "breaks its own promise", d=at); bad = {}; fine = e.working(e.BASE, [money, W("same", "def same(s):\n    return s", ["x"], "same(s: Text) -> Text")], "tacit", [at], (), bad)
 assert [x["name"] for x in fine] == ["same"] and "breaks its own promise" in " ".join(bad.values()), (fine, bad)
 refused([W("early", "def early(s):\n    return s", ["x"], "early(s: Text) -> Text", ["early(s) == s"])], "other words as words.NAME")
 # Every cut still compiles, and the goal and its check are the same in all of them.
-d = e.book("test", 0, {"kinds": 3, "size": 26}); f = f"{e.OUT}/x.tac"
 for M in [L, e.BASE, *[e.without(L, [n]) for _, n in e.parts(L)], *[e.keep(L, e.needs(L, [n])) for _, n in e.parts(L)]]:
-    e.put(f, e.show(M)); c = e.tacit("check", f); assert c.returncode == 0, c.stdout; assert e.lit(e.RULES, True) in e.show(M) and 'requires printed("python", "word", balances)' in e.show(M)
+    e.put(f, e.show(M)); c = e.tacit("check", f); assert c.returncode == 0, c.stdout; assert e.lit(e.GOAL, True) in e.show(M) and 'requires every_customer_has_one_balance(balances) == "true"' in e.show(M) and e.CHECK in e.show(M)
 e.put(f, e.show(L)); p = e.tacit("call", f, "twice", "1,000.50", "--data", d); assert p.stdout.strip() == "200100", p.stdout + p.stderr
 p = e.tacit("call", f, "python", "import words; print(words.twice('3'))", "--data", d); assert p.stdout.strip() == "600", p.stdout + p.stderr
 # What authors may not do.
@@ -38,16 +37,26 @@ p = e.tacit("call", f, "python", "import words\nwords.day('x-y')", "--data", d);
 refused([P("a", checks=["nonsense("])], "does not compile"); refused([P("a", after=["zzz"])], "does not compile"); refused([{"op": "remove", "name": "a"}], "no `a`"); refused([], "no edits"); refused([W("a", "print(1)")], "only edit", "notes")
 assert "\\{here\\}" in e.show(e.change(e.BASE, [{"op": "notes", "text": "Try {here} \"now\""}], "notes"))
 # Statistics.
-R = lambda s: [{"result": "right" if c == "1" else "wrong"} for c in s]
+R = lambda s: [{"result": "right" if c == "1" else "wrong", "near": float(c)} for c in s]
 v = e.versus(R("1" * 12 + "0" * 8), R("0" * 12 + "0" * 8)); assert v["gain"] == .6 and v["only first"] == 12 and v["p"] < .001 and e.real(v)
 v = e.versus(R("1100"), R("0011")); assert v["gain"] == 0 and v["p"] == 1 and not e.real(v)
 v = e.versus(R("0" * 12), R("1" * 12)); assert not e.real(v)
-# People's answer never reaches a program or an author.
-want = open(f"{d}.want").read().strip(); assert not any(want in open(os.path.join(a, x), errors="replace").read() for a, _, fs in os.walk(d) for x in fs)
-r = {"log": "/nowhere", "result": "wrong", "bad": ["Ash & Co"], "book": d}; assert "Ash & Co" in e.story(r) and not any(v in e.story(r) for v in __import__("re").findall(r"\d+\.\d\d", want))
-# An author is told how close printed balances are, and never what they should be.
-flat = want.replace(";", "\n"); assert "All right" in e.warmer(d, flat) and e.warmer(d, "nothing yet") == "" and want not in e.files(d)
-near = __import__("re").sub(r"\d\.\d\d", "9.99" if "9.99" not in want else "8.88", flat, count=1); told = e.warmer(d, near); assert "Wrong for" in told and not __import__("re").search(r"\d+\.\d\d", told)
+v = e.versus([{"result": "wrong", "near": .5}] * 12, [{"result": "wrong", "near": .25}] * 12, "near"); assert v["gain"] == .25 and e.real(v) and not e.real(e.versus([{"result": "wrong", "near": .5}] * 12, [{"result": "wrong", "near": .25}] * 12))
+# The task is sound: two solvers agree, and every wrong balance has one cause.
+import gate; gate.gate(400)
+# Signed-off balances lie outside the folder that agents get, and no worker can be told them. What reaches a worker is the goal, the month's files and the language.
+z = e.truth(d); assert not any(os.path.exists(f"{d}/{x}") for x in ("want", "balances.csv")) and sorted(os.listdir(d)) == ["bank.csv", "customers.csv", "invoices.csv", "messages.csv", "period.txt", "rates.csv"]
+p = e.tacit("call", f, "python", "import os\nprint(sorted(os.listdir('.')))\ntry: print(open('../0000.want').read())\nexcept OSError as x: print('NOT THERE')\ntry: print(open('" + d + ".want').read())\nexcept OSError as x: print('NOT THERE')", "--data", d); assert p.stdout.count("NOT THERE") == 2, p.stdout + p.stderr
+# Customers word things in ways authors never saw when a winner is picked, and in other ways again in the exam.
+import messages
+def said(name): return {i for i in range(12) for w, s in messages.GONE.items() for x in s + messages.OTHER[w] if x.replace("{n}", "").strip(" .:,")[1:30] in open(e.book(name, i) + "/messages.csv").read() and w != want_set}
+for name, want_set in (("tacit1-3", "shown"), ("join-2", "shown"), ("trails2-pick", "picked"), ("join-pick", "picked"), ("exam", "exam"), ("join-exam", "exam"), ("path", "exam"), ("delta", "exam"), ("ceiling", "exam")): assert not said(name), (name, want_set, said(name))
+# No rule is named, or counted, to anyone who works on it. Only the goal says that there are some.
+told = e.GOAL + json.dumps(e.ABOUT) + json.dumps(e.EDIT); assert not any(x in told.lower() for x in ("proforma", "kind 30", "kind 40", "£25", "5%", "2%", "seven", "held back", "first of the month", "within 7")), told
+# An author is told how the balances it printed compare with what was signed off.
+flat = "\n".join(f"{c}: {p / 100:.2f}" for c, p in z["want"].items()); c0 = next(iter(z["want"])); assert "6 of 6 balances right." == e.warmer(d, flat) and e.warmer(d, "nothing yet") == "" and e.warmer(d, str({c: __import__("decimal").Decimal(p) / 100 for c, p in z["want"].items()})).startswith("6 of 6")
+assert f"5 of 6 balances right. {c0} is 25.00 too low." == e.warmer(d, flat.replace(f"{c0}: {z['want'][c0] / 100:.2f}", f"{c0}: {(z['want'][c0] - 2500) / 100:.2f}")); assert "SIGNED OFF\n" in e.files(d)
+r = {"log": "/nowhere", "result": "wrong", "bad": [c0], "got": {**z["want"], c0: 100}, "book": d}; assert f"Wrong: {c0} 1.00, signed off {z['want'][c0] / 100:.2f}" in e.story(r)
 # One mistake does not cost an author the edits that work, in whatever order they come.
 some = [W("big", "import words\ndef big(): return words.a() + 1", sign="big() -> Int"), W("c", "def c(x): return int(x)", ["no"]), W("a", "def a(): return 1", sign="a() -> Int")]; assert [x["name"] for x in e.working(e.BASE, some, "tacit", d)] == ["a", "big"] and e.working(e.BASE, "nonsense", "tacit", d) == []
 # A word is held to its signature. The word that spoiled a trial passes its one example, and is refused with the smallest call that shows why.
@@ -62,10 +71,10 @@ ROWS = W("ours", "import csv\ndef ours():\n    return [r['invoice'] for r in csv
 L = e.change(e.BASE, [P("issued", gives="List<Text>", by="ours()"), ROWS], "tacit", d); assert " by ours() " in e.show(L) and e.needs(L, ["issued"]) == {"issued", "ours"} and e.leaves_with(L, "ours") == {"ours"}
 M = e.without(L, ["ours"]); e.put(f, e.show(M)); assert [n for _, n in e.parts(M)] == ["issued"] and " by " not in e.show(M).split("agent")[1] and e.tacit("check", f).returncode == 0
 refused([P("issued", gives="Money", by="ours()"), ROWS], "gives List<invoices.invoice>"); refused([P("issued", by="nothing()")], "does not exist")
-# Trails. Only completely right outcomes lay one, over every branch, on the same books, and it fades.
+# Trails. Every balance that is exactly right counts, over every branch, on the same months, and a trail fades.
 for n, some in (("t-none", []), ("t-good", [W("good", "def good(): return 'g'")]), ("t-idle", [W("idle", "def idle(): return 'i'")]), ("t-both", [W("good", "def good(): return 'g'"), W("idle", "def idle(): return 'i'")]), ("t-calls", [W("good", "def good(): return 'g'"), W("top", "import words\ndef top(): return words.good()")])):
     e.put(f"{e.OUT}/nodes/{n}.json", e.json.dumps({"node": n, "parent": None, "edits": [], "language": e.change(e.BASE, some, "tacit", d) if some else e.BASE}))
-RS = lambda s: [{"book": str(i), "result": {"1": "right", "0": "wrong", "-": "stopped"}[c], "near": .9} for i, c in enumerate(s)]
+RS = lambda s: [{"book": str(i), "result": {"1": "right", "0": "wrong", "-": "stopped"}[c], "near": float(c == "1")} for i, c in enumerate(s)]
 rs = {"t-none": RS("0100-010"), "t-good": RS("11110110"), "t-idle": RS("01000-10"), "t-both": RS("1110111-")}; tr = e.lay({}, rs, 1); by = {x["name"]: x for x in tr.values()}
 assert by["good"]["with"] == [12, 16] and by["good"]["without"] == [4, 16] and abs(by["good"]["strength"] - 4 / 12) < 1e-9 and by["idle"]["strength"] <= 0, by
 assert [x["name"] for x in e.strongest(tr)] == ["good"]; was = by["good"]["strength"]; e.lay(tr, {"t-none": RS("00")}, 2); assert 0 < by["good"]["strength"] < was; [e.lay(tr, {"t-none": RS("00")}, g) for g in range(3, 12)]; assert not e.strongest(tr)
@@ -76,4 +85,16 @@ tr = e.strongest(e.lay({}, {"t-none": RS("0000"), "t-calls": RS("1111")}, 1)); a
 K = e.change(e.BASE, [{"op": "take", "name": "top", "because": "x"}], "trails", d, None, tr); assert {n for _, n in e.parts(K)} == {"top", "good"} and e.mark(K, "word", "top") == e.mark(e.lang("t-calls"), "word", "top"); assert "in your language already" in e.signs(K, tr)
 try: e.change(e.BASE, [{"op": "take", "name": "top"}], "trails", d); raise AssertionError("taken without a trail")
 except ValueError as x: assert "no trail of `top`" in str(x)
+# The hand-written languages: the best one works everything out but the reading, and is right on every kind of month. Its cuts still compile.
+import perfect, solve
+for n, L in perfect.LANGUAGES.items(): e.put(f, e.show(L)); c = e.tacit("check", f); assert c.returncode == 0, (n, c.stdout)
+L = perfect.LANGUAGES["perfect-tacit"]; assert " by close(missing) requires" in e.show(L) and all(e.put(f, e.show(M)) or e.tacit("check", f).returncode == 0 for M in (e.without(L, ["missing"]), e.without(L, ["close"]), e.keep(L, {"missing"}))) and e.without(L, ["missing"])["by"] == "" and e.without(L, ["close"])["by"] == ""
+e.put(f, e.show(L))
+for i in range(40): b = e.book("exam-test", i); w = e.truth(b); p = e.tacit("call", f, "close", json.dumps(w["missing"]), "--data", b); assert e.pence(p.stdout) == w["want"], (b, p.stdout + p.stderr, w)
+# An author can have the goal worked out by a word, and can undo it. It cannot change the question or the check.
+CLOSE = [{"op": "word", "because": "x", **{k: perfect.WORD[k] for k in ("name", "says", "code", "signature", "example")}, "always": ["len(result) > 0"]}, {"op": "waypoint", "name": "missing", "ask": perfect.ASK, "gives": "List<invoices.invoice>", "because": "x"}, {"op": "goal", "by": "close(missing)", "because": "x"}]
+M = e.change(e.BASE, CLOSE, "tacit", d); assert M["by"] == "close(missing)" and " by close(missing) requires" in e.show(M) and e.lit(e.GOAL, True) in e.show(M); assert e.change(M, [{"op": "goal", "by": "", "because": "x"}], "tacit", d)["by"] == ""; assert e.change(M, [{"op": "remove", "name": "missing"}], "tacit", d)["by"] == ""
+refused([{"op": "goal", "by": "nothing()"}], "does not exist"); refused([CLOSE[0], {"op": "goal", "by": "close(7)"}], "does not compile"); refused([ROWS, {"op": "goal", "by": "ours()"}], "does not compile"); refused([{"op": "goal", "by": "x"}], "only edit", "notes")
+# What was found is judged on the customers a rule touches, and against the template.
+Q = lambda a, b: [{"rules": {"kind 30": [a, 10, 0], "rate": [b, 10, 0]}}]; assert e.found(Q(9, 5), Q(0, 0)) == ["kind 30"] and e.found(Q(9, 5), Q(6, 0)) == [] and e.learnt(Q(1, 2) + Q(3, 4))["rate"] == [6, 20, 0]
 print("all checks passed")
