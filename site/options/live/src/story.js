@@ -58,7 +58,8 @@ class Guided {
     this.fig = fig; this.cv = canvas; this.labels = labels; this.now = now;
     this.story = this.makeStory();
     this.act = -1; this.t = 0; this.L = []; this.labEls = []; this.end = 1;
-    try { this.cult = new Culture(canvas); } catch (err) { this.cult = null; }
+    // with reduced motion a figure shows its still, the same picture the culture ends on, at once
+    this.cult = null; if (!RM) try { this.cult = new Culture(canvas); } catch (err) { this.cult = null; }
     this.gc = document.createElement('canvas'); this.g = this.gc.getContext('2d');
     this.tau = 0; this.steps = 0; this.lastGuide = -1;
     this.still = fig.querySelector('.still');
@@ -109,7 +110,7 @@ class Guided {
     let grown = 0;
     for (const id in P) {
       const s = P[id], g = clamp01((tau - s.grow[0]) / s.grow[1]); if (g <= 0) continue;
-      const dead = s.starve ? smooth01(s.starve[0], s.starve[0] + s.starve[1], tau) : 0, feed = curve(s.feed, tau) * (1 - dead);
+      const dead = s.starveK ? curve(s.starveK, tau) : s.starve ? smooth01(s.starve[0], s.starve[0] + s.starve[1], tau) : 0, feed = curve(s.feed, tau) * (1 - dead);
       grown += g * s.path.len * this.M.s * (0.3 + 0.7 * feed);
       if (probe) { if (dead > 0.6) continue; c.strokeStyle = '#000'; c.lineWidth = (9 + 5 * feed) * this.wk; line(s.path.pts, 0, g); continue; }
       if (feed > 0.01) {
@@ -119,12 +120,12 @@ class Guided {
         for (let j = 0; j < K; j++) {
           const u0 = j / K, u1 = Math.min(g, (j + 1) / K); if (u1 <= u0) break;
           const f = feed * (tp[0] + (tp[1] - tp[0]) * (j + 0.5) / K);
-          c.strokeStyle = `rgb(0,${Math.round(255 * Math.min(0.16, 0.055 + 0.04 * f))},0)`; c.lineWidth = this.cw(f) * this.wk; line(s.path.pts, u0, u1);
+          c.strokeStyle = `rgb(0,${Math.round(255 * Math.min(0.16, 0.055 + 0.04 * f))},0)`; c.lineWidth = this.cw(f) * (s.wideK ? curve(s.wideK, tau) : s.wide || 1) * this.wk; line(s.path.pts, u0, u1);
         }
       }
       if (g < 1) { const n = s.path.pts.length - 1, [x, y] = this.px(s.path.pts[Math.round(g * n)]); c.fillStyle = 'rgb(0,200,0)'; c.beginPath(); c.arc(x, y, 5 * this.wk, 0, 6.283); c.fill(); }
       // starve a fork, but not where it leaves the strand it grew from
-      if (dead > 0 && !(s.release && tau > s.starve[0] + s.starve[1] + 1.5)) { c.strokeStyle = `rgb(${Math.round(255 * dead)},0,0)`; c.lineWidth = 16 * this.wk; line(s.path.pts, Math.min(0.5, 7 / s.path.len), g); }
+      if (dead > 0 && !(s.release && tau > s.starve[0] + s.starve[1] + 1.5)) { c.strokeStyle = `rgb(${Math.round(255 * dead)},0,0)`; c.lineWidth = 16 * this.wk; const sp = s.starveSpan || [Math.min(0.5, 7 / s.path.len), 1]; line(s.path.pts, sp[0], Math.min(g, sp[1])); }
     }
     for (const n of N) {
       const r = curve(n.r, tau) * this.wk; if (r <= 0.5) continue; const [x, y] = this.px(n.p);
@@ -188,6 +189,16 @@ class Guided {
       bx.filter = 'none'; bx.fillStyle = '#000'; bx.fillRect(0, 0, b.width, b.height);
       bx.filter = `blur(${(1.2 / this.cs).toFixed(2)}px)`; bx.drawImage(this.gc, 0, 0); bx.filter = 'none';
       this.cult.guide(b); this.lastGuide = tau;
+      if (this.drawField) {
+        // the state of each part (worked out, trail), drawn the same way into its own texture
+        const fc = this.fcv || (this.fcv = document.createElement('canvas')), fx = fc.getContext('2d');
+        if (fc.width !== this.gc.width || fc.height !== this.gc.height) { fc.width = this.gc.width; fc.height = this.gc.height; }
+        fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalCompositeOperation = 'source-over'; fx.fillStyle = '#000'; fx.fillRect(0, 0, fc.width, fc.height);
+        fx.globalCompositeOperation = 'lighter'; fx.filter = `blur(${(3 / this.cs).toFixed(2)}px)`;
+        fx.setTransform(1 / this.cs, 0, 0, 1 / this.cs, 0, 0); fx.lineCap = 'round'; fx.lineJoin = 'round';
+        this.drawField(fx, tau); fx.filter = 'none';
+        this.cult.field(fc);
+      }
     }
     // as many walkers as the grown strands can feed: the opening's density, not a flood
     this.cult.knobs = this.knobs;
@@ -200,6 +211,8 @@ class Guided {
     while (f.length < 2) f.push([[-99, -99, 1], 0]);
     this.cult.display({ vw: this.M.W, vh: this.M.H, scale: this.cs, k: this.k, time, goal: f[0][0], goalA: f[0][1], goal2: f[1][0], goalA2: f[1][1], pulse: this.pulse ? 1 : 0 });
   }
+  // stroke part of a path (a to b, 0..1 along it), in css pixels
+  strokePart(c, pts, a = 0, b = 1) { const n = pts.length - 1, i0 = Math.max(0, Math.floor(a * n)), i1 = Math.min(n, Math.ceil(b * n)); if (i1 <= i0) return; c.beginPath(); for (let i = i0; i <= i1; i++) { const [x, y] = this.px(pts[i]); if (i === i0) c.moveTo(x, y); else c.lineTo(x, y); } c.stroke(); }
   // what to show when there is no WebGL: a still made beforehand
   setStill(key) { if (this.still) { const u = (window.__STILLS || {})[key]; if (u) this.still.src = u; else this.still.removeAttribute('src'); } }
 
@@ -217,7 +230,7 @@ class StoryScene extends Guided {
     lab('goal, set<br>by people', 56, 86, 'r ok', -1, k === 3 ? 4.5 : k === 4 ? -1 : 1e9);
     // the words beside the picture say what happens; the picture names only what it shows
     if (k === 2) { lab('fed', 56, 58, 'ok', 3.0); lab('withered', 26, 62, 'l pale', 3.8); }
-    if (k >= 3) lab('arrived', 56, 86, 'r ok', k === 3 ? 4.5 : -1);
+    if (k >= 3) lab('ahead', 56, 86, 'r ok', k === 3 ? 4.5 : -1);
     const cap = '', end = ACT_T[k + 1] - ACT_T[k];
     this.L = L; this.end = end; this.cap = cap;
     this.labels.innerHTML = L.map((l) => `<span class="lab ${l.cls} hide">${l.html}</span>`).join('');

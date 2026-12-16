@@ -124,7 +124,7 @@ try {
       note(w, `word step ${k + 1}`, res);
     }
     // sections 1 and 2: each figure through its whole growth
-    for (const [name, sel] of [['fade', '#fade-fig'], ['dish', '#pool-fig']]) {
+    for (const [name, sel] of [['fade', '#fade-fig'], ['dish', '#pool-fig'], ['settle', '#settle-fig'], ['trail', '#trail-fig']]) {
       await page.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); scrollTo(0, scrollY + r.top - Math.max(20, (innerHeight - r.height) / 2)); }, sel);
       await sleep(400);
       const res = await page.evaluate((name, sel) => {

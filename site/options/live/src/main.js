@@ -10,7 +10,12 @@ function measure() {
   const vw = document.documentElement.clientWidth, docH = Math.ceil(document.documentElement.scrollHeight), sy = scrollY;
   const walls = [];
   const page = (r) => ({ x: r.left, y: r.top + sy, w: r.width, h: r.height });
-  for (const el of $$('[data-wall], .readout')) { const r = el.getBoundingClientRect(); if (r.width && r.height) walls.push(page(r)); }
+  for (const el of $$('[data-wall], .readout')) {
+    const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    // a code box is drawn a little outside its element: keep the culture clear of the drawn edge too
+    const g = el.classList.contains('slide') ? 22 : 0;
+    walls.push({ x: r.left - g, y: r.top + sy - g, w: r.width + 2 * g, h: r.height + 2 * g });
+  }
   // the spore's label: an oval, so the network curves round it and never boxes it in
   const sb = $('.spore b').getBoundingClientRect(); walls.push(Object.assign(page(sb), { oval: true }));
   // section 3 has its own culture: keep the page's network out of the whole column its figure is pinned in
@@ -18,7 +23,12 @@ function measure() {
   walls.push({ x: pin.left, y: stage.top + sy, w: phone() ? pin.width : document.documentElement.clientWidth - pin.left + 40, h: stage.height });
   const ino = $('#spore i').getBoundingClientRect();
   const origin = { x: ino.left + ino.width / 2, y: ino.top + sy + ino.height / 2 };
-  return { vw, docH, walls, origin };
+  // section 3 walls off the whole width for several screens, and the culture cannot cross it. Below
+  // it, each gap between sections gets a little food, so the culture takes hold again there
+  const seeds = [], below = stage.bottom + sy;
+  // one seed to a gap, on alternate sides, so the ground stays open
+  $$('.band').forEach((b, i) => { const r = b.getBoundingClientRect(); if (r.top + sy < below - 10) return; seeds.push({ x: vw * (i % 2 ? 0.14 : 0.86), y: r.top + sy + r.height * 0.5 }); });
+  return { vw, docH, walls, origin, seeds, below };
 }
 function drawMask(L, W, H, s) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -55,13 +65,13 @@ function drawMask(L, W, H, s) {
   for (const r of L.walls) shape(r, 24);
   x.filter = 'none';
   x.fillStyle = 'rgb(0,255,0)'; x.beginPath(); x.arc(L.origin.x / s, L.origin.y / s, Math.max(2, 9 / s), 0, Math.PI * 2); x.fill();
+  for (const p of L.seeds) { x.beginPath(); x.arc(p.x / s, p.y / s, Math.max(2, 7 / s), 0, Math.PI * 2); x.fill(); }
   return c;
 }
 
 function copyButton() {
-  const b = $('#copy'); if (!b) return;
-  b.addEventListener('click', async () => {
-    const text = $('#program-src').textContent;
+  for (const b of $$('button.copy')) b.addEventListener('click', async () => {
+    const text = document.getElementById(b.dataset.for).textContent.replace(/\n$/, '');
     try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { b.textContent = 'Select and copy'; }
     setTimeout(() => (b.textContent = 'Copy'), 1800);
   });
@@ -74,6 +84,8 @@ function boot() {
   const word = new StoryScene($('#word-fig'), $('#word-canvas'), $('#word-labels'), $('#word-now'));
   const fade = new FadeScene($('#fade-fig .cstage'), $('#fade-fig canvas'), $('#fade-fig .flabels'));
   const dish = new DishScene($('#pool-fig .cstage'), $('#pool-fig canvas'), $('#pool-fig .flabels'));
+  const settle = new SettleScene($('#settle-fig .cstage'), $('#settle-fig canvas'), $('#settle-fig .flabels'));
+  const trail = new TrailScene($('#trail-fig .cstage'), $('#trail-fig canvas'), $('#trail-fig .flabels'));
   const wordSteps = $$('#word-steps li');
   function wordAct() {
     // on a phone a step starts as soon as its words come out from under the picture, so the two are read together
@@ -84,12 +96,12 @@ function boot() {
   }
   const seen = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
   const was = new Map();
-  window.__scenes = { word, fade, dish }; // read by check.mjs, which steps through every state
+  window.__scenes = { word, fade, dish, settle, trail }; // read by check.mjs, which steps through every state
   // only a figure on screen runs; the others rest
   function scenes(dt, now) {
     let busy = false;
     if (seen($('#word-pin'))) { wordAct(); if (word.frame(RM ? 0 : dt / 1000, now)) busy = true; }
-    for (const sc of [fade, dish]) {
+    for (const sc of [fade, dish, settle, trail]) {
       const on = seen(sc.fig);
       if (on && !was.get(sc)) sc.enter();
       was.set(sc, on);
@@ -98,7 +110,7 @@ function boot() {
     return busy && !RM;
   }
   let kick = () => {};
-  let rz2; addEventListener('resize', () => { clearTimeout(rz2); rz2 = setTimeout(() => { word.size(); fade.size(); dish.size(); kick(); }, 200); });
+  let rz2; addEventListener('resize', () => { clearTimeout(rz2); rz2 = setTimeout(() => { word.size(); fade.size(); dish.size(); settle.size(); trail.size(); kick(); }, 200); });
 
   let engine = null;
   try { engine = new Engine(canvas); } catch (err) { console.warn('culture: still picture', err.message); }
@@ -142,15 +154,17 @@ function boot() {
       front = Math.min(target, front + (target - front > 0.4 * vh ? pace * 2.2 : pace));
       const [top, bot] = band(sy, vh);
       const area = W * Math.max(0, Math.min(bot, front) - top) / s;
-      const active = Math.round(Math.min(aw * ah * Q[qi].agents, Math.max(1200, area * 0.2)));
+      // below section 3 the culture is finer and the ground more open: it is noticed after the words
+      const late = smooth01(L.below - 200, L.below + 600, front), thin = 1 - 0.55 * late;
+      const active = Math.round(Math.min(aw * ah * Q[qi].agents, Math.max(1200, area * 0.2)) * thin);
       activeNow = active;
       const base = engine.gl.__f32 ? 0 : Math.max(0, Math.floor(top / s) - 8);
-      engine.pageStep({ top: top / s, bot: bot / s, front: front / s, frontier: 0.4 * vh / s, down: 0.035, dep: 1.0, active, ptr, block, base });
+      engine.pageStep({ top: top / s, bot: bot / s, front: front / s, frontier: 0.4 * vh / s, down: 0.035, dep: 1.0 - 0.45 * late, active, ptr, block, base });
       ptr[2] *= 0.92; steps++;
     }
   }
   function render(sy, now) {
-    engine.pageDisplay({ vw: innerWidth, vh: innerHeight, scroll: sy, scale: s, k: canvas._k, front: front / s, time: now / 1000, hide: block ? 0 : 1 });
+    engine.pageDisplay({ vw: innerWidth, vh: innerHeight, scroll: sy, scale: s, k: canvas._k, front: front / s, time: now / 1000, hide: block ? 0 : 1, fine: L.below });
   }
   function adapt(dt) {
     ema = ema * 0.9 + dt * 0.1;
@@ -176,7 +190,6 @@ function boot() {
     const sceneBusy = scenes(dt, now);
     lastSy = sy;
     adapt(dt);
-    if (now - lastRo > 500) { lastRo = now; $('#ro-walkers').textContent = fmt(activeNow) + ' walkers'; const t = Math.round(steps / 60); $('#ro-time').textContent = 't ' + String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
     if (growing || awake || sceneBusy || changed) kick(); else last = 0;
   }
   kick = () => {
@@ -198,7 +211,7 @@ function boot() {
   addEventListener('keydown', wake);
   let rz, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth === lastW && Math.abs(document.documentElement.scrollHeight - L.docH) < 40) { resize(); kick(); return; } lastW = innerWidth; const keep = Math.ceil(document.documentElement.clientWidth / s) === W; setup(keep); kick(); }, 220); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; kick(); } });
-  if (document.fonts) document.fonts.ready.then(() => { setup(true); word.size(); fade.size(); dish.size(); kick(); });
+  if (document.fonts) document.fonts.ready.then(() => { setup(true); word.size(); fade.size(); dish.size(); settle.size(); trail.size(); kick(); });
 
   if (RM) {
     canvas.style.visibility = 'hidden';

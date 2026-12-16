@@ -78,7 +78,7 @@ void main(){
   o = vec4(t, mix(c.g, t, uEst), 0.0, 1.0);
 }`;
 const PAGE_DISPLAY = GLSL_HEAD + `
-uniform sampler2D uT, uM; uniform vec2 uD, uView; uniform float uScroll, uScale, uK, uFront, uCalm, uTime, uHide;
+uniform sampler2D uT, uM; uniform vec2 uD, uView; uniform float uScroll, uScale, uK, uFront, uCalm, uTime, uHide, uFine;
 out vec4 o;
 float vh(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   float a = float(hashu(uint(i.x) * 73856093u ^ uint(i.y) * 19349663u)) / 4294967295.0;
@@ -98,8 +98,12 @@ void main(){
   vec2 tv = mix(s0, sb, 0.55);
   float gx = texture(uT, uv + vec2(px.x, 0.0)).r - texture(uT, uv - vec2(px.x, 0.0)).r;
   float gy = texture(uT, uv + vec2(0.0, px.y)).r - texture(uT, uv - vec2(0.0, px.y)).r;
+  // below uFine (page px) the culture is finer: the same flow shows as threads and slimmer veins
+  float fine = smoothstep(uFine - 100.0, uFine + 200.0, page.y);
+  // only the dense core of a trunk is body; the rest of it shows as a thin translucent fringe
   float v = 1.0 - exp(-tv.x * 0.16);
-  float e = 1.0 - exp(-tv.y * 0.25);
+  v = mix(v, clamp((v - 0.5) / 0.5, 0.0, 1.0), fine);
+  float e = 1.0 - exp(-tv.y * mix(0.25, 0.12, fine));
   float wall = texture(uM, uv).b * 1.7;
   // ground: agar mottling and grain, calmer where text sits
   float mot = vh(page / 140.0) * 0.6 + vh(page / 47.0 + 7.3) * 0.4;
@@ -257,7 +261,7 @@ class Engine {
   }
   pageDisplay(o) {
     const gl = this.gl, P = this.page;
-    use(gl, this.p.pDisplay, { uD: [P.W, P.H], uView: [o.vw, o.vh], uScroll: o.scroll, uScale: o.scale, uK: o.k, uFront: o.front, uCalm: 0.85, uTime: o.time, uHide: o.hide }, { uT: P.T, uM: P.M });
+    use(gl, this.p.pDisplay, { uD: [P.W, P.H], uView: [o.vw, o.vh], uScroll: o.scroll, uScale: o.scale, uK: o.k, uFront: o.front, uCalm: 0.85, uTime: o.time, uHide: o.hide, uFine: o.fine ?? 1e9 }, { uT: P.T, uM: P.M });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     this.draw(null, this.canvas.width, this.canvas.height);
@@ -331,7 +335,7 @@ void main(){
 // the page's own shading, with the ground left to the page and three additions: the stain,
 // the dry trace of what withered, and the goal, a flake of food people set
 const SCENE_DISPLAY = PAGE_DISPLAY
-  .replace('uniform sampler2D uT, uM;', 'uniform sampler2D uT, uM, uG; uniform vec3 uGoal, uGoal2; uniform float uGoalA, uGoalA2, uPulse;')
+  .replace('uniform sampler2D uT, uM;', 'uniform sampler2D uT, uM, uG, uF; uniform vec3 uGoal, uGoal2; uniform float uGoalA, uGoalA2, uPulse;')
   .replace('float al = (abs(mot - 0.5) * 0.10 + (grain - 0.5) * 0.04) * calm; al = max(al, 0.0);', 'float al = 0.0;')
   .replace('vc = mix(vc, old, smoothstep(0.35, 0.95, e) * 0.8);', `vc = mix(vc, old, smoothstep(0.35, 0.95, e) * 0.8);
   float dye = clamp(texture(uT, uv).a * 1.2, 0.0, 1.0) * (1.0 - uPulse);
@@ -351,7 +355,26 @@ const SCENE_DISPLAY = PAGE_DISPLAY
   float wall2 = smoothstep(0.12, 0.4, dd) * (1.0 - smoothstep(0.4, 0.8, dd)) * 0.32 * gone;
   acc = vec4(vec3(0.82, 0.87, 0.91) * fill, fill) + acc * (1.0 - fill);
   acc = vec4(vec3(0.50, 0.59, 0.70) * wall2, wall2) + acc * (1.0 - wall2);
+  ta *= 1.0 - firm;
+  float haze = trl * 0.55 * (1.0 - body) * (1.0 - 0.5 * thread);
+  acc = vec4(vec3(0.42, 0.72, 0.94) * haze, haze) + acc * (1.0 - haze);
   acc = vec4(vec3(0.30, 0.56, 0.80) * ta, ta) + acc * (1.0 - ta);`)
+  .replace('float core = smoothstep(0.55, 0.95, vv);', `float core = smoothstep(0.55, 0.95, vv);
+  // worked out: the vein has set. A narrow, firm tube with a dark wall, a clear core and a hard gloss
+  vec4 fld = texture(uF, uv); float firm = fld.r, trl = fld.g;
+  float setb = smoothstep(0.14, 0.24, vv);
+  float setrim = setb * (1.0 - smoothstep(0.26, 0.42, vv));
+  vec3 tube = mix(vec3(0.10, 0.36, 0.68), vec3(0.03, 0.17, 0.40), setrim);
+  float sspec = pow(max(dot(n, normalize(vec3(-0.4, 0.7, 0.6))), 0.0), 48.0);
+  tube += sspec * 0.55 + smoothstep(0.6, 0.95, vv) * vec3(0.06, 0.10, 0.12);
+  vc = mix(vc, tube, firm);
+  body = mix(body, setb, firm);
+  // a trail: a cool light laid on the vein by a right outcome, fading unless it is laid again
+  // g: the trail's breadth, b: its bright core along the middle of the vein
+  float trc = fld.b * smoothstep(0.05, 0.2, vv);
+  vc = mix(vc, vec3(0.30, 0.62, 0.92), trl * 0.35 * body);
+  vc = mix(vc, vec3(0.94, 0.995, 1.0), trc * 0.92); vc += trc * 0.08;
+  body = max(body, trc * 0.9);`)
   .replace(/float under = [^;]*;/, 'float under = 0.0;')
   .replace('vec2 S(vec2 uv){', `vec4 flakeOver(vec4 acc, vec2 tp, vec3 g, float ga){
   if (ga <= 0.0) return acc;
@@ -371,16 +394,22 @@ class Culture extends Engine {
   }
   init(W, H, aw, ah, origin) {
     const gl = this.gl, old = this.sc;
-    if (old) [old.A, old.B, old.T, old.U, old.G, old.Z].forEach((x) => { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.fb); });
+    if (old) [old.A, old.B, old.T, old.U, old.G, old.F, old.Z].forEach((x) => { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.fb); });
     const n = aw * ah, a = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) { a[i * 4] = origin[0] + (Math.random() - 0.5) * 2; a[i * 4 + 1] = origin[1] + (Math.random() - 0.5) * 2; a[i * 4 + 2] = Math.random() * 6.283; a[i * 4 + 3] = Math.random() * 120; }
     this.sc = { W, H, n, origin, A: texture(gl, aw, ah, 'agents', a), B: texture(gl, aw, ah, 'agents', a),
       T: texture(gl, W, H, 'f16', null, gl.LINEAR), U: texture(gl, W, H, 'f16', null, gl.LINEAR),
-      G: texture(gl, W, H, 'u8', null, gl.LINEAR), Z: texture(gl, 1, 1, 'u8', new Uint8Array(4)) };
+      G: texture(gl, W, H, 'u8', null, gl.LINEAR), F: texture(gl, W, H, 'u8', null, gl.LINEAR), Z: texture(gl, 1, 1, 'u8', new Uint8Array(4)) };
     for (const t of [this.sc.T, this.sc.U]) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
   }
   guide(source) {
     const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.sc.G.t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  }
+  // the state of each part: r, how firmly it is worked out; g, the trail on it
+  field(source) {
+    const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.sc.F.t);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
   }
@@ -392,13 +421,13 @@ class Culture extends Engine {
     [P.A, P.B] = [P.B, P.A];
     use(this.gl, p.sDeposit, { uD: [P.W, P.H], uActive: active, uDep: [k.dep ?? 0.6, 0, 0, 0], uBase: 0 }, { uA: P.A });
     this.points(P.T.fb, P.W, P.H, P.n);
-    use(this.gl, p.sDiffuse, { uD: [P.W, P.H], uDecay: 0.09, uFood: 0.9, uEst: 0.006, uMix: 0.4, uStarve: 0.22, uDry: 0.99985, uDyeKeep: 0.997 }, { uT: P.T, uG: P.G });
+    use(this.gl, p.sDiffuse, { uD: [P.W, P.H], uDecay: 0.09, uFood: 0.9, uEst: 0.006, uMix: 0.4, uStarve: 0.22, uDry: k.dry ?? 0.99985, uDyeKeep: 0.997 }, { uT: P.T, uG: P.G });
     this.draw(P.U.fb, P.W, P.H);
     [P.T, P.U] = [P.U, P.T];
   }
   display(o) {
     const gl = this.gl, P = this.sc;
-    use(gl, this.p.sDisplay, { uD: [P.W, P.H], uView: [o.vw, o.vh], uScroll: 0, uScale: o.scale, uK: o.k, uFront: 1e5, uCalm: 0, uTime: o.time, uHide: 0, uGoal: o.goal, uGoalA: o.goalA, uGoal2: o.goal2, uGoalA2: o.goalA2, uPulse: o.pulse || 0 }, { uT: P.T, uM: P.Z, uG: P.G });
+    use(gl, this.p.sDisplay, { uD: [P.W, P.H], uView: [o.vw, o.vh], uScroll: 0, uScale: o.scale, uK: o.k, uFront: 1e5, uCalm: 0, uTime: o.time, uHide: 0, uFine: 1e9, uGoal: o.goal, uGoalA: o.goalA, uGoal2: o.goal2, uGoalA2: o.goalA2, uPulse: o.pulse || 0 }, { uT: P.T, uM: P.Z, uG: P.G, uF: P.F });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     this.draw(null, this.canvas.width, this.canvas.height);

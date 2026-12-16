@@ -17,8 +17,7 @@
 <a class="skip" href="#why">Skip to why agents need a language</a>
 
 <div class="plate" id="plate">
-<div class="readout" aria-hidden="true"><span class="mark">Tacit</span><span id="ro-walkers"></span><span id="ro-time"></span></div>
-<span class="spore" id="spore" aria-hidden="true"><i></i><b>spore: the language every agent starts with</b></span>
+<div class="readout" aria-hidden="true"><span class="mark">Tacit</span></div>
 
 <header class="opening" id="top" data-wall>
   <h1>A living language for <em>AI&nbsp;agents</em></h1>
@@ -26,6 +25,7 @@
   <p>Tacit is the first CIEL: a collective intelligence evolution language. The models stay as they are. The language is what evolves.</p>
   <p class="people">People set the goals. Agents find the way, and the language remembers it.</p>
 </header>
+<span class="spore" id="spore" aria-hidden="true"><i></i><b>spore: the language every agent starts with</b></span>
 <div class="band" aria-hidden="true"></div>
 
 <section id="why" class="ref" aria-labelledby="h-why" data-wall>
@@ -35,7 +35,7 @@
   <p>An agent can work for hours, find a good way through a problem, and leave behind an answer and a long transcript. The next agent starts again from nothing.</p>
   <p>People solved this long ago. We put what we learn into words, and the next person starts with them. Agents have no place like that of their own. They borrow ours: prose, which is easy to misread, and code, which was made for telling a machine every step.</p>
   <p>Tacit gives them one. It has words for the things agents deal with:</p>
-  <ul class="tests"><li><b>A goal:</b> what people want, and what counts as reaching it.</li><li><b>A waypoint:</b> a place worth reaching on the way. The agent chooses how to get there.</li><li><b>A word:</b> something an agent worked out once and never has to work out again.</li><li><b>A reason:</b> what each answer rests on.</li></ul>
+  <ul class="tests"><li><b>A goal:</b> what people want, and what counts as reaching it.</li><li><b>A waypoint:</b> a place worth reaching on the way. The agent chooses how to get there.</li><li><b>A word:</b> a small function an agent adds, with rules that must always hold. It is tested before it is accepted, and dropped if it ever breaks one.</li><li><b>A reason:</b> what each answer rests on.</li></ul>
   <figure class="cfig fade-fig" id="fade-fig" role="img" aria-label="Two panels of slime mould, each growing from a source at the top to food at the bottom. On the left, each strand reaches the food and fades, so the next one starts from nothing and wanders a new way. On the right, the first path stays, and each next strand runs along it, faster and fuller.">
     <div class="cstage">
       <img class="still" alt="">
@@ -83,18 +83,27 @@
     <ol class="word-steps" id="word-steps">
       <li data-act="0" data-wall><p><b>A template.</b> Every agent starts from the same small language: waypoints on the way to a goal that people set.</p></li>
       <li data-act="1" data-wall><p><b>Agents change it.</b> They add a waypoint, rewrite one, or make a new word. Good versions fork, and each fork changes again.</p></li>
-      <li data-act="2" data-wall><p><b>The outcome decides.</b> Fresh agents use each version on work nobody has seen. Versions that reach the right answer more often are fed. The rest wither.</p></li>
-      <li data-act="3" data-wall><p><b>One arrives.</b> After many generations, one version reaches the goal more often than the template did.</p></li>
+      <li data-act="2" data-wall><p><b>The outcome decides.</b> Fresh agents use each version on work nobody has seen. Versions that reach the right answer more often are kept and fed. The rest wither.</p></li>
+      <li data-act="3" data-wall><p><b>One pulls ahead.</b> The aim is a version that reaches the goal more often than the template did. This is what we are testing now.</p></li>
       <li data-act="4" data-wall><p><b>The delta.</b> Compare it with the template. Take each difference away, and see whether the outcome suffers. What is left shows how it got there, and the next swarm starts with it.</p></li>
     </ol>
   </div>
 </section>
 <div class="band" aria-hidden="true"></div>
 
-<section id="allows" class="ref right" aria-labelledby="h-allows" data-wall>
+<section id="allows" class="ref allows" aria-labelledby="h-allows" data-wall>
   <p class="secno">4</p>
   <h2 id="h-allows">What that lets you do</h2>
-  <ul class="tests"><li><b>Send many ways at once.</b> Fork a run at any step, and let each copy try something different.</li><li><b>Bring them back together.</b> Take a part that worked in one version, and put it into another.</li><li><b>Stop and hand over.</b> A run can stop halfway, and carry on later from the same place.</li><li><b>Change the model, keep the knowledge.</b> What was learned is in the language, not in the model.</li><li><b>Pay for thinking once.</b> When a step is settled, it becomes plain code, and needs no model.</li><li><b>See how it was done.</b> Any run can be replayed exactly, with no model.</li><li><b>Keep hold of the goal.</b> A fixed kernel decides what counts as arriving. No agent can change it.</li></ul>
+  <div class="allows-figs">
+  <figure class="cfig settle-fig" id="settle-fig" role="img" aria-label="One way from a source to the goal, in three steps. Each step starts as a loose braid of strands, still searching. One by one the braids give way to a single firm tube. Later the middle tube softens, the braid spreads out again, and then it settles once more.">
+    <div class="cstage">
+      <img class="still" alt="">
+      <canvas aria-hidden="true"></canvas>
+    </div>
+    <div class="flabels" aria-hidden="true"></div>
+  </figure>
+  </div>
+  <ul class="tests"><li><b>Send many ways at once.</b> Fork a run at any step, and let each copy try something different.</li><li><b>Bring them back together.</b> Take a part that worked in one version, and put it into another.</li><li><b>Stop and hand over.</b> A run can stop halfway, and carry on later from the same place.</li><li><b>Change the model, keep the knowledge.</b> What was learned is in the language, not in the model.</li><li><b>Pay for thinking once.</b> When a word can answer a step, the step is worked out with no model. If the word fails, an agent is asked again.</li><li><b>Trust what another agent wrote.</b> A word carries its own rules. They are checked every time it is used, whoever wrote it.</li><li><b>See how it was done.</b> Any run can be replayed exactly, with no model.</li><li><b>Keep hold of the goal.</b> People write what counts as arriving. A fixed kernel holds every run to it, and no agent can change either.</li></ul>
 </section>
 <div class="band short" aria-hidden="true"></div>
 
@@ -102,20 +111,33 @@
   <div class="prog-text" data-wall>
     <p class="secno">5</p>
     <h2 id="h-program">What it looks like</h2>
-    <p>A goal, and one waypoint on the way to it. Nothing here says how to do the work.</p>
-    <p>The <code>reach</code> line says how far the agent may go: 24 steps, and up to three waypoints and five words of its own.</p>
+    <p>People write the goal, <code>owed</code>. <code>matched</code> is a waypoint on the way to it. Nothing here says how to do the work.</p>
+    <p>Each <code>requires</code> line is a check that the program runs. The agent has not arrived until it passes. <code>grafts 3 coins 5</code> lets the agent add up to three waypoints and five words of its own.</p>
   </div>
   <figure class="slide" data-wall>
-    <div class="slide-label"><span>close_the_month.tac</span><button type="button" id="copy">Copy</button></div>
-    <pre id="program-src" tabindex="0" aria-label="Tacit program"><!--PROGRAM--></pre>
+    <div class="slide-label"><span>close_the_month.tac</span><button type="button" class="copy" data-for="program-src">Copy</button></div>
+    <pre id="program-src" tabindex="0" aria-label="Tacit program: close the month"><!--PROGRAM--></pre>
+  </figure>
+  <p class="prog-word" data-wall>And a word an agent might add. The <code>always</code> lines are its promises: the shares must add up to the whole, to the penny.</p>
+  <figure class="slide slide-2" data-wall>
+    <div class="slide-label"><span>share.tac</span><button type="button" class="copy" data-for="share-src">Copy</button></div>
+    <pre id="share-src" tabindex="0" aria-label="Tacit word: share"><!--SHARE--></pre>
   </figure>
 </section>
 <div class="band short" aria-hidden="true"></div>
 
-<section id="future" class="ref right" aria-labelledby="h-future" data-wall>
+<section id="future" class="ref heading" aria-labelledby="h-future" data-wall>
   <p class="secno">6</p>
   <h2 id="h-future">Where it is heading</h2>
-  <ul class="tests"><li><b>Now: one agent, one language.</b> Agents write Tacit, run it, add words to it and replay it.</li><li><b>Next: a swarm, one delta.</b> Many agents evolve the language in different directions. They come back with the few changes that mattered.</li><li><b>Then: languages that specialise.</b> Accounting, chemistry and network repair each grow their own words, because the work needed them.</li><li><b>In the end: a language that assembles itself.</b> Written by agents, for agents. One writes its own program for a goal that takes months, and changes it on the way. People read the difference, and not a thousand transcripts.</li></ul>
+  <ul class="tests"><li><b>Now: one agent, one language.</b> Agents write Tacit, run it, add words to it and replay it.</li><li><b>Next: a swarm, one delta.</b> Many agents evolve the language in different directions. A right outcome leaves a trail on the parts that were there, as ants leave one to food, and other agents can follow it. They come back with the few changes that mattered.</li></ul>
+  <figure class="cfig trail-fig" id="trail-fig" role="img" aria-label="From one source, a strand reaches the goal and a pale light is laid along it, back to the source. Another strand ends somewhere else, with no light, and withers. The light slowly fades. A new strand sets off, bends up to the faded light, follows it to the goal, and the light is laid again along everything it used.">
+    <div class="cstage">
+      <img class="still" alt="">
+      <canvas aria-hidden="true"></canvas>
+    </div>
+    <div class="flabels" aria-hidden="true"></div>
+  </figure>
+  <ul class="tests tests-2"><li><b>Then: languages that specialise.</b> Accounting, chemistry and network repair each grow their own words, because the work needed them.</li><li><b>In the end: a language that assembles itself.</b> Written by agents, for agents. One writes its own program for a goal that takes months, and changes it on the way. People read the difference, and not a thousand transcripts.</li></ul>
   <p class="tag vision">Tacit is a working prototype. Swarm evolution is still being tested, and everything from &ldquo;Next&rdquo; on is where we are going, and not where we are.</p>
 </section>
 <div class="band" aria-hidden="true"></div>
@@ -124,7 +146,7 @@
   <p class="secno">7</p>
   <h2 id="h-stands">What it stands on</h2>
   <p>If one of these goes, the rest cannot be trusted.</p>
-  <ul class="stands"><li>Everything uncertain is recorded</li><li>Every belief remembers what it rests on</li><li>The program decides what counts, never the model</li><li>The finish cannot be moved</li><li>Checks are attacked, not trusted</li><li>No agent can change the kernel</li><li>The language grows in small parts</li><li>The outcome decides what stays</li><li>Every change is exact</li><li>Explanations are tested, never just told</li></ul>
+  <ul class="stands"><li>Everything uncertain is recorded</li><li>Every belief remembers what it rests on</li><li>The program decides what counts, never the model</li><li class="key">The finish cannot be moved</li><li>Checks are attacked, not trusted</li><li class="key">No agent can change the kernel</li><li>The language grows in small parts</li><li class="key">The outcome decides what stays</li><li>Every change is exact</li><li>Explanations are tested, never just told</li></ul>
 </section>
 <div class="band" aria-hidden="true"></div>
 
