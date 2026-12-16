@@ -5,7 +5,7 @@ impl std::fmt::Display for Ty {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
             Ty::Text => write!(f, "Text"), Ty::Int => write!(f, "Int"), Ty::Bool => write!(f, "Bool"), Ty::List => write!(f, "List"),
-            Ty::OneOf(v) => write!(f, "{}", v.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>().join(" | ")),
+            Ty::OneOf(v) => write!(f, "{}", v.iter().map(|s| quoted(s)).collect::<Vec<_>>().join(" | ")),
         }
     }
 }
@@ -64,6 +64,22 @@ pub struct Program { pub tools: Vec<Tool>, pub contexts: Vec<Context>, pub agent
 
 #[derive(Clone, Debug, PartialEq)]
 enum T { Id(String), Str(String), Int(i64), Sym(String), Eof }
+fn seen(t: &T) -> String { match t { T::Id(x) | T::Sym(x) => format!("`{x}`"), T::Str(x) => format!("the text {x:?}"), T::Int(x) => format!("the number {x}"), T::Eof => "the end of the program".into() } }
+/// What people and models reach for that is not here, and what to write instead.
+fn instead(x: &str) -> Option<&'static str> {
+    Some(match x {
+        "and" | "&" | "&&" => "list the checks with commas, and all of them must hold: `requires A, B`",
+        "or" | "||" => "there is no `or`. Every check must hold, so write one check that covers both cases",
+        "not" | "!" => "there is no `not`. Use `!=`, or check for what should be there",
+        "+" | "-" | "*" | "/" | "%" => "there is no arithmetic. Put values into text as \"{a} {b}\", and use a tool to calculate",
+        "~" => "there is no pattern operator. Use `grep(text, pattern)` for matching lines, or `like(text, \"#.#\")` for a shape",
+        "[" | "]" => "there is no indexing. Use `first(text)`, `last(text)`, or `for x in rows(text) { ... }`",
+        "." => "values have no methods. Write the function first: `contains(text, part)`",
+        ";" => "statements need no separator",
+        _ => return None,
+    })
+}
+fn hint(x: &str) -> String { instead(x).map_or(String::new(), |h| format!(". In Tacit {h}")) }
 struct Tok { t: T, line: usize, start: usize, end: usize }
 
 fn lex(s: &str) -> Result<Vec<Tok>, String> {
@@ -82,7 +98,7 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
                 match b.get(i) {
                     None => return Err(format!("line {l0}: string is never closed")),
                     Some(b'"') => { i += 1; break }
-                    Some(b'\\') => { v.push(match b.get(i + 1) { Some(b'n') => b'\n', Some(x) => *x, None => b'\\' }); i += 2 }
+                    Some(b'\\') => { match b.get(i + 1) { Some(b'n') => v.push(b'\n'), Some(b't') => v.push(b'\t'), Some(x @ (b'"' | b'\\')) => v.push(*x), Some(x) => v.extend([b'\\', *x]), None => v.push(b'\\') } i += 2 } // `\\d` in a pattern or in code stays as written
                     Some(x) => { if *x == b'\n' { line += 1 } v.push(*x); i += 1 }
                 }
             }
@@ -96,7 +112,7 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
         } else {
             let two = s.get(i..i + 2).unwrap_or("");
             let sym = if ["==", "!=", "<=", ">="].contains(&two) { two } else if b"{}():=,|<>".contains(&c) { &s[i..i + 1] }
-                else { return Err(format!("line {line}: unexpected character {:?}", s[i..].chars().next().unwrap())) };
+                else { let c = s[i..].chars().next().unwrap().to_string(); return Err(format!("line {line}: unexpected `{c}`{}", hint(if two == "||" { two } else { &c }))) };
             i += sym.len();
             T::Sym(sym.into())
         };
@@ -126,10 +142,10 @@ impl P<'_> {
     fn next(&mut self) -> T { let t = self.t[self.i].t.clone(); if self.i + 1 < self.t.len() { self.i += 1 } t }
     fn is(&self, w: &str) -> bool { matches!(self.peek(), T::Id(x) | T::Sym(x) if x == w) }
     fn eat(&mut self, w: &str) -> bool { let y = self.is(w); if y { self.next(); } y }
-    fn want(&mut self, w: &str) -> R<()> { if self.eat(w) { Ok(()) } else { Err(format!("line {}: expected `{w}`, found {:?}", self.line(), self.peek())) } }
-    fn id(&mut self) -> R<String> { let l = self.line(); match self.next() { T::Id(x) => Ok(x), x => Err(format!("line {l}: expected a name, found {x:?}")) } }
-    fn str(&mut self) -> R<String> { let l = self.line(); match self.next() { T::Str(x) => Ok(x), x => Err(format!("line {l}: expected a string, found {x:?}")) } }
-    fn int(&mut self) -> R<usize> { let l = self.line(); match self.next() { T::Int(x) => Ok(x as usize), x => Err(format!("line {l}: expected a number, found {x:?}")) } }
+    fn want(&mut self, w: &str) -> R<()> { if self.eat(w) { Ok(()) } else { Err(format!("line {}: expected `{w}`, found {}{}", self.line(), seen(self.peek()), if let T::Id(x) | T::Sym(x) = self.peek() { hint(x) } else { String::new() })) } }
+    fn id(&mut self) -> R<String> { let l = self.line(); match self.next() { T::Id(x) => Ok(x), x => Err(format!("line {l}: expected a name, found {}", seen(&x))) } }
+    fn str(&mut self) -> R<String> { let l = self.line(); match self.next() { T::Str(x) => Ok(x), x => Err(format!("line {l}: expected a string, found {}", seen(&x))) } }
+    fn int(&mut self) -> R<usize> { let l = self.line(); match self.next() { T::Int(x) => Ok(x as usize), x => Err(format!("line {l}: expected a number, found {}", seen(&x))) } }
     fn ty(&mut self) -> R<Ty> {
         if let T::Str(_) = self.peek() {
             let mut v = vec![self.str()?];
@@ -140,10 +156,11 @@ impl P<'_> {
         match self.id()?.as_str() { "Text" => Ok(Ty::Text), "Int" => Ok(Ty::Int), "Bool" => Ok(Ty::Bool), "List" => Ok(Ty::List), x => Err(format!("line {l}: unknown type `{x}` (Text, Int, Bool, List, or \"a\" | \"b\")")) }
     }
     fn expr(&mut self) -> R<Expr> {
-        let a = self.atom()?;
+        let mut a = self.atom()?;
         for op in ["==", "!=", "<=", ">=", "<", ">"] {
-            if self.eat(op) { return Ok(Expr::Bin(op.into(), Box::new(a), Box::new(self.atom()?))) }
+            if self.eat(op) { a = Expr::Bin(op.into(), Box::new(a), Box::new(self.atom()?)); break }
         }
+        for w in ["and", "or"] { if self.is(w) { return Err(format!("line {}: unexpected `{w}`{}", self.line(), hint(w))) } }
         Ok(a)
     }
     fn atom(&mut self) -> R<Expr> {
@@ -152,6 +169,7 @@ impl P<'_> {
             T::Str(s) => Expr::Str(parts(&s)),
             T::Int(i) => Expr::Int(i),
             T::Id(x) if x == "true" || x == "false" => Expr::Bool(x == "true"),
+            T::Id(x) if x == "not" => return Err(format!("line {l}: unexpected `not`{}", hint("not"))),
             T::Id(x) if x == "ask" => Expr::Ask(parts(&self.str()?)),
             T::Id(x) if x == "settle" && self.is("{") => {
                 let body = self.block()?;
@@ -165,7 +183,7 @@ impl P<'_> {
                 Expr::Call(x, a)
             }
             T::Id(x) => Expr::Ref(x),
-            x => return Err(format!("line {l}: expected a value, found {x:?}")),
+            x => return Err(format!("line {l}: expected a value, found {}{}", seen(&x), if let T::Id(w) | T::Sym(w) = &x { hint(w) } else { String::new() })),
         })
     }
     fn spanned(&mut self) -> R<(Expr, String)> {
@@ -261,7 +279,7 @@ pub fn lay(points: &mut Vec<Point>, before: &str, mut p: Point) -> Result<(), St
 pub fn parse_point(s: &str) -> Result<Point, String> {
     let mut p = P { s, t: lex(s)?, i: 0 };
     let x = p.point()?;
-    if *p.peek() != T::Eof { return Err(format!("unexpected {:?} after the waypoint", p.peek())) }
+    if *p.peek() != T::Eof { return Err(format!("unexpected {} after the waypoint", seen(p.peek()))) }
     Ok(x)
 }
 
@@ -302,7 +320,7 @@ pub fn parse(s: &str) -> Result<Program, String> {
             let mut accept = vec![];
             while !p.eat("}") { p.want("accept")?; accept.push(p.check()?) }
             g.goals.push(Goal { agent, accept });
-        } else { return Err(format!("line {line}: expected `context`, `tool`, `agent` or `test`, found {:?}", p.peek())) }
+        } else { return Err(format!("line {line}: expected `context`, `tool`, `agent` or `test`, found {}", seen(p.peek()))) }
     }
     Ok(g)
 }
@@ -310,13 +328,14 @@ pub fn parse(s: &str) -> Result<Program, String> {
 pub fn parse_check(s: &str) -> Result<Check, String> {
     let mut p = P { s, t: lex(s)?, i: 0 };
     let c = p.check()?;
-    if *p.peek() != T::Eof { return Err(format!("unexpected {:?} after the expression", p.peek())) }
+    if *p.peek() != T::Eof { return Err(format!("unexpected {} after the expression", seen(p.peek()))) }
     Ok(c)
 }
 
 // --- the text view of a program ---
+fn quoted(l: &str) -> String { format!("\"{}\"", l.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\t', "\\t")) }
 fn quote(p: &[Part]) -> String {
-    let s: String = p.iter().map(|x| match x { Part::Lit(l) => l.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"), Part::Ref(r) => format!("{{{r}}}") }).collect();
+    let s: String = p.iter().map(|x| match x { Part::Lit(l) => { let q = quoted(l); q[1..q.len() - 1].to_string() } Part::Ref(r) => format!("{{{r}}}") }).collect();
     format!("\"{s}\"")
 }
 pub fn show_expr(e: &Expr) -> String {
@@ -370,5 +389,31 @@ fn show_block(b: &[Stmt], depth: usize, o: &mut String) {
             Kind::Stop => *o += "stop\n",
             Kind::Reach { goal, within, grafts, points } => { *o += &format!("reach {goal} within {within}{} {{\n", if *grafts > 0 { format!(" grafts {grafts}") } else { String::new() }); for p in points { *o += &format!("{pad}    {}\n", show_point(p)) } *o += &format!("{pad}}}\n") }
         }
+    }
+}
+
+#[cfg(test)]
+mod reading {
+    use super::*;
+    const P: &str = "context C { a: Text = file(\"a.txt\") }\nagent g(c: C) { let x: Text = ask \"?\" commit x requires CHECK }";
+    /// A model that has never seen Tacit should learn what to write from the refusal alone.
+    #[test]
+    fn a_refusal_says_what_to_write_instead() {
+        for (wrong, says) in [("contains(c.a, x) and lines(x) == 1", "`requires A, B`"), ("contains(c.a, x) && lines(x) == 1", "`requires A, B`"), ("contains(c.a, x) or x == \"y\"", "there is no `or`"), ("not contains(c.a, x)", "there is no `not`"),
+            ("lines(x) + 1 == 2", "there is no arithmetic"), ("x ~ \"a\"", "no pattern operator"), ("c.a.includes(x)", "no methods"), ("contains(c.a, x)[0]", "no indexing")] {
+            let e = match parse(&P.replace("CHECK", wrong)) { Err(e) => e, Ok(p) => crate::check::check(&p).iter().map(|d| format!("{} {}", d.msg, d.fix)).collect::<Vec<_>>().join(" ") };
+            assert!(e.contains(says), "{wrong}: {e}");
+            assert!(!e.contains("Id(") && !e.contains("Sym("), "{e}");
+        }
+    }
+    /// What is printed reads back as the same program, whatever characters are in it.
+    #[test]
+    fn awkward_text_survives_being_printed() {
+        let odd = "tab\there \\d \\\\ quote\\\" newline\\n";
+        let p = parse(&format!("context C {{ a: Text = file(\"a.txt\") }}\nagent g(c: C) {{ let x: \"{odd}\" | \"b\" = ask \"{odd}\" commit x requires contains(c.a, \"{odd}\") }}")).unwrap();
+        let q = parse(&show(&p)).unwrap();
+        assert_eq!(show(&q), show(&p));
+        let ty = |p: &Program| match &p.agents[0].body[0].kind { Kind::Let { ty: Some(Ty::OneOf(v)), .. } => v[0].clone(), _ => panic!() };
+        assert_eq!(ty(&q), ty(&p)); assert_eq!(ty(&p), "tab\there \\d \\ quote\" newline\n");
     }
 }

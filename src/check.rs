@@ -59,6 +59,7 @@ impl Scope {
                     "file" | "first" | "last" => (&[Ty::Text], Ty::Text), "grep" => (&[Ty::Text, Ty::Text], Ty::Text),
                     "words" | "rows" => (&[Ty::Text], Ty::List),
                     "contains" | "mentions" | "like" => (&[Ty::Text, Ty::Text], Ty::Bool), "lines" => (&[Ty::Text], Ty::Int),
+                    f if f.contains('.') => return Err(("E-NAME", format!("no function `{f}`. In Tacit values have no methods. Write the function first: `contains(text, part)`"))),
                     _ => return Err(("E-NAME", format!("no function `{f}` (file, grep, first, last, words, rows, contains, mentions, like, lines, printed)"))),
                 };
                 if a.len() != want.len() { return Err(("E-TYPE", format!("`{f}` takes {} argument(s), got {}", want.len(), a.len()))) }
