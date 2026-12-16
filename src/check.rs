@@ -115,6 +115,7 @@ impl Checker<'_> {
             if let Some(r) = inner.secret_in(&Expr::Ask(p.says.clone())) { self.add("E-SECRET", true, l, format!("`{r}` is secret and would be sent to a model"), "drop the reference") }
             if let Some(t) = &p.ty { inner.ty.insert(p.name.clone(), t.clone()); }
             inner.looks = self.tools.iter().filter(|t| t.looks()).map(|t| (t.name.clone(), t.params.iter().map(|x| x.1.clone()).collect())).collect();
+            if p.ty.is_some() && !p.checks.is_empty() && !p.checks.iter().any(|c| all(&c.expr).contains(&p.name)) { self.add("E-REACH", true, l, format!("no check mentions `{}`, so any answer at all would be accepted", p.name), "check the answer itself") }
             for c in &p.checks {
                 match inner.infer(&c.expr, None) { Err((k, m)) => self.add(k, true, l, m, ""), Ok(Ty::Bool) => {}, Ok(t) => self.add("E-TYPE", true, l, format!("check `{}` is {t}, not Bool", c.src), "") }
                 if let Some(r) = inner.secret_in(&c.expr) { self.add("E-SECRET", true, l, format!("what is accepted would reveal `{r}`, which is secret"), "check against something public") }
