@@ -20,6 +20,8 @@ agent bad(c: C) {
         waypoint reveal: Text "Guess" requires contains(c.key, reveal)
         waypoint early: Text "Uses {late}" requires contains(c.source, early)
         waypoint late: Text "What?" using hammer requires contains(c.source, late)
+        waypoint never: Text "What?" requires contains(never, " ")           // no answer could pass
+        waypoint back: Text "What?" within 3 else late requires contains(c.source, back)
         waypoint made: Text "What?" requires printed("hammer", made)
     }
 }

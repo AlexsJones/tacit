@@ -40,7 +40,7 @@ pub enum Kind {
 }
 /// Somewhere a run can verifiably get to. With a type it holds an answer; without one it is a state of the world.
 #[derive(Clone, Debug)]
-pub struct Point { pub name: String, pub ty: Option<Ty>, pub says: Vec<Part>, pub after: Vec<String>, pub using: Vec<String>, pub checks: Vec<Check>, pub line: usize }
+pub struct Point { pub name: String, pub ty: Option<Ty>, pub says: Vec<Part>, pub after: Vec<String>, pub using: Vec<String>, pub checks: Vec<Check>, /** steps allowed on the way here, and which earlier answer to doubt when they run out */ pub within: Option<(u32, Option<String>)>, pub line: usize }
 #[derive(Clone, Debug)]
 pub enum Body { Run(Vec<Part>), Replace(String, String, String), Write(String, String) }
 /// `changes` is the whole of what it may alter. Everything else is read-only to it, and it has no network.
@@ -216,14 +216,15 @@ impl P<'_> {
         let name = self.id()?;
         let ty = if self.eat(":") { Some(self.ty()?) } else { None };
         let says = parts(&self.str()?);
-        let (mut after, mut using, mut checks) = (vec![], vec![], vec![]);
+        let (mut after, mut using, mut checks, mut within) = (vec![], vec![], vec![], None);
         loop {
             if self.eat("after") { after.extend(self.names()?) }
             else if self.eat("using") { using.extend(self.names()?) }
+            else if self.eat("within") { let n = self.int()? as u32; within = Some((n, if self.eat("else") { Some(self.id()?) } else { None })) }
             else if self.eat("requires") { checks.push(self.check()?); while self.eat(",") { checks.push(self.check()?) } }
             else { break }
         }
-        Ok(Point { name, ty, says, after, using, checks, line })
+        Ok(Point { name, ty, says, after, using, checks, within, line })
     }
     fn tool(&mut self, line: usize) -> R<Tool> {
         let name = self.id()?; self.want("(")?;
@@ -317,7 +318,7 @@ pub fn show_expr(e: &Expr) -> String {
 }
 pub fn show_point(p: &Point) -> String {
     let list = |k: &str, v: &[String]| if v.is_empty() { String::new() } else { format!(" {k} {}", v.join(", ")) };
-    format!("waypoint {}{} {}{}{}{}", p.name, p.ty.as_ref().map_or(String::new(), |t| format!(": {t}")), quote(&p.says), list("after", &p.after), list("using", &p.using),
+    format!("waypoint {}{} {}{}{}{}{}", p.name, p.ty.as_ref().map_or(String::new(), |t| format!(": {t}")), quote(&p.says), list("after", &p.after), list("using", &p.using), p.within.as_ref().map_or(String::new(), |(n, b)| format!(" within {n}{}", b.as_ref().map_or(String::new(), |b| format!(" else {b}")))),
         if p.checks.is_empty() { String::new() } else { format!(" requires {}", p.checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join(", ")) })
 }
 fn show_tool(t: &Tool) -> String {

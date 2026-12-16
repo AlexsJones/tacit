@@ -10,7 +10,11 @@ before relying on them, and never guess what an unread value contains. If you ar
 const SHOWN: usize = 1500;
 
 #[derive(Default)]
-struct Trip { held: Vec<String>, tries: BTreeMap<String, u32>, notes: BTreeMap<String, Vec<String>>, news: String }
+struct Trip { held: Vec<String>, tries: BTreeMap<String, u32>, notes: BTreeMap<String, Vec<String>>, news: String,
+    /** altered files as they were on arriving at each waypoint, and when each one opened */ at: BTreeMap<String, BTreeMap<String, String>>,
+    /** steps spent since a waypoint opened */ spent: BTreeMap<String, u32>,
+    /** answers that led nowhere */ dead: BTreeMap<String, Vec<String>>,
+    /** what was done on the current leg */ did: Vec<String> }
 impl Trip { fn note(&mut self, n: &str, s: String) { self.notes.entry(n.into()).or_default().push(s) } }
 
 pub fn has_reach(b: &[Stmt]) -> bool { b.iter().any(|s| match &s.kind { Kind::Reach { .. } => true, Kind::For { body, .. } => has_reach(body), Kind::If { then, other, .. } => has_reach(then) || has_reach(other), _ => false }) }
@@ -55,8 +59,15 @@ impl<'a> Rt<'a> {
         for step in 0..=within {
             if self.measure(&points, &mut t)? { setting_out = true }
             if t.held.iter().any(|h| h == goal) || step == within { break }
+            for p in points.iter().filter(|p| !t.held.contains(&p.name)) {
+                if !p.after.iter().all(|a| t.held.contains(a)) { t.spent.remove(&p.name); t.at.remove(&p.name); continue }
+                if !t.spent.contains_key(&p.name) { t.spent.insert(p.name.clone(), 0); t.at.insert(p.name.clone(), self.world.now.clone()); }
+            }
+            if let Some(p) = points.iter().find(|p| !t.held.contains(&p.name) && t.spent.get(&p.name).is_some_and(|n| *n >= limit(p, &t))) { self.turn_back(p, &mut t)?; self.measure(&points, &mut t)?; setting_out = true }
+            for p in points.iter().filter(|p| !t.held.contains(&p.name) && p.after.iter().all(|a| t.held.contains(a))) { *t.spent.entry(p.name.clone()).or_default() += 1; t.at.entry(p.name.clone()).or_insert(self.world.now.clone()); }
             // Each leg starts from the same place. What was verified is kept as values; how it was found is not.
             if setting_out {
+                t.did.clear();
                 self.msgs.truncate(msgs); self.now = now.clone(); before.clear();
                 let news = self.publish();
                 let m = format!("{news}{}{}Steps left: {}", std::mem::take(&mut t.news), self.signpost(&points, &t, goal)?, within - step);
@@ -69,7 +80,7 @@ impl<'a> Rt<'a> {
             for p in points.iter().filter(open).filter(|p| !t.held.contains(&p.name)) { for u in &p.using { if !usable.contains(u) { usable.push(u.clone()) } } }
             let offered = self.offer(&claims, &usable, &t.held);
             let r = self.turn(&offered, goal, 600)?;
-            let sign = (format!("{} {}", r.tool, r.args), self.cells.iter().map(|c| c.version.to_string()).collect::<Vec<_>>().join(","));
+            let sign = (format!("{} {}", r.tool, r.args), self.cells.iter().filter(|c| !c.name.contains('#')).map(|c| c.version.to_string()).collect::<Vec<_>>().join(","));
             let again = before.iter().filter(|b| **b == sign).count();
             before.push(sign);
             let reply = if again > 0 {
@@ -77,9 +88,14 @@ impl<'a> Rt<'a> {
                 "You already did exactly this, and nothing has changed since. Do something else.".to_string()
             } else if let Some(p) = claims.iter().find(|p| r.tool == format!("arrive_{}", p.name)) {
                 let (ok, say) = self.claim(p, &r.args["value"], &mut t)?;
-                if ok { setting_out = true }
+                // A new answer gives everything after it a fresh start.
+                if ok { setting_out = true; t.spent.retain(|k, _| !crate::check::before(&points, k).contains(&p.name)) }
                 say
-            } else if usable.contains(&r.tool) { self.act(&r.tool, &r.args, &t.held)? }
+            } else if usable.contains(&r.tool) {
+                let out = self.act(&r.tool, &r.args, &t.held)?;
+                t.did.push(format!("{} {}\n    gave: {}", r.tool, clip(&r.args.to_string(), 200), clip(out.lines().find(|l| !l.trim().is_empty()).unwrap_or(""), 100)));
+                out
+            }
             else if r.tool == "search" || r.tool == "open" { self.read(&r.tool, &r.args, goal, false) }
             else { format!("There is no tool {:?} here. Use one of: {}", r.tool, offered.as_array().unwrap().iter().filter_map(|x| x["function"]["name"].as_str()).collect::<Vec<_>>().join(", ")) };
             let id = self.msgs.last().unwrap()["tool_calls"][0]["id"].clone();
@@ -170,6 +186,7 @@ impl<'a> Rt<'a> {
         let val = match typed(v, &ty) { Ok(v) => v, Err(e) => return Ok((false, e)) };
         let old = self.get(&p.name).cloned();
         if t.held.contains(&p.name) && old.as_ref().is_some_and(|o| o.val == val) { return Ok((false, "That is already the accepted answer. Go on to an open waypoint.".into())) }
+        if t.dead.get(&p.name).is_some_and(|d| d.contains(&val.to_string())) { return Ok((false, format!("Refused: {:?} was already tried, and it led nowhere. Choose something else.", clip(&val.to_string(), 120)))) }
         *t.tries.entry(p.name.clone()).or_default() += 1;
         let mut deps = self.now.seen.clone();
         deps.remove(&p.name);
@@ -186,6 +203,8 @@ impl<'a> Rt<'a> {
         self.log.push(json!({"event": "commit", "name": p.name, "ok": ok, "attempt": n, "value": clip(&val.to_string(), 200), "failed": failed, "rests_on_refused": on, "stale": st.iter().map(|x| &x.1).collect::<Vec<_>>()}));
         if ok {
             self.log.push(json!({"event": "arrive", "name": p.name, "by": "claimed"}));
+            // Changing an earlier answer undoes what was done because of it.
+            if t.held.contains(&p.name) { let then = t.at.get(&p.name).cloned().unwrap_or_default(); if self.world.restore(&then)? { self.refresh_all(t)? } }
             t.held.retain(|h| *h != p.name);
             t.held.push(p.name.clone());
         } else {
@@ -199,6 +218,35 @@ impl<'a> Rt<'a> {
             else if let Some(b) = on { format!("Refused: it rests on {b}, which was itself refused.") }
             else if !failed.is_empty() { format!("Refused: {:?} was not accepted, because this is false: {}. Look again.", clip(&val.to_string(), 120), failed.join("; ")) }
             else { format!("Refused: {}. Read it again first.", st[0].1) }))
+    }
+    /// Look again after the files were put back.
+    fn refresh_all(&mut self, t: &Trip) -> Result<(), String> {
+        let cause = t.held.iter().filter_map(|h| self.get(h).map(|c| (h.clone(), (c.version, "undone with it".to_string())))).collect();
+        self.refresh(&cause)
+    }
+    /// Too many steps without arriving. Undo what was done on the way, and doubt the answer it was based on, if the program names one.
+    fn turn_back(&mut self, p: &Point, t: &mut Trip) -> Result<(), String> {
+        let n = t.spent[&p.name];
+        let lost = std::mem::take(&mut t.did);
+        let tried = if lost.is_empty() { String::new() } else { format!("What was tried, and then undone:\n{}\n", lost.iter().rev().take(5).rev().map(|d| format!("- {d}\n")).collect::<String>()) };
+        let to = p.within.as_ref().and_then(|w| w.1.clone()).filter(|b| t.held.contains(b));
+        t.news += &match &to {
+            Some(b) => {
+                let was = self.get(b).unwrap().val.to_string();
+                t.dead.entry(b.clone()).or_default().push(was.clone());
+                format!("{} was not reached in {n} steps from {b} = {was:?}, so that answer is now in doubt. Find a different one.\n{tried}\n", p.name)
+            }
+            None if t.dead.remove(&p.name).is_some() => format!("Nothing else was found for {} in {n} steps, so the earlier answers may be used again.\n\n", p.name),
+            None => format!("{} was not reached in {n} steps. Start afresh, and do something different.\n{tried}\n", p.name),
+        };
+        self.log.push(json!({"event": "back", "from": p.name, "to": to, "steps": n}));
+        t.note(&p.name, format!("not reached in {n} steps{}", to.as_ref().map_or(String::new(), |b| format!(", so `{b}` was doubted"))));
+        let then = t.at.get(to.as_ref().unwrap_or(&p.name)).cloned().unwrap_or_default();
+        let undone = self.world.restore(&then)?;
+        if undone { self.refresh_all(t)? }
+        if let Some(b) = to { t.held.retain(|h| *h != b); t.note(&b, format!("doubted: `{}` was not reached from it", p.name)); self.hide(&b); t.spent.remove(&b); }
+        t.spent.insert(p.name.clone(), 0);
+        Ok(())
     }
     fn act(&mut self, name: &str, a: &Value, held: &[String]) -> Result<String, String> {
         let t = self.tools.iter().find(|t| t.name == name).unwrap().clone();
@@ -220,6 +268,14 @@ impl<'a> Rt<'a> {
         self.now.seen.insert(said, (1, if d.ok { "ran it" } else { "ran it, and it failed" }.into()));
         if !d.wrote.is_empty() { self.refresh(&cause)? }
         let news = self.publish();
-        Ok(format!("{}{}{}", if d.ok { "" } else { "It did not succeed.\n" }, if d.output.is_empty() { "(it printed nothing)".into() } else { clip(&d.output, SHOWN) }, if news.is_empty() { String::new() } else { format!("\n\n{}", news.trim_end()) }))
+        Ok(format!("{}{}{}", if d.ok { "" } else { "It did not succeed.\n" }, if d.output.is_empty() { "(it printed nothing)".into() } else { ends(&d.output, SHOWN) }, if news.is_empty() { String::new() } else { format!("\n\n{}", news.trim_end()) }))
     }
+}
+/// How long to keep trying for a waypoint. One whose answers have been doubted is not searched for forever.
+fn limit(p: &Point, t: &Trip) -> u32 { p.within.as_ref().map_or(if t.dead.contains_key(&p.name) { 8 } else { u32::MAX }, |w| w.0) }
+/// The start and the end: an error is usually at the end.
+fn ends(s: &str, n: usize) -> String {
+    let c: Vec<char> = s.chars().collect();
+    if c.len() <= n { return s.into() }
+    format!("{}\n... {} characters left out ...\n{}", c[..n / 2].iter().collect::<String>(), c.len() - n, c[c.len() - n / 2..].iter().collect::<String>())
 }

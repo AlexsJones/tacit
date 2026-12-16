@@ -41,6 +41,7 @@ fn route(log: &[Value]) -> Option<String> {
     for e in log { match e["event"].as_str().unwrap_or("") {
         "turn" => steps += 1,
         "arrive" => { any = true; out.push(format!("({steps}) → {}", e["name"].as_str().unwrap_or(""))); steps = 0 }
+        "back" => { out.push(format!("({steps}) ↩ back to {}", e["to"].as_str().unwrap_or("where it opened"))); steps = 0 }
         "reopen" => out.push(format!("({steps}) ↺ {} reopened", e["name"].as_str().unwrap_or(""))),
         _ => {}
     } }

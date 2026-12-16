@@ -51,6 +51,8 @@ impl Scope {
                     self.infer(&a[1], None)?;
                     return Ok(Ty::Bool);
                 }
+                // Looking for nothing finds nothing, so no answer could ever pass.
+                if ["contains", "mentions", "grep", "printed"].contains(&f.as_str()) { if let Some(Expr::Str(p)) = a.get(1) { if p.iter().all(|x| matches!(x, Part::Lit(l) if l.trim().is_empty())) { return Err(("E-NEVER", format!("`{f}` with blank text can never succeed"))) } } }
                 let (want, ret): (&[Ty], Ty) = match f.as_str() {
                     "file" | "first" | "last" => (&[Ty::Text], Ty::Text), "grep" => (&[Ty::Text, Ty::Text], Ty::Text),
                     "words" | "rows" => (&[Ty::Text], Ty::List),
@@ -93,6 +95,10 @@ impl Checker<'_> {
             let before = before(points, &p.name);
             if before.contains(&p.name) { self.add("E-REACH", true, l, format!("`{}` comes after itself", p.name), "break the circle") }
             if p.checks.is_empty() { self.add("E-REACH", true, l, format!("nothing decides whether `{}` has been reached", p.name), "add `requires ...`") }
+            if let Some((n, back)) = &p.within {
+                if *n == 0 { self.add("E-REACH", true, l, format!("`{}` allows no steps", p.name), "allow some") }
+                if let Some(b) = back { if !before.contains(b) || !points.iter().any(|q| q.name == *b && q.ty.is_some()) { self.add("E-REACH", true, l, format!("`{}` cannot go back to `{b}`: it is not an answer on the way there", p.name), "name a typed waypoint it comes `after`") } }
+            }
             // A waypoint may speak of the ones that must be reached first, and of nothing later.
             let mut inner = s.clone();
             for q in points { if before.contains(&q.name) { inner.ty.insert(q.name.clone(), q.ty.clone().unwrap_or(Ty::Bool)); } }

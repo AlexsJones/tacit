@@ -4,7 +4,8 @@ use crate::syntax::*;
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, VecDeque}, path::{Path, PathBuf}, process::{Command, Stdio}};
 
-pub struct World { pub dir: PathBuf, temp: bool, live: bool, past: VecDeque<Value> }
+pub struct World { pub dir: PathBuf, temp: bool, live: bool, past: VecDeque<Value>,
+    /** what each altered file now holds */ pub now: BTreeMap<String, String>, /** and what it held before the run touched it */ first: BTreeMap<String, String> }
 pub struct Did { /** it was not allowed, so nothing ran */ pub barred: bool, pub ok: bool, pub output: String, pub wrote: BTreeMap<String, String>, pub event: Value }
 const KEEP: usize = 20_000;
 
@@ -20,7 +21,7 @@ pub fn inside(p: &str) -> bool { !p.is_empty() && Path::new(p).components().all(
 
 impl World {
     /// No tools: values are read straight from the data directory, as they always were.
-    pub fn plain(dir: PathBuf) -> World { World { dir, temp: false, live: true, past: VecDeque::new() } }
+    pub fn plain(dir: PathBuf) -> World { World { dir, temp: false, live: true, past: VecDeque::new(), now: BTreeMap::new(), first: BTreeMap::new() } }
     /// `past` is what an earlier recording says happened. With `live`, the run carries on for real once that is used up.
     pub fn open(data: &Path, work: Option<PathBuf>, past: Vec<Value>, live: bool) -> Result<World, String> {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -30,7 +31,7 @@ impl World {
             if !temp && dir.exists() { return Err(format!("{}: already exists; a run starts from a fresh copy of its data", dir.display())) }
             copy(data, &dir).map_err(|e| format!("{}: {e}", data.display()))?;
         }
-        Ok(World { dir, temp, live, past: past.into() })
+        Ok(World { dir, temp, live, past: past.into(), now: BTreeMap::new(), first: BTreeMap::new() })
     }
     pub fn catching_up(&self) -> bool { self.live && !self.past.is_empty() }
     fn next(&mut self, kind: &str, key: &Value) -> Result<Option<Value>, String> {
@@ -53,15 +54,28 @@ impl World {
             let wrote: BTreeMap<String, String> = e["wrote"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").into())).collect();
             // Resuming: put the workspace back to where the recording left it.
             if self.live { for (f, s) in &wrote { std::fs::write(self.dir.join(f), s).map_err(|e| e.to_string())? } }
+            for f in &t.changes { if let Some(s) = e["first"][f].as_str() { self.first.entry(f.clone()).or_insert(s.into()); } }
+            self.now.extend(wrote.clone());
             return Ok(Did { barred: e["barred"] == true, ok: e["ok"] == true, output: e["output"].as_str().unwrap_or("").into(), wrote, event: e });
         }
         let was = self.files(t);
         let barred = t.approval && !approved;
         let (ok, output) = if barred { (false, format!("`{}` needs a person to approve it, and nobody has. Nothing was done.", t.name)) } else { self.perform(t, args)? };
         let wrote: BTreeMap<String, String> = self.files(t).into_iter().filter(|(k, v)| was.get(k) != Some(v)).collect();
+        let first: BTreeMap<String, String> = was.into_iter().filter(|(k, _)| wrote.contains_key(k) && !self.first.contains_key(k)).collect();
+        self.now.extend(wrote.clone());
         let output = if output.len() > KEEP { output.chars().take(KEEP).collect::<String>() + "\n... cut" } else { output };
-        let event = json!({"event": "act", "key": key, "ok": ok, "output": output, "wrote": wrote, "barred": barred});
+        let event = json!({"event": "act", "key": key, "ok": ok, "output": output, "wrote": wrote, "first": first, "barred": barred});
+        self.first.extend(first);
         Ok(Did { barred, ok, output, wrote, event })
+    }
+    /// Put every altered file back to how it was at an earlier point. Follows from what is recorded, so it needs no record of its own.
+    pub fn restore(&mut self, then: &BTreeMap<String, String>) -> Result<bool, String> {
+        let back: BTreeMap<String, String> = self.now.keys().map(|f| (f.clone(), then.get(f).or(self.first.get(f)).cloned().unwrap_or_default())).filter(|(f, s)| self.now[f] != *s).collect();
+        if self.live { for (f, s) in &back { std::fs::write(self.dir.join(f), s).map_err(|e| format!("{f}: {e}"))? } }
+        let any = !back.is_empty();
+        self.now.extend(back);
+        Ok(any)
     }
     fn files(&self, t: &Tool) -> BTreeMap<String, String> { t.changes.iter().map(|f| (f.clone(), std::fs::read_to_string(self.dir.join(f)).unwrap_or_default())).collect() }
     fn perform(&self, t: &Tool, args: &BTreeMap<String, String>) -> Result<(bool, String), String> {

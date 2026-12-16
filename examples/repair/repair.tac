@@ -102,3 +102,32 @@ test "with approval it is done" for announce {
     model "use publish {\"text\": \"hello\"}", "arrive seen: notes.txt written"
     expect committed(seen)
 }
+
+// When a leg takes too long, the files are put back and the answer it was built on is doubted.
+agent doubt(r: Repair) {
+    reach done within 20 {
+        waypoint fault: Text "Which function is wrong?" requires contains(r.source, "def {fault}(")
+        waypoint done "Make every test pass" after fault using fix within 2 else fault requires contains(r.report, "all passed")
+    }
+}
+test "a dead end is undone, and the answer behind it is doubted" for doubt {
+    model "arrive fault: total", "use fix {\"old\": \"s = 0\", \"new\": \"s = 5\"}", "use fix {\"old\": \"s + p\", \"new\": \"s - p\"}",
+        "arrive fault: total", "arrive fault: average", "use fix {\"old\": \"(len(prices) - 1)\", \"new\": \"len(prices)\"}"
+    expect committed(done)
+    expect fault == "average"
+    expect contains(r.source, "s = 0")
+    expect contains(r.source, "s + p")
+    expect attempts(fault) == 2
+}
+test "changing an earlier answer undoes what was done because of it" for doubt {
+    model "arrive fault: total", "use fix {\"old\": \"s = 0\", \"new\": \"s = 5\"}", "arrive fault: average", "use fix {\"old\": \"(len(prices) - 1)\", \"new\": \"len(prices)\"}"
+    expect committed(done)
+    expect contains(r.source, "s = 0")
+}
+test "if nothing else is found, the doubted answer may be used again" for doubt {
+    model "arrive fault: average", "open r.report", "open r.source",
+        "arrive fault: average", "arrive fault: average", "arrive fault: average", "open r.source", "search r.source: def", "open r.report", "search r.source: x", "search r.source: y",
+        "arrive fault: average", "use fix {\"old\": \"(len(prices) - 1)\", \"new\": \"len(prices)\"}"
+    expect committed(done)
+    expect fault == "average"
+}
