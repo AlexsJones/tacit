@@ -10,6 +10,13 @@ pub struct Did { /** it was not allowed, so nothing ran */ pub barred: bool, pub
 const KEEP: usize = 20_000;
 /// What code prints when a word it uses turns out not to agree with itself.
 pub const BROKE: &str = "WORD DISAGREES: ";
+/// For the people who write the two versions. Whoever sees what the other one printed can copy it, and then agreement means nothing:
+/// one worker that was right seven times gave in and printed the other's zeros. The recording keeps both, for people to read.
+pub fn blind(kernel: u64, s: &str) -> String {
+    if kernel < 11 { return s.into() }
+    let s = if s.starts_with(DISAGREE) { s.split("\nThe second ").next().unwrap().to_string() + "\nThe second gave something different." } else { s.to_string() };
+    s.lines().map(|l| match l.rfind(" and the second ") { Some(i) if l.starts_with("Given (") && l.contains(", the first version ") => format!("{}, and the second gave something different.", &l[..i]), _ => l.to_string() }).collect::<Vec<_>>().join("\n")
+}
 /// `0.791` and `0.7910` are one answer written in two ways.
 pub fn same_number(a: &str, b: &str) -> bool { matches!((a.trim().parse::<f64>(), b.trim().parse::<f64>()), (Ok(x), Ok(y)) if x == y) }
 pub const DISAGREE: &str = "The two versions of this word do not agree, so its answer cannot be trusted.";

@@ -1,5 +1,5 @@
 //! Free movement between waypoints. Inference picks the way; this decides arrival.
-use crate::{check::check_reach, run::*, syntax::*, world::{same_number, BROKE, DISAGREE}};
+use crate::{check::check_reach, run::*, syntax::*, world::{blind, same_number, BROKE, DISAGREE}};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -202,6 +202,7 @@ impl<'a> Rt<'a> {
     fn write_twice(&mut self, goal: &str, t: Tool, takes: &[String], examples: &[(Vec<String>, Option<String>)], ask: String) -> Result<Result<Tool, String>, String> {
         macro_rules! no { ($($x:tt)*) => { return Ok(Err(format!($($x)*))) } }
         let first = match self.each(&t, takes, examples)? { Ok(o) => o, Err((g, e)) => no!("your code failed when given {g:?}:\n{e}") };
+        if self.kernel >= 11 && first.iter().any(|o| o.chars().count() >= 20 && t.says.contains(o.as_str())) { no!("`says` contains the answer itself. Say how to work it out from what it is given and what it reads, so that someone else can do it on other data") }
         let write = json!([{"type": "function", "function": {"name": "write_code", "description": "The complete script.", "parameters": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}}}]);
         // They go on from their own last script. Starting afresh every time would only trade old mistakes for new ones.
         let before = if self.kernel < 6 { None } else { self.seconds.get(&t.name).cloned().or(self.tools.iter().find(|w| w.name == t.name).and_then(|w| w.twin.clone().map(|c| (w.params.len(), c)))).filter(|b| b.0 == takes.len()) };
@@ -239,6 +240,12 @@ impl<'a> Rt<'a> {
         self.msgs = kept;
         let (twin, second) = match done { Ok(x) => x, Err(e) => no!("someone else tried three times to write this from `says` alone, and their script kept failing. Say more exactly what it is given and what it prints. Their last error:\n{e}") };
         for (((given, prints), x), y) in examples.iter().zip(&first).zip(&second) {
+            if x != y && self.kernel >= 11 && !same_number(x, y) {
+                let n = { let n = self.split.entry(t.name.clone()).or_default(); *n += 1; *n };
+                // Someone who has been asked twice and still differs is not going to see it. A fresh pair of eyes might.
+                let fresh = n % 2 == 0; if fresh { self.seconds.insert(t.name.clone(), (usize::MAX, String::new())); }
+                no!("given {given:?}, your version printed\n{}\nand a version written from `says` alone, without seeing yours, printed something different. Nobody knows yet which is right, and it may be yours. Check yours against the rules and the data. If you find no mistake, keep your code, and say more exactly in `says` what to read, what to skip and what to print.{}", clip(x, 700), if fresh { " Someone new will write the other version next time." } else { "" })
+            }
             if x != y && !(self.kernel >= 10 && same_number(x, y)) { no!("given {given:?}, your version printed\n{}\nand a version written from `says` alone, without seeing yours, printed\n{}\nThe two versions do not agree. Go back to the rules and the data to see which is right, then correct your code or say more exactly what it should print", clip(x, 700), clip(y, 700)) }
             if let Some(p) = prints.as_ref().filter(|p| self.kernel >= 10 && x != *p) {
                 if same_number(x, p) { continue }
@@ -249,6 +256,7 @@ impl<'a> Rt<'a> {
         }
         // Nothing can be the right answer for some input, but a word that never printed anything has not been tried.
         if first.iter().all(|x| x.is_empty()) { no!("on every example both versions print nothing. Add one that should print something") }
+        self.split.remove(&t.name);
         Ok(Ok(Tool { twin: Some(twin), ..t }))
     }
     /// What one version prints for every example, or where it fails. The end of an error says what went wrong.
@@ -258,7 +266,7 @@ impl<'a> Rt<'a> {
         for (given, _) in examples {
             let d = self.world.act(t, &takes.iter().cloned().zip(given.iter().cloned()).collect(), false)?;
             self.log.push(d.event);
-            if !d.ok { let n = d.output.chars().count(); return Ok(Err((given.clone(), d.output.chars().skip(n.saturating_sub(500)).collect()))) }
+            if !d.ok { let o = blind(self.kernel, &d.output); let n = o.chars().count(); return Ok(Err((given.clone(), o.chars().skip(n.saturating_sub(500)).collect()))) }
             let said = d.output.trim().to_string();
             // Once more, with sets in a different order. An answer that depends on luck is not an answer.
             if self.kernel >= 7 {
@@ -531,7 +539,7 @@ impl<'a> Rt<'a> {
             self.watched.iter().filter_map(|(n, e)| match e { Expr::Call(f, a) if f == "file" && args.values().any(|v| v.contains(n.as_str())) => Some(format!("\n`{n}` is the name of a value, not a file. To a tool, its file is called {}.", show_expr(&a[0]))), _ => None }).collect()
         };
         let news = self.publish();
-        Ok(format!("{}{}{muddled}{lost}{}", if d.ok { "" } else { "It did not succeed.\n" }, if d.output.is_empty() { "(it printed nothing)".into() } else { ends(&d.output, SHOWN) }, if news.is_empty() { String::new() } else { format!("\n\n{}", news.trim_end()) }))
+        Ok(format!("{}{}{muddled}{lost}{}", if d.ok { "" } else { "It did not succeed.\n" }, if d.output.is_empty() { "(it printed nothing)".into() } else { ends(&blind(self.kernel, &d.output), SHOWN) }, if news.is_empty() { String::new() } else { format!("\n\n{}", news.trim_end()) }))
     }
 }
 /// How long to keep trying for a waypoint. One whose answers have been doubted is not searched for forever.
@@ -811,7 +819,7 @@ mod words {
     fn a_word_that_is_wrong_on_its_examples_does_not_get_in() {
         let rest = s(&["open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b"]);
         let go = |q: Vec<String>| { let (_, _, log) = run(P, &[q, rest.clone()].concat()); assert_eq!(has(&log, "coin"), 0); why(&log) };
-        assert!(go(vec![coin("total", CARELESS, good()), second(CAREFUL), second(CAREFUL), second(CAREFUL)]).contains("do not agree"));
+        assert!(go(vec![coin("total", CARELESS, good()), second(CAREFUL), second(CAREFUL), second(CAREFUL)]).contains("printed something different"));
         // Both agree, and the one who proposed it was wrong about the answer.
         assert!(go(vec![coin("total", CAREFUL, json!([{"given": ["a.csv"], "prints": "15"}, {"given": ["b.csv"], "prints": "three, not four"}])), second(CAREFUL)]).contains("both versions print"));
         // But a sum done in its head does not outvote two scripts. It is told, and the word gets in.
@@ -979,5 +987,28 @@ mod words {
         assert!(!go(&mut w, "raise ValueError('no')", "print('stationery')").0);
         w.words = vec![t("raise ValueError('no')", "pass")];
         let uses = "import words\nprint('[' + words.d('stationery') + ']')"; assert_eq!(go(&mut w, uses, uses), (true, "[]".into()));
+    }
+    #[test]
+    fn neither_author_can_copy_the_other() {
+        use crate::world::{blind, DISAGREE};
+        let shown = |q: Vec<String>| { let p = parse(P).unwrap(); let (log, r, _) = record("p", &p, Model::Script(q.into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap(); (has(&log, "coin"), r.shown.iter().filter_map(|m| m["content"].as_str()).filter(|c| c.starts_with("Not added")).collect::<Vec<_>>().join("\n")) };
+        // CAREFUL gives 1002 for b.csv, CARELESS 1001. The worker whose code is careless is not told 1002.
+        let again = |_: u32| [vec![coin("total", CARELESS, json!([{"given": ["b.csv"]}]))], vec![second(CAREFUL); 3]].concat();
+        let (n, t) = shown([again(0), idle(3)].concat()); assert_eq!(n, 0); assert!(t.contains("printed something different") && !t.contains("1002"), "{t}");
+        // Neither is it told when the word breaks later, whether it calls the word or uses it in code.
+        assert_eq!(blind(11, &format!("{DISAGREE}\nThe first printed:\n1\nThe second printed:\n2")), format!("{DISAGREE}\nThe first printed:\n1\nThe second gave something different."));
+        assert_eq!(blind(11, "WORD DISAGREES: d\nGiven ('x',), the first version printed '1' and the second printed '2'."), "WORD DISAGREES: d\nGiven ('x',), the first version printed '1', and the second gave something different.");
+        assert!(blind(10, "Given ('x',), the first version printed '1' and the second printed '2'.").contains("'2'"));
+        // After two refusals someone new writes it, from nothing.
+        let other = |_: u32| [vec![coin("total", CARELESS, json!([{"given": ["b.csv"], "prints": "x"}]))], vec![second(CAREFUL); 3]].concat();
+        let last = vec![coin("total", CAREFUL, json!([{"given": ["b.csv"]}])), second(CAREFUL)];
+        let p = parse(P).unwrap(); let (_, r, _) = record("p", &p, Model::Script([again(0), other(0), last, idle(2)].concat().into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap();
+        let asks: Vec<bool> = r.shown.iter().filter(|m| m["role"] == "user" && m["content"].as_str().unwrap_or("").contains("only this one small part")).map(|m| m["content"].as_str().unwrap().contains("You wrote this for an earlier description")).collect();
+        assert!(asks.contains(&true) && asks.last() == Some(&false), "{asks:?}");
+        // A description that holds the answer is not a description.
+        let long = "print('Ash & Co 7403.94; Elm Bakery 2828.97')";
+        let cheat = format!("coin {}", json!({"name": "all", "takes": [], "says": "prints exactly this line: Ash & Co 7403.94; Elm Bakery 2828.97", "code": long, "examples": [{"given": []}], "because": "x"}));
+        let lead = coin("total", CAREFUL, good()).split('{').next().unwrap().to_string();
+        let (n, t) = shown([vec![cheat.replacen("coin ", &lead, 1)], idle(3)].concat()); assert_eq!(n, 0); assert!(t.contains("contains the answer itself"));
     }
 }

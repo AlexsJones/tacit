@@ -33,7 +33,7 @@ pub struct Rt<'a> {
     /** fields to look at again when the world changes */ pub watched: Vec<(String, Expr)>,
     /** everything the model was ever sent, kept for tests */ #[cfg(test)] pub shown: Vec<Value>,
     /** what tools called inside checks said, for the files as they were */ looked: BTreeMap<String, (bool, String)>,
-    /** what the driver gave each call it made */ pub given: BTreeMap<String, String>, /** calls that failed */ pub flops: Vec<String>, /** words it added to the language */ pub coined: Vec<String>, /** what the goal asks for */ pub aim: String, /** the second author's own last script for each word, whether or not it got in */ pub seconds: BTreeMap<String, (usize, String)>, /** something to tell the worker about the word just made */ pub remark: String,
+    /** what the driver gave each call it made */ pub given: BTreeMap<String, String>, /** calls that failed */ pub flops: Vec<String>, /** words it added to the language */ pub coined: Vec<String>, /** what the goal asks for */ pub aim: String, /** the second author's own last script for each word, whether or not it got in */ pub seconds: BTreeMap<String, (usize, String)>, /** something to tell the worker about the word just made */ pub remark: String, /** how often the two versions of a word have differed in a row */ pub split: BTreeMap<String, u32>,
     traced: bool, /** the rules this recording was made under; old ones keep theirs */ pub kernel: u64, /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
     agent: &'a Agent, model: Model, pub policy: Policy, plan: Value,
     pub msgs: Vec<Value>, pub now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
@@ -42,6 +42,7 @@ pub struct Rt<'a> {
     /// What decided that the current code runs at all.
     pub control: Vec<Deps>,
 }
+/// 11: neither author is shown what the other one's version gave; one who cannot agree is replaced by someone new; a description may not contain the answer.
 /// 10: two versions agree if they give the same number, or if neither has an answer; a silent second version is told it was silent; a worker's own sum does not outvote two versions.
 /// 9: a refusal says what would count.
 /// 8: a value already shown in full is not offered for opening.
@@ -51,7 +52,7 @@ pub struct Rt<'a> {
 /// 4: what a tool printed when it failed is not evidence either.
 /// 3: a value the driver typed into a tool is not evidence that the tool found it.
 /// 2: a turn's fingerprint covers the tools on offer, and an action's record covers what the tool really does.
-pub const KERNEL: u64 = 10;
+pub const KERNEL: u64 = 11;
 pub const SMALL: usize = 200;
 const PAGE: usize = 80;
 const HITS: usize = 25;
@@ -66,7 +67,7 @@ pub fn grep(t: &str, pat: &str) -> Vec<String> {
 
 impl<'a> Rt<'a> {
     pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, world: World, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
-        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), #[cfg(test)] shown: vec![], looked: BTreeMap::new(), given: BTreeMap::new(), flops: vec![], coined: vec![], aim: String::new(), seconds: BTreeMap::new(), remark: String::new(), kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
+        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), #[cfg(test)] shown: vec![], looked: BTreeMap::new(), given: BTreeMap::new(), flops: vec![], coined: vec![], aim: String::new(), seconds: BTreeMap::new(), remark: String::new(), split: BTreeMap::new(), kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
             now: Mark::default(), marks: BTreeMap::new(), asks: 0, after, tainted: BTreeMap::new(), control: vec![] };
         for f in &p.contexts.iter().find(|c| c.name == agent.ctx).ok_or("no such context")?.fields {
             let name = format!("{}.{}", agent.param, f.name);
