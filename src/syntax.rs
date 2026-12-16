@@ -35,7 +35,17 @@ pub enum Kind {
     If { cond: Expr, then: Vec<Stmt>, other: Vec<Stmt> },
     Yield(Expr),
     Stop,
+    /// Free movement: inference picks the way, the harness decides arrival.
+    Reach { goal: String, within: u32, points: Vec<Point> },
 }
+/// Somewhere a run can verifiably get to. With a type it holds an answer; without one it is a state of the world.
+#[derive(Clone, Debug)]
+pub struct Point { pub name: String, pub ty: Option<Ty>, pub says: Vec<Part>, pub after: Vec<String>, pub using: Vec<String>, pub checks: Vec<Check>, pub line: usize }
+#[derive(Clone, Debug)]
+pub enum Body { Run(Vec<Part>), Replace(String, String, String), Write(String, String) }
+/// `changes` is the whole of what it may alter. Everything else is read-only to it, and it has no network.
+#[derive(Clone, Debug)]
+pub struct Tool { pub name: String, pub params: Vec<(String, Ty)>, pub says: String, pub changes: Vec<String>, pub approval: bool, pub body: Body, pub line: usize }
 #[derive(Clone, Debug)]
 pub struct Stmt { pub line: usize, pub kind: Kind }
 #[derive(Clone, Debug)]
@@ -43,13 +53,13 @@ pub struct Agent { pub name: String, pub param: String, pub ctx: String, pub bod
 #[derive(Clone, Debug)]
 pub struct Test {
     pub name: String, pub agent: String, pub with: Vec<(String, Expr)>, pub mocks: Vec<String>,
-    pub after: Vec<(usize, String, Expr)>, pub expects: Vec<Check>, pub line: usize,
+    pub after: Vec<(usize, String, Expr)>, pub approved: Vec<String>, pub expects: Vec<Check>, pub line: usize,
 }
 /// Owned by people. Lives in its own file; programs cannot name `want.*`, and no mutation can touch it.
 #[derive(Clone, Debug)]
 pub struct Goal { pub agent: String, pub accept: Vec<Check> }
 #[derive(Clone, Debug, Default)]
-pub struct Program { pub contexts: Vec<Context>, pub agents: Vec<Agent>, pub tests: Vec<Test>, pub goals: Vec<Goal> }
+pub struct Program { pub tools: Vec<Tool>, pub contexts: Vec<Context>, pub agents: Vec<Agent>, pub tests: Vec<Test>, pub goals: Vec<Goal> }
 
 #[derive(Clone, Debug, PartialEq)]
 enum T { Id(String), Str(String), Int(i64), Sym(String), Eof }
@@ -190,9 +200,57 @@ impl P<'_> {
             Kind::If { cond, then, other: if self.eat("else") { self.block()? } else { vec![] } }
         } else if self.eat("yield") { Kind::Yield(self.expr()?) }
         else if self.eat("stop") { Kind::Stop }
+        else if self.eat("reach") {
+            let goal = self.id()?; self.want("within")?; let within = self.int()? as u32; self.want("{")?;
+            let mut points = vec![];
+            while !self.eat("}") { points.push(self.point()?) }
+            Kind::Reach { goal, within, points }
+        }
         else { let cell = self.id()?; self.want("=")?; Kind::Set { cell, expr: self.expr()? } };
         Ok(Stmt { line, kind })
     }
+    fn names(&mut self) -> R<Vec<String>> { let mut v = vec![self.id()?]; while self.eat(",") { v.push(self.id()?) } Ok(v) }
+    fn point(&mut self) -> R<Point> {
+        let line = self.line();
+        self.want("waypoint")?;
+        let name = self.id()?;
+        let ty = if self.eat(":") { Some(self.ty()?) } else { None };
+        let says = parts(&self.str()?);
+        let (mut after, mut using, mut checks) = (vec![], vec![], vec![]);
+        loop {
+            if self.eat("after") { after.extend(self.names()?) }
+            else if self.eat("using") { using.extend(self.names()?) }
+            else if self.eat("requires") { checks.push(self.check()?); while self.eat(",") { checks.push(self.check()?) } }
+            else { break }
+        }
+        Ok(Point { name, ty, says, after, using, checks, line })
+    }
+    fn tool(&mut self, line: usize) -> R<Tool> {
+        let name = self.id()?; self.want("(")?;
+        let mut params = vec![];
+        while !self.eat(")") { let n = self.id()?; self.want(":")?; params.push((n, self.ty()?)); if !self.is(")") { self.want(",")? } }
+        let (says, mut changes, mut approval) = (self.str()?, vec![], false);
+        loop {
+            if self.eat("changes") { changes.push(self.str()?); while self.eat(",") { changes.push(self.str()?) } }
+            else if self.eat("needs") { self.want("approval")?; approval = true }
+            else { break }
+        }
+        self.want("=")?;
+        let body = if let T::Str(_) = self.peek() { Body::Run(parts(&self.str()?)) } else {
+            let l = self.line();
+            let f = self.id()?; self.want("(")?; let path = self.str()?; self.want(",")?; let a = self.id()?;
+            let b = match f.as_str() { "replace" => { self.want(",")?; Body::Replace(path, a, self.id()?) } "write" => Body::Write(path, a), _ => return Err(format!("line {l}: a tool is a command in quotes, replace(\"file\", old, new) or write(\"file\", text)")) };
+            self.want(")")?; b
+        };
+        Ok(Tool { name, params, says, changes, approval, body, line })
+    }
+}
+/// One waypoint on its own, as a running program adds it.
+pub fn parse_point(s: &str) -> Result<Point, String> {
+    let mut p = P { s, t: lex(s)?, i: 0 };
+    let x = p.point()?;
+    if *p.peek() != T::Eof { return Err(format!("unexpected {:?} after the waypoint", p.peek())) }
+    Ok(x)
 }
 
 pub fn parse(s: &str) -> Result<Program, String> {
@@ -211,16 +269,18 @@ pub fn parse(s: &str) -> Result<Program, String> {
                 fields.push(Field { name, label, ty, init, src, line });
             }
             g.contexts.push(Context { name, fields });
+        } else if p.eat("tool") { let t = p.tool(line)?; g.tools.push(t);
         } else if p.eat("agent") {
             let name = p.id()?; p.want("(")?; let param = p.id()?; p.want(":")?; let ctx = p.id()?; p.want(")")?;
             let body = p.block()?;
             g.agents.push(Agent { name, param, ctx, body });
         } else if p.eat("test") {
             let name = p.str()?; p.want("for")?; let agent = p.id()?; p.want("{")?;
-            let mut t = Test { name, agent, with: vec![], mocks: vec![], after: vec![], expects: vec![], line };
+            let mut t = Test { name, agent, with: vec![], mocks: vec![], after: vec![], approved: vec![], expects: vec![], line };
             while !p.eat("}") {
                 if p.eat("with") { let c = p.id()?; p.want("=")?; t.with.push((c, p.expr()?)) }
                 else if p.eat("model") { t.mocks.push(p.str()?); while p.eat(",") { t.mocks.push(p.str()?) } }
+                else if p.eat("approve") { t.approved.extend(p.names()?) }
                 else if p.eat("after") { p.want("ask")?; let n = p.int()?; let c = p.id()?; p.want("=")?; t.after.push((n, c, p.expr()?)) }
                 else { p.want("expect")?; t.expects.push(p.check()?) }
             }
@@ -230,7 +290,7 @@ pub fn parse(s: &str) -> Result<Program, String> {
             let mut accept = vec![];
             while !p.eat("}") { p.want("accept")?; accept.push(p.check()?) }
             g.goals.push(Goal { agent, accept });
-        } else { return Err(format!("line {line}: expected `context`, `agent` or `test`, found {:?}", p.peek())) }
+        } else { return Err(format!("line {line}: expected `context`, `tool`, `agent` or `test`, found {:?}", p.peek())) }
     }
     Ok(g)
 }
@@ -255,9 +315,20 @@ pub fn show_expr(e: &Expr) -> String {
         Expr::Settle(b, q) => { let mut s = "settle {\n".to_string(); show_block(b, 2, &mut s); format!("{s}    }} else ask {}", quote(q)) }
     }
 }
-/// Contexts and agents only: tests and goals are not part of what evolves.
+pub fn show_point(p: &Point) -> String {
+    let list = |k: &str, v: &[String]| if v.is_empty() { String::new() } else { format!(" {k} {}", v.join(", ")) };
+    format!("waypoint {}{} {}{}{}{}", p.name, p.ty.as_ref().map_or(String::new(), |t| format!(": {t}")), quote(&p.says), list("after", &p.after), list("using", &p.using),
+        if p.checks.is_empty() { String::new() } else { format!(" requires {}", p.checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join(", ")) })
+}
+fn show_tool(t: &Tool) -> String {
+    let lit = |s: &str| quote(&[Part::Lit(s.into())]);
+    format!("tool {}({}) {}{}{} = {}\n", t.name, t.params.iter().map(|(n, t)| format!("{n}: {t}")).collect::<Vec<_>>().join(", "), lit(&t.says),
+        if t.changes.is_empty() { String::new() } else { format!(" changes {}", t.changes.iter().map(|c| lit(c)).collect::<Vec<_>>().join(", ")) }, if t.approval { " needs approval" } else { "" },
+        match &t.body { Body::Run(p) => quote(p), Body::Replace(f, a, b) => format!("replace({}, {a}, {b})", lit(f)), Body::Write(f, a) => format!("write({}, {a})", lit(f)) })
+}
+/// Tools, contexts and agents only: tests and goals are not part of what evolves.
 pub fn show(p: &Program) -> String {
-    let mut o = String::new();
+    let mut o: String = p.tools.iter().map(show_tool).collect();
     for c in &p.contexts {
         o += &format!("context {} {{\n", c.name);
         for f in &c.fields { o += &format!("    {}{}: {} = {}\n", match f.label { Label::Public => "", Label::Local => "local ", Label::Secret => "secret " }, f.name, f.ty, show_expr(&f.init)) }
@@ -285,6 +356,7 @@ fn show_block(b: &[Stmt], depth: usize, o: &mut String) {
             }
             Kind::Yield(e) => *o += &format!("yield {}\n", show_expr(e)),
             Kind::Stop => *o += "stop\n",
+            Kind::Reach { goal, within, points } => { *o += &format!("reach {goal} within {within} {{\n"); for p in points { *o += &format!("{pad}    {}\n", show_point(p)) } *o += &format!("{pad}}}\n") }
         }
     }
 }

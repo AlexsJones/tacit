@@ -4,7 +4,9 @@ use std::{collections::VecDeque, io::Write, process::{Command, Stdio}};
 
 #[derive(Clone, Debug)]
 pub struct Reply { pub tool: String, pub args: Value, pub prompt: u64, pub cached: u64, pub output: u64 }
-pub enum Model { Script(VecDeque<String>), Live { url: String, seed: u64 }, Replay(VecDeque<Value>) }
+pub enum Model { Script(VecDeque<String>), Live { url: String, seed: u64 }, Replay(VecDeque<Value>),
+    /// Repeat what was recorded, then carry on for real.
+    Resume { past: VecDeque<Value>, url: String, seed: u64 } }
 
 pub fn hash(v: &Value) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
@@ -13,18 +15,22 @@ pub fn hash(v: &Value) -> String {
 }
 
 impl Model {
-    pub fn turn(&mut self, msgs: &[Value], tools: &Value, ask: &str) -> Result<Reply, String> {
+    pub fn catching_up(&self) -> bool { matches!(self, Model::Resume { past, .. } if !past.is_empty()) }
+    pub fn turn(&mut self, msgs: &[Value], tools: &Value, ask: &str, max: u32) -> Result<Reply, String> {
         let est = |m: &[Value]| m.iter().map(|x| x.to_string().len() as u64 / 4).sum();
         match self {
-            // `open x`, `search x: pattern`, anything else is the answer
+            // `open x`, `search x: pattern`, `arrive x: answer`, `use tool {json}`; anything else is the answer
             Model::Script(q) => {
                 let s = q.pop_front().ok_or(format!("the script ran out of model replies at ask `{ask}`"))?;
                 let (tool, args) = if let Some(r) = s.strip_prefix("open ") { ("open", json!({"name": r})) }
                     else if let Some((n, p)) = s.strip_prefix("search ").and_then(|r| r.split_once(": ")) { ("search", json!({"name": n, "pattern": p})) }
+                    else if let Some((n, v)) = s.strip_prefix("arrive ").and_then(|r| r.split_once(": ")) { (&*format!("arrive_{n}"), json!({"value": v})) }
+                    else if let Some((n, a)) = s.strip_prefix("use ").map(|r| r.split_once(' ').unwrap_or((r, "{}"))) { (n, serde_json::from_str(a).map_err(|e| format!("script: {s:?}: {e}"))?) }
                     else { ("answer", json!({"value": s})) };
                 Ok(Reply { tool: tool.into(), args, prompt: est(msgs), cached: 0, output: 0 })
             }
-            Model::Replay(q) => {
+            Model::Resume { past, url, seed } if past.is_empty() => Model::Live { url: url.clone(), seed: *seed }.turn(msgs, tools, ask, max),
+            Model::Replay(q) | Model::Resume { past: q, .. } => {
                 let t = q.pop_front().ok_or(format!("DIVERGED at ask `{ask}`: the recording has no more model turns"))?;
                 let h = hash(&json!(msgs));
                 if t["request"] != json!(h) { return Err(format!("DIVERGED at ask `{ask}` (recorded as `{}`): the model would now see something different", t["ask"].as_str().unwrap_or("?"))) }
@@ -32,7 +38,7 @@ impl Model {
                 Ok(Reply { tool: t["tool"].as_str().unwrap_or("").into(), args: t["args"].clone(), prompt: t["prompt"].as_u64().unwrap_or(0), cached: t["cached"].as_u64().unwrap_or(0), output: t["output"].as_u64().unwrap_or(0) })
             }
             Model::Live { url, seed } => {
-                let body = json!({"messages": msgs, "tools": tools, "tool_choice": "required", "temperature": 0, "seed": seed, "max_tokens": 200,
+                let body = json!({"messages": msgs, "tools": tools, "tool_choice": "required", "temperature": 0, "seed": seed, "max_tokens": max,
                     "cache_prompt": true, "chat_template_kwargs": {"enable_thinking": false}});
                 let mut c = Command::new("curl").args(["-sS", "-m", "900", "-H", "Content-Type: application/json", "--data-binary", "@-", &format!("{url}/v1/chat/completions")])
                     .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;

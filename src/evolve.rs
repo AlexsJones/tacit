@@ -89,7 +89,7 @@ fn wants(dir: &Path, case: &str) -> Result<Value, String> {
     let f = dir.join(format!("{case}.json"));
     serde_json::from_str(&std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?).map_err(|e| e.to_string())
 }
-fn cell(name: &str, val: Val, ty: Ty, label: Label) -> Cell { Cell { name: name.into(), val, ty, label, version: 1, deps: Deps::new(), origin: String::new() } }
+fn cell(name: &str, val: Val, ty: Ty, label: Label) -> Cell { Cell { name: name.into(), val, ty, label, version: 1, deps: Deps::new(), cause: Deps::new(), origin: String::new() } }
 fn value(v: &Value) -> Val { match v { Value::Number(n) => Val::I(n.as_i64().unwrap_or(0)), Value::Bool(b) => Val::B(*b), v => Val::S(v.as_str().unwrap_or("").into()) } }
 fn holds(r: &Rt, c: &[&Check]) -> Result<bool, String> { for x in c { if r.eval(&x.expr)?.0 != Val::B(true) { return Ok(false) } } Ok(true) }
 fn about<'g>(g: &'g [Goal], agent: &str, belief: &str) -> Vec<&'g Check> {
@@ -144,7 +144,7 @@ pub fn beliefs(p: &Program) -> Vec<String> { p.agents[0].body.iter().filter_map(
 pub fn arena<'a>(p: &'a Program, g: &[Goal], cases: &Path, want: &Path, case: &str, belief: &str, also: &[String]) -> Result<Arena<'a>, String> {
     let ag = p.agents.first().ok_or("no agent")?;
     let w = wants(want, case)?;
-    let mut r = Rt::new(p, ag, Model::Script(Default::default()), Policy::None, Value::Null, cases.join(case), &[], vec![])?;
+    let mut r = Rt::new(p, ag, Model::Script(Default::default()), Policy::None, Value::Null, crate::world::World::plain(cases.join(case)), &[], vec![])?;
     for (k, v) in w.as_object().ok_or("want must be an object")? { r.declare(cell(&format!("want.{k}"), value(v), Ty::Text, Label::Local)) }
     for s in &ag.body {
         match &s.kind {
@@ -199,7 +199,7 @@ pub fn judge(p: &Program, g: &[Goal], want: &Path, log: &str) -> Result<Value, S
     let data = Path::new(ev.first().and_then(|h| h["data"].as_str()).ok_or("empty recording")?).to_path_buf();
     let case = data.file_name().ok_or("no case")?.to_string_lossy().into_owned();
     let ag = p.agents.first().ok_or("no agent")?;
-    let mut r = Rt::new(p, ag, Model::Script(Default::default()), Policy::None, Value::Null, data, &[], vec![])?;
+    let mut r = Rt::new(p, ag, Model::Script(Default::default()), Policy::None, Value::Null, crate::world::World::plain(data), &[], vec![])?;
     for (k, v) in wants(want, &case)?.as_object().ok_or("want must be an object")? { r.declare(cell(&format!("want.{k}"), value(v), Ty::Text, Label::Local)) }
     let (mut right, mut wrong, mut refused, mut detail) = (0, 0, 0, vec![]);
     for s in &ag.body {

@@ -1,10 +1,12 @@
-mod check; mod evolve; mod grow; mod model; mod run; mod syntax;
+mod check; mod evolve; mod grow; mod model; mod reach; mod run; mod syntax; mod world;
 use model::Model; use run::*; use serde_json::{json, Value}; use std::{collections::BTreeMap, path::{Path, PathBuf}, process::exit}; use syntax::*;
 
 const HELP: &str = "tacit check FILE            compile-time checks
 tacit test FILE             run every test with scripted models
 tacit audit FILE            delete each commit check in turn; does any test notice?
 tacit run FILE --model URL  run for real  [--policy cards|eager|none] [--data DIR] [--plan F] [--out LOG] [--seed N] [--json]
+                            [--work DIR] keep the changed files  [--approve TOOL,..] let these tools act
+                            [--resume LOG] carry on a run that was cut short
 tacit replay LOG [FILE]     re-run a recording with no model; names the first thing that would change
 tacit replay LOG...         check that many recordings replay exactly
 tacit compile LOG...        learn which reads to hoist into each prompt; prints a plan
@@ -33,10 +35,24 @@ fn show(o: &Outcome) {
     if !o.unopened.is_empty() { println!("      only its name and first line were seen: {}", o.unopened.join(", ")) }
     for n in &o.notes { println!("      ↺ {n}") }
 }
+/// The way a run actually went: where it arrived, what it did in between, and where it had to go back.
+fn route(log: &[Value]) -> Option<String> {
+    let (mut out, mut steps, mut any) = (vec!["start".to_string()], 0, false);
+    for e in log { match e["event"].as_str().unwrap_or("") {
+        "turn" => steps += 1,
+        "arrive" => { any = true; out.push(format!("({steps}) → {}", e["name"].as_str().unwrap_or(""))); steps = 0 }
+        "reopen" => out.push(format!("({steps}) ↺ {} reopened", e["name"].as_str().unwrap_or(""))),
+        _ => {}
+    } }
+    if steps > 0 && any { out.push(format!("({steps}) …")) }
+    any.then(|| out.join(" "))
+}
 /// Run one test; returns failures.
 fn test<'a>(p: &'a Program, t: &'a Test, dir: &Path, policy: Policy) -> (Vec<String>, Option<Rt<'a>>) {
     let Some(a) = p.agents.iter().find(|a| a.name == t.agent) else { return (vec![format!("no agent {}", t.agent)], None) };
-    let mut r = match Rt::new(p, a, Model::Script(t.mocks.clone().into()), policy, Value::Null, dir.into(), &t.with, t.after.clone()) { Ok(r) => r, Err(e) => return (vec![e], None) };
+    let w = match if p.tools.is_empty() { Ok(world::World::plain(dir.into())) } else { world::World::open(dir, None, vec![], true) } { Ok(w) => w, Err(e) => return (vec![e], None) };
+    let mut r = match Rt::new(p, a, Model::Script(t.mocks.clone().into()), policy, Value::Null, w, &t.with, t.after.clone()) { Ok(r) => r, Err(e) => return (vec![e], None) };
+    r.approved = t.approved.clone();
     if let Err(e) = r.exec() { return (vec![e], Some(r)) }
     let f = t.expects.iter().filter_map(|x| match r.eval(&x.expr) { Ok((Val::B(true), _)) => None, Ok(_) => Some(format!("expected {}", x.src)), Err(e) => Some(e) }).collect();
     (f, Some(r))
@@ -95,9 +111,12 @@ fn main() {
         "run" => {
             let (_, p) = load(f); if !report(f, &p, true) { exit(1) }
             let plan = o("plan").map_or(Value::Null, |x| serde_json::from_str(&std::fs::read_to_string(x).unwrap_or_else(|e| die(&e.to_string()))).unwrap_or_else(|e| die(&e.to_string())));
-            let model = Model::Live { url: o("model").unwrap_or_else(|| die("--model URL is required")).into(), seed: o("seed").and_then(|s| s.parse().ok()).unwrap_or(1) };
-            let (log, r, res) = record(f, &p, model, pol, plan, dir(f)).unwrap_or_else(|e| die(&e));
-            if let Some(out) = o("out") { std::fs::write(out, lines(&log)).unwrap_or_else(|e| die(&e.to_string())) }
+            let (url, seed) = (o("model").unwrap_or_else(|| die("--model URL is required")).to_string(), o("seed").and_then(|s| s.parse().ok()).unwrap_or(1));
+            let past = o("resume").map_or(vec![], |l| read_log(l).unwrap_or_else(|e| die(&e)));
+            let of = |k: &[&str]| past.iter().filter(|e| k.contains(&e["event"].as_str().unwrap_or(""))).cloned().collect::<Vec<_>>();
+            let model = if past.is_empty() { Model::Live { url, seed } } else { Model::Resume { past: of(&["turn"]).into(), url, seed } };
+            let x = Extra { past: of(&["file", "act"]), replay: false, work: o("work").map(PathBuf::from), approved: o("approve").map_or(vec![], |s| s.split(',').map(String::from).collect()), sink: o("out").or(o("resume")).map(PathBuf::from) };
+            let (log, r, res) = record(f, &p, model, pol, plan, dir(f), x).unwrap_or_else(|e| die(&e));
             let c = &r.cost;
             if o("json").is_some() {
                 println!("{}", json!({"error": res.as_ref().err(), "outcomes": r.outcomes.iter().map(|o| json!({"name": o.name, "value": o.value, "committed": o.committed, "attempts": o.attempts, "settled": o.settled})).collect::<Vec<_>>(),
@@ -105,6 +124,7 @@ fn main() {
                     "turns": c.turns, "reads": c.reads, "prompt": c.prompt, "cached": c.cached, "output": c.output, "peak": c.peak}));
             } else {
                 r.outcomes.iter().for_each(show);
+                if let Some(w) = route(&log) { println!("  route: {w}") }
                 println!("  cost: {} model turns, {} prompt tokens ({} cached), {} output, largest prompt {}", c.turns, c.prompt, c.cached, c.output, c.peak);
             }
             if let Err(e) = res { eprintln!("stopped: {e}"); exit(1) }
@@ -119,7 +139,8 @@ fn main() {
                 let name = file.clone().unwrap_or_else(|| h["program"].as_str().unwrap_or("").into());
                 let (_, p) = load(&name); if !report(&name, &p, true) { exit(1) }
                 let model = Model::Replay(rec.iter().filter(|e| e["event"] == "turn").cloned().collect());
-                let (log, r, res) = record(h["program"].as_str().unwrap_or(""), &p, model, policy(h["policy"].as_str().unwrap_or("cards")), h["plan"].clone(), PathBuf::from(h["data"].as_str().unwrap_or("."))).unwrap_or_else(|e| die(&e));
+                let x = Extra { past: rec.iter().filter(|e| e["event"] == "file" || e["event"] == "act").cloned().collect(), replay: true, approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
+                let (log, r, res) = record(h["program"].as_str().unwrap_or(""), &p, model, policy(h["policy"].as_str().unwrap_or("cards")), h["plan"].clone(), PathBuf::from(h["data"].as_str().unwrap_or(".")), x).unwrap_or_else(|e| die(&e));
                 if logs.len() == 1 { r.outcomes.iter().for_each(show) }
                 // Text form: a number survives a round trip through JSON only as text.
                 let differs = (0..rec.len().max(log.len())).find(|&i| rec.get(i).map(|v| v.to_string()) != log.get(i).map(|v| v.to_string()));

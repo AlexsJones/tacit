@@ -1,0 +1,101 @@
+//! Everything outside the program. A tool works on a private copy of the data, sees nothing else of the machine,
+//! has no network, and can alter only what it declares. What it did is recorded, so a replay never does it again.
+use crate::syntax::*;
+use serde_json::{json, Value};
+use std::{collections::{BTreeMap, VecDeque}, path::{Path, PathBuf}, process::{Command, Stdio}};
+
+pub struct World { pub dir: PathBuf, temp: bool, live: bool, past: VecDeque<Value> }
+pub struct Did { /** it was not allowed, so nothing ran */ pub barred: bool, pub ok: bool, pub output: String, pub wrote: BTreeMap<String, String>, pub event: Value }
+const KEEP: usize = 20_000;
+
+impl Drop for World { fn drop(&mut self) { if self.temp { let _ = std::fs::remove_dir_all(&self.dir); } } }
+
+/// Plain files only. A link could lead out of the workspace.
+fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for f in std::fs::read_dir(from)? { let f = f?; let (t, out) = (f.file_type()?, to.join(f.file_name())); if t.is_dir() { if f.file_name() != "__pycache__" { copy(&f.path(), &out)? } } else if t.is_file() { std::fs::copy(f.path(), out)?; } }
+    Ok(())
+}
+pub fn inside(p: &str) -> bool { !p.is_empty() && Path::new(p).components().all(|c| matches!(c, std::path::Component::Normal(_))) }
+
+impl World {
+    /// No tools: values are read straight from the data directory, as they always were.
+    pub fn plain(dir: PathBuf) -> World { World { dir, temp: false, live: true, past: VecDeque::new() } }
+    /// `past` is what an earlier recording says happened. With `live`, the run carries on for real once that is used up.
+    pub fn open(data: &Path, work: Option<PathBuf>, past: Vec<Value>, live: bool) -> Result<World, String> {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let temp = work.is_none();
+        let dir = work.unwrap_or_else(|| std::env::temp_dir().join(format!("tacit-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))));
+        if live {
+            if !temp && dir.exists() { return Err(format!("{}: already exists; a run starts from a fresh copy of its data", dir.display())) }
+            copy(data, &dir).map_err(|e| format!("{}: {e}", data.display()))?;
+        }
+        Ok(World { dir, temp, live, past: past.into() })
+    }
+    pub fn catching_up(&self) -> bool { self.live && !self.past.is_empty() }
+    fn next(&mut self, kind: &str, key: &Value) -> Result<Option<Value>, String> {
+        let Some(e) = self.past.pop_front() else { return if self.live { Ok(None) } else { Err(format!("DIVERGED: the recording has no {kind} of {key}")) } };
+        if e["event"] != kind || e["key"] != *key { return Err(format!("DIVERGED: recorded {} of {}, now {kind} of {key}", e["event"].as_str().unwrap_or("?"), e["key"])) }
+        Ok(Some(e))
+    }
+    /// The content of a file, as a value the program watches.
+    pub fn file(&mut self, name: &str, record: bool) -> Result<(String, Option<Value>), String> {
+        if !inside(name) { return Err(format!("file({name:?}): must stay inside the data directory")) }
+        if !record { return std::fs::read_to_string(self.dir.join(name)).map(|s| (s, None)).map_err(|e| format!("file({name:?}): {e}")) }
+        if let Some(e) = self.next("file", &json!(name))? { if self.live { std::fs::write(self.dir.join(name), e["text"].as_str().unwrap_or("")).map_err(|e| e.to_string())? } return Ok((e["text"].as_str().unwrap_or("").into(), Some(e))) }
+        let s = std::fs::read_to_string(self.dir.join(name)).map_err(|e| format!("file({name:?}): {e}"))?;
+        let e = json!({"event": "file", "key": name, "text": s});
+        Ok((s, Some(e)))
+    }
+    pub fn act(&mut self, t: &Tool, args: &BTreeMap<String, String>, approved: bool) -> Result<Did, String> {
+        let key = json!([t.name, args]);
+        if let Some(e) = self.next("act", &key)? {
+            let wrote: BTreeMap<String, String> = e["wrote"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").into())).collect();
+            // Resuming: put the workspace back to where the recording left it.
+            if self.live { for (f, s) in &wrote { std::fs::write(self.dir.join(f), s).map_err(|e| e.to_string())? } }
+            return Ok(Did { barred: e["barred"] == true, ok: e["ok"] == true, output: e["output"].as_str().unwrap_or("").into(), wrote, event: e });
+        }
+        let was = self.files(t);
+        let barred = t.approval && !approved;
+        let (ok, output) = if barred { (false, format!("`{}` needs a person to approve it, and nobody has. Nothing was done.", t.name)) } else { self.perform(t, args)? };
+        let wrote: BTreeMap<String, String> = self.files(t).into_iter().filter(|(k, v)| was.get(k) != Some(v)).collect();
+        let output = if output.len() > KEEP { output.chars().take(KEEP).collect::<String>() + "\n... cut" } else { output };
+        let event = json!({"event": "act", "key": key, "ok": ok, "output": output, "wrote": wrote, "barred": barred});
+        Ok(Did { barred, ok, output, wrote, event })
+    }
+    fn files(&self, t: &Tool) -> BTreeMap<String, String> { t.changes.iter().map(|f| (f.clone(), std::fs::read_to_string(self.dir.join(f)).unwrap_or_default())).collect() }
+    fn perform(&self, t: &Tool, args: &BTreeMap<String, String>) -> Result<(bool, String), String> {
+        let put = |f: &str, s: String| std::fs::write(self.dir.join(f), s).map_err(|e| format!("{f}: {e}"));
+        match &t.body {
+            Body::Write(f, a) => { put(f, args[a].clone())?; Ok((true, format!("{f} written"))) }
+            Body::Replace(f, a, b) => {
+                let s = std::fs::read_to_string(self.dir.join(f)).map_err(|e| format!("{f}: {e}"))?;
+                let (old, new) = (&args[a], &args[b]);
+                if old.is_empty() || old == new { return Ok((false, format!("Nothing changed: `{a}` and `{b}` must differ, and `{a}` must not be empty."))) }
+                match s.matches(old.as_str()).count() {
+                    1 => { put(f, s.replacen(old.as_str(), new, 1))?; Ok((true, format!("{f} changed"))) }
+                    0 => Ok((false, format!("Nothing changed: that text is not in {f}. Copy `{a}` exactly from the file, without line numbers."))),
+                    n => Ok((false, format!("Nothing changed: that text appears {n} times in {f}. Include more of the lines around it."))),
+                }
+            }
+            Body::Run(p) => {
+                // Each argument stays one argument, whatever is in it. No shell is involved.
+                let (mut argv, mut open): (Vec<String>, bool) = (vec![], false);
+                for x in p { match x {
+                    Part::Lit(l) => for (i, w) in l.split(' ').enumerate() { if i > 0 { open = false } if !w.is_empty() { if open { argv.last_mut().unwrap().push_str(w) } else { argv.push(w.into()) } open = true } },
+                    Part::Ref(r) => { if open { argv.last_mut().unwrap().push_str(&args[r]) } else { argv.push(args[r].clone()) } open = true }
+                } }
+                for f in &t.changes { let f = self.dir.join(f); if !f.exists() { std::fs::write(&f, "").map_err(|e| e.to_string())? } }
+                let dir = self.dir.canonicalize().map_err(|e| e.to_string())?;
+                let mut c = Command::new("timeout");
+                c.args(["-k", "2", "30", "bwrap", "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/lib", "/lib", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind"]).arg(&dir).arg("/work");
+                for f in &t.changes { c.arg("--bind").arg(dir.join(f)).arg(format!("/work/{f}")); }
+                c.args(["--chdir", "/work", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--setenv", "PATH", "/usr/bin", "--setenv", "PYTHONDONTWRITEBYTECODE", "1", "--setenv", "PYTHONHASHSEED", "0", "--"]).args(&argv);
+                let o = c.stdin(Stdio::null()).output().map_err(|e| format!("cannot run tools: {e}"))?;
+                let mut s = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+                if o.status.code() == Some(124) { s += "\nstopped after 30 seconds" }
+                Ok((o.status.success(), s.trim_end().to_string()))
+            }
+        }
+    }
+}

@@ -1,6 +1,6 @@
 //! The runtime: a versioned store, the transcript, and commit.
 //! Every value has a version. Every belief remembers which versions it was formed from.
-use crate::{model::*, syntax::*};
+use crate::{model::*, reach, syntax::*, world::World};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -10,24 +10,30 @@ impl std::fmt::Display for Val { fn fmt(&self, f: &mut std::fmt::Formatter) -> s
 
 /// How a belief came to depend on a value.
 pub type Deps = BTreeMap<String, (u32, String)>;
-pub struct Cell { pub name: String, pub val: Val, pub ty: Ty, pub label: Label, pub version: u32, pub deps: Deps, pub origin: String }
+#[derive(Clone)]
+pub struct Cell { pub name: String, pub val: Val, pub ty: Ty, pub label: Label, pub version: u32, pub deps: Deps, pub origin: String,
+    /// Why a measured value is what it is. It does not rest on this: what was measured is true whatever led to it.
+    pub cause: Deps }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Policy { None, Eager, Cards }
 
 #[derive(Clone, Default)]
-struct Mark { msgs: usize, told: BTreeMap<String, u32>, seen: Deps }
+pub struct Mark { msgs: usize, pub told: BTreeMap<String, u32>, pub seen: Deps }
 pub struct Outcome { pub name: String, pub committed: bool, pub attempts: u32, pub value: String, pub checks: Vec<(String, bool)>, pub basis: Deps, pub unopened: Vec<String>, pub notes: Vec<String>, /** still in scope */ pub live: bool, /** answered by code */ pub settled: bool }
 #[derive(Default)]
-pub struct Cost { pub turns: u64, pub prompt: u64, pub cached: u64, pub output: u64, pub reads: u64, pub peak: u64 }
+pub struct Cost { pub turns: u64, pub prompt: u64, pub cached: u64, pub output: u64, pub reads: u64, pub peak: u64, pub acts: u64 }
 
 pub struct Rt<'a> {
     pub cells: Vec<Cell>, pub outcomes: Vec<Outcome>, pub cost: Cost, pub log: Vec<Value>,
-    agent: &'a Agent, model: Model, policy: Policy, plan: Value, data: PathBuf,
-    msgs: Vec<Value>, now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
+    pub tools: Vec<Tool>, pub world: World, pub approved: Vec<String>,
+    /** fields to look at again when the world changes */ pub watched: Vec<(String, Expr)>,
+    pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
+    agent: &'a Agent, model: Model, policy: Policy, plan: Value,
+    pub msgs: Vec<Value>, pub now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
     /// Outer values that rest on a refused belief whose scope has ended.
     tainted: BTreeMap<String, String>,
     /// What decided that the current code runs at all.
-    control: Vec<Deps>,
+    pub control: Vec<Deps>,
 }
 const SMALL: usize = 200;
 const PAGE: usize = 80;
@@ -42,14 +48,14 @@ pub fn grep(t: &str, pat: &str) -> Vec<String> {
 }
 
 impl<'a> Rt<'a> {
-    pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, data: PathBuf, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
-        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], agent, model, policy, plan, data, msgs: vec![json!({"role": "system", "content": SYSTEM})],
+    pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, world: World, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
+        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
             now: Mark::default(), marks: BTreeMap::new(), asks: 0, after, tainted: BTreeMap::new(), control: vec![] };
         for f in &p.contexts.iter().find(|c| c.name == agent.ctx).ok_or("no such context")?.fields {
             let name = format!("{}.{}", agent.param, f.name);
             let over = with.iter().find(|(n, _)| *n == name);
-            let (val, _) = r.eval(over.map_or(&f.init, |x| &x.1))?;
-            r.declare(Cell { name, val, ty: f.ty.clone(), label: f.label, version: 1, deps: Deps::new(), origin: f.src.clone() });
+            let val = match if over.is_none() { r.load(&f.init)? } else { None } { Some(v) => { r.watched.push((name.clone(), f.init.clone())); v } None => r.eval(over.map_or(&f.init, |x| &x.1))?.0 };
+            r.declare(Cell { name, val, ty: f.ty.clone(), label: f.label, version: 1, deps: Deps::new(), cause: Deps::new(), origin: f.src.clone() });
         }
         if let Some((n, _)) = with.iter().find(|(n, _)| r.get(n).is_none()) { return Err(format!("`with {n}`: no such field")) }
         Ok(r)
@@ -67,11 +73,11 @@ impl<'a> Rt<'a> {
         let c = self.get(n).ok_or(format!("no such value `{n}`"))?;
         // A value built from its own previous version rests on whatever that version rested on.
         if deps.remove(n).is_some() { for (d, v) in &c.deps { deps.entry(d.clone()).or_insert(v.clone()); } }
-        let c = Cell { name: n.into(), val, ty: c.ty.clone(), label: c.label, version: c.version, deps, origin: "assignment".into() };
+        let c = Cell { name: n.into(), val, ty: c.ty.clone(), label: c.label, version: c.version, deps, cause: Deps::new(), origin: "assignment".into() };
         self.declare(c);
         Ok(())
     }
-    fn text(&self, p: &[Part]) -> Result<(String, Deps), String> {
+    pub fn text(&self, p: &[Part]) -> Result<(String, Deps), String> {
         let (mut s, mut d) = (String::new(), Deps::new());
         for x in p { match x {
             Part::Lit(l) => s += l,
@@ -106,13 +112,15 @@ impl<'a> Rt<'a> {
                 (match f.as_str() {
                     "file" => {
                         if v[0].contains("..") || v[0].starts_with('/') { return Err(format!("file({:?}): must stay inside the data directory", v[0])) }
-                        Val::S(std::fs::read_to_string(self.data.join(&v[0])).map_err(|e| format!("file({:?}): {e}", v[0]))?)
+                        Val::S(std::fs::read_to_string(self.world.dir.join(&v[0])).map_err(|e| format!("file({:?}): {e}", v[0]))?)
                     }
                     "grep" => Val::S(grep(&v[0], &v[1]).join("\n")),
                     "contains" => Val::B(!v[1].trim().is_empty() && v[0].to_lowercase().contains(&v[1].to_lowercase())),
                     // Whole names only: "api" is not mentioned by "cart-api".
                     "mentions" => Val::B(!v[1].is_empty() && v[0].split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_')).any(|w| w == v[1])),
                     "like" => Val::B(like(&v[0], &v[1])),
+                    // Did that tool, in this run, really print this?
+                    "printed" => { let (tool, want) = (format!("{}#", v[0]), v[1].trim()); Val::B(!want.is_empty() && self.cells.iter().any(|c| c.name.starts_with(&tool) && { let t = c.val.to_string(); t.lines().any(|l| l.trim() == want) || t.split(|c: char| c.is_whitespace() || "()[]{},;:=\"'|".contains(c)).any(|w| w.trim_end_matches('.') == want) })) }
                     "words" => Val::L(words(&v[0])),
                     "rows" => Val::L(v[0].lines().filter(|l| !l.trim().is_empty()).map(String::from).collect()),
                     "first" => Val::S(v[0].lines().next().unwrap_or("").into()),
@@ -126,7 +134,7 @@ impl<'a> Rt<'a> {
     }
 
     /// Tell the model what is new since it last looked. Append-only, so the prompt cache survives.
-    fn publish(&mut self) -> String {
+    pub fn publish(&mut self) -> String {
         let mut out = vec![];
         if self.policy == Policy::None { return String::new() }
         for c in &self.cells {
@@ -143,7 +151,7 @@ impl<'a> Rt<'a> {
         }
         if out.is_empty() { String::new() } else { format!("Values in scope:\n{}\n\n", out.join("\n")) }
     }
-    fn read(&mut self, tool: &str, a: &Value, ask: &str, hoisted: bool) -> String {
+    pub fn read(&mut self, tool: &str, a: &Value, ask: &str, hoisted: bool) -> String {
         let n = a["name"].as_str().unwrap_or("");
         let Some(c) = self.get(n).filter(|c| c.label == Label::Public) else {
             return format!("No value named {n:?}. Available: {}", self.cells.iter().filter(|c| c.label == Label::Public).map(|c| c.name.as_str()).collect::<Vec<_>>().join(", "));
@@ -170,6 +178,40 @@ impl<'a> Rt<'a> {
         self.cost.reads += 1;
         out
     }
+    /// The model has given an answer. A test may now move the world.
+    pub fn answered(&mut self) -> Result<(), String> {
+        self.asks += 1;
+        let due: Vec<_> = self.after.iter().filter(|a| a.0 == self.asks).cloned().collect();
+        for (_, c, e) in due { self.log.push(json!({"event": "outside change", "name": c})); self.set(&c, &e)? }
+        Ok(())
+    }
+    /// One model turn, recorded before anything is done about it.
+    pub fn turn(&mut self, tools: &Value, site: &str, max: u32) -> Result<Reply, String> {
+        self.keep()?;
+        let req = hash(&json!(self.msgs));
+        let r = match self.model.turn(&self.msgs, tools, site, max) {
+            Ok(r) => r,
+            // A refusal by the model server is part of what happened, so it is recorded too.
+            Err(e) => { if e.starts_with("model error") { self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": "!error", "args": {"error": e}})) } return Err(e) }
+        };
+        self.cost.turns += 1; self.cost.prompt += r.prompt; self.cost.cached += r.cached; self.cost.output += r.output; self.cost.peak = self.cost.peak.max(r.prompt);
+        self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": r.tool, "args": r.args, "prompt": r.prompt, "cached": r.cached, "output": r.output}));
+        let id = format!("c{}", self.msgs.len());
+        self.msgs.push(json!({"role": "assistant", "content": "", "tool_calls": [{"id": id, "type": "function", "function": {"name": r.tool, "arguments": r.args.to_string()}}]}));
+        Ok(r)
+    }
+    /// Put the recording on disk as it happens, so a run that is cut short can carry on.
+    /// Nothing is written while catching up, or a second crash would lose what the first one left.
+    pub fn keep(&mut self) -> Result<(), String> {
+        let Some((path, n)) = &mut self.sink else { return Ok(()) };
+        if self.model.catching_up() || self.world.catching_up() { return Ok(()) }
+        let text = if *n == 0 { self.head.iter().map(|h| h.to_string() + "\n").collect::<String>() + &lines(&self.log) } else { lines(&self.log[*n - 1..]) };
+        let e = |e: std::io::Error| format!("{}: {e}", path.display());
+        if *n == 0 { let t = path.with_extension("tmp"); std::fs::write(&t, text).and_then(|_| std::fs::rename(&t, &*path)).map_err(e)? }
+        else { use std::io::Write; std::fs::OpenOptions::new().append(true).open(&*path).and_then(|mut f| f.write_all(text.as_bytes())).map_err(e)? }
+        *n = self.log.len() + 1;
+        Ok(())
+    }
     fn ask(&mut self, site: &str, parts: &[Part], ty: &Ty, feedback: &str) -> Result<(Val, Deps), String> {
         let news = self.publish();
         let (q, quoted) = self.text(parts)?;
@@ -195,16 +237,8 @@ impl<'a> Rt<'a> {
         }
         let tools = json!(tools);
         for k in 0..12 {
-            let req = hash(&json!(self.msgs));
-            let r = match self.model.turn(&self.msgs, &tools, site) {
-                Ok(r) => r,
-                // A refusal by the model server is part of what happened, so it is recorded too.
-                Err(e) => { if e.starts_with("model error") { self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": "!error", "args": {"error": e}})) } return Err(e) }
-            };
-            self.cost.turns += 1; self.cost.prompt += r.prompt; self.cost.cached += r.cached; self.cost.output += r.output; self.cost.peak = self.cost.peak.max(r.prompt);
-            self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": r.tool, "args": r.args, "prompt": r.prompt, "cached": r.cached, "output": r.output}));
-            let id = format!("c{}", self.msgs.len());
-            self.msgs.push(json!({"role": "assistant", "content": "", "tool_calls": [{"id": id, "type": "function", "function": {"name": r.tool, "arguments": r.args.to_string()}}]}));
+            let r = self.turn(&tools, site, 200)?;
+            let id = self.msgs.last().unwrap()["tool_calls"][0]["id"].clone();
             let mut done = None;
             let out = match r.tool.as_str() {
                 "answer" => match typed(&r.args["value"], ty) { Ok(v) => { done = Some(v); "recorded".into() } Err(e) => e },
@@ -213,11 +247,9 @@ impl<'a> Rt<'a> {
             } + if k == 9 { "\nYou have read enough. Call answer now." } else { "" };
             self.msgs.push(json!({"role": "tool", "tool_call_id": id, "content": out}));
             if let Some(v) = done {
-                self.asks += 1;
-                let due: Vec<_> = self.after.iter().filter(|a| a.0 == self.asks).cloned().collect();
                 // The belief is formed from what was seen *before* any outside change lands.
                 let seen = self.now.seen.clone();
-                for (_, c, e) in due { self.log.push(json!({"event": "outside change", "name": c})); self.set(&c, &e)? }
+                self.answered()?;
                 return Ok((v, seen));
             }
         }
@@ -259,31 +291,31 @@ impl<'a> Rt<'a> {
         let mut deps = deps;
         for d in &self.control { for (k, v) in d { deps.entry(k.clone()).or_insert(v.clone()); } }
         let label = if deps.keys().any(|k| self.get(k).is_some_and(|c| c.label == Label::Secret)) { Label::Secret } else { Label::Public };
-        self.declare(Cell { name: name.clone(), val, ty, label, version: 1, deps, origin: if by_code { "code".into() } else { src.clone() } });
+        self.declare(Cell { name: name.clone(), val, ty, label, version: 1, deps, cause: Deps::new(), origin: if by_code { "code".into() } else { src.clone() } });
         if matches!(expr, Expr::Ask(_) | Expr::Settle(..)) && !by_code { let v = self.get(name).unwrap().version; self.now.told.insert(name.clone(), v); self.now.seen.insert(name.clone(), (v, "its own answer".into())); }
         Ok(())
     }
     /// Walk the basis of a belief and report the beliefs formed from values that have since moved.
     /// A change that a belief itself caused does not count against that belief.
-    fn stale(&self, n: &str, out: &mut Vec<(String, String)>) { self.stale_from(n, out, &mut vec![]) }
+    pub fn stale(&self, n: &str, out: &mut Vec<(String, String)>) { self.stale_from(n, out, &mut vec![]) }
     fn stale_from(&self, n: &str, out: &mut Vec<(String, String)>, seen: &mut Vec<String>) {
         if seen.iter().any(|x| x == n) { return }
         seen.push(n.into());
         let Some(c) = self.get(n) else { return };
         for (d, (v, _)) in &c.deps {
             let cur = self.get(d).map_or(0, |x| x.version);
-            let own = || { let mut r = vec![]; self.reach(d, &mut r); r.iter().any(|x| x == n) };
+            let own = || { let mut r = vec![]; self.led_to(d, &mut r); r.iter().any(|x| x == n) };
             if cur != *v && !own() { out.push((n.to_string(), format!("`{n}` was formed from {d} v{v}, which is now v{cur}"))) }
             self.stale_from(d, out, seen);
         }
     }
     /// Everything a belief rests on, directly or through values computed from other values.
-    fn reach(&self, n: &str, out: &mut Vec<String>) {
+    fn led_to(&self, n: &str, out: &mut Vec<String>) {
         if out.iter().any(|x| x == n) { return }
         out.push(n.into());
-        if let Some(c) = self.get(n) { for d in c.deps.keys() { self.reach(d, out) } }
+        if let Some(c) = self.get(n) { for d in c.deps.keys().chain(c.cause.keys()) { self.led_to(d, out) } }
     }
-    fn refused_basis(&self, name: &str, checks: &[Check]) -> Option<String> {
+    pub fn refused_basis(&self, name: &str, checks: &[Check]) -> Option<String> {
         let mut todo: Vec<String> = vec![name.into()];
         for c in checks { crate::check::refs(&c.expr, &mut todo) }
         let mut done: Vec<String> = vec![];
@@ -307,14 +339,14 @@ impl<'a> Rt<'a> {
                     let (val, e) = self.eval(expr)?;
                     d.extend(e);
                     locals.push(name.clone());
-                    self.cells.push(Cell { name: name.clone(), val, ty: Ty::Text, label: Label::Local, version: 1, deps: Deps::new(), origin: String::new() });
+                    self.cells.push(Cell { name: name.clone(), val, ty: Ty::Text, label: Label::Local, version: 1, deps: Deps::new(), cause: Deps::new(), origin: String::new() });
                 }
                 Kind::For { var, over, body } => {
                     let (v, e) = self.eval(over)?;
                     d.extend(e);
                     locals.push(var.clone());
                     for x in items(v) {
-                        self.cells.push(Cell { name: var.clone(), val: Val::S(x), ty: Ty::Text, label: Label::Local, version: 1, deps: Deps::new(), origin: String::new() });
+                        self.cells.push(Cell { name: var.clone(), val: Val::S(x), ty: Ty::Text, label: Label::Local, version: 1, deps: Deps::new(), cause: Deps::new(), origin: String::new() });
                         let r = self.compute(body, found, d, locals);
                         self.cells.pop();
                         if r? { break }
@@ -383,7 +415,7 @@ impl<'a> Rt<'a> {
                     let label = if deps.keys().any(|k| self.get(k).is_some_and(|c| c.label == Label::Secret)) { Label::Secret } else { Label::Public };
                     self.control.push(deciding(&deps));
                     for x in items(v) {
-                        let c = Cell { name: var.clone(), val: Val::S(x), ty: Ty::Text, label, version: 1, deps: deps.clone(), origin: show_expr(over) };
+                        let c = Cell { name: var.clone(), val: Val::S(x), ty: Ty::Text, label, version: 1, deps: deps.clone(), cause: Deps::new(), origin: show_expr(over) };
                         if self.scoped(Some(c), body)? { break }
                     }
                     self.control.pop();
@@ -397,6 +429,7 @@ impl<'a> Rt<'a> {
                     self.decided(&deps, &[then, other]);
                     if stopped { return Ok(true) }
                 }
+                Kind::Reach { goal, within, points } => self.reach(goal, *within, points)?,
                 Kind::Stop => return Ok(true),
                 Kind::Yield(_) => return Err("`yield` outside `settle`".into()),
             }
@@ -426,7 +459,7 @@ impl<'a> Rt<'a> {
             if ok || attempt > revise || on.is_some() || stuck {
                 let basis = self.get(name).unwrap().deps.clone();
                 let mut reach = vec![];
-                self.reach(name, &mut reach);
+                self.led_to(name, &mut reach);
                 let unopened = self.cells.iter().filter(|c| c.label == Label::Public && !reach.contains(&c.name) && self.now.told.contains_key(&c.name)).map(|c| c.name.clone()).collect();
                 let settled = self.get(name).unwrap().origin == "code";
                 self.outcomes.push(Outcome { name: name.into(), committed: ok, attempts: attempt, value, checks: res, basis, unopened, notes, live: true, settled });
@@ -465,12 +498,21 @@ pub fn like(s: &str, shape: &str) -> bool {
     }
     go(&s.chars().collect::<Vec<_>>(), &shape.chars().collect::<Vec<_>>())
 }
+/// What a run may be given beyond its program and data.
+#[derive(Default)]
+pub struct Extra { /** what an earlier recording says happened outside the model */ pub past: Vec<Value>, /** repeat only, never act */ pub replay: bool, pub work: Option<PathBuf>, pub approved: Vec<String>, pub sink: Option<PathBuf> }
 /// Run an agent and return its full recording: a header, then every event in order.
-pub fn record<'a>(file: &str, p: &'a Program, model: Model, policy: Policy, plan: Value, data: PathBuf) -> Result<(Vec<Value>, Rt<'a>, Result<(), String>), String> {
+pub fn record<'a>(file: &str, p: &'a Program, model: Model, policy: Policy, plan: Value, data: PathBuf, x: Extra) -> Result<(Vec<Value>, Rt<'a>, Result<(), String>), String> {
     let ag = p.agents.first().ok_or("no agent")?;
-    let head = json!({"event": "run", "program": file, "policy": format!("{policy:?}").to_lowercase(), "data": data, "plan": plan});
-    let mut r = Rt::new(p, ag, model, policy, plan, data, &[], vec![])?;
+    let mut head = json!({"event": "run", "program": file, "policy": format!("{policy:?}").to_lowercase(), "data": data, "plan": plan});
+    if !p.tools.is_empty() { head["approved"] = json!(x.approved) }
+    let world = if p.tools.is_empty() { World::plain(data) } else { World::open(&data, x.work, x.past, !x.replay)? };
+    let mut r = Rt::new(p, ag, model, policy, plan, world, &[], vec![])?;
+    r.approved = x.approved;
+    r.head = Some(head.clone());
+    r.sink = x.sink.map(|s| (s, 0));
     let res = r.exec();
+    r.keep()?;
     Ok((std::iter::once(head).chain(r.log.iter().cloned()).collect(), r, res))
 }
 pub fn lines(v: &[Value]) -> String { v.iter().map(|v| v.to_string() + "\n").collect() }
@@ -479,7 +521,7 @@ fn deciding(d: &Deps) -> Deps { d.iter().map(|(k, v)| (k.clone(), (v.0, "decided
 fn assigned(b: &[Stmt], out: &mut Vec<String>) { for s in b { match &s.kind { Kind::Set { cell, .. } => out.push(cell.clone()), Kind::For { body, .. } => assigned(body, out), Kind::If { then, other, .. } => { assigned(then, out); assigned(other, out) } _ => {} } } }
 fn items(v: Val) -> Vec<String> { match v { Val::L(v) => v, v => v.to_string().lines().filter(|l| !l.trim().is_empty()).map(String::from).collect() } }
 pub fn clip(s: &str, n: usize) -> String { if s.chars().count() <= n { s.into() } else { s.chars().take(n).collect::<String>() + "…" } }
-fn typed(v: &Value, ty: &Ty) -> Result<Val, String> {
+pub fn typed(v: &Value, ty: &Ty) -> Result<Val, String> {
     let s = v.as_str().map(|x| x.trim().to_string()).unwrap_or_else(|| v.to_string());
     match ty {
         Ty::List => v.as_array().map(|a| Val::L(a.iter().map(|x| x.as_str().map_or(x.to_string(), String::from)).collect())).ok_or(format!("{s:?} is not a list")),

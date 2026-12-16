@@ -25,7 +25,7 @@ fn block_refs(b: &[Stmt], out: &mut Vec<String>) {
             Kind::For { var, over, body } => { refs(over, out); block_refs(body, &mut v); v.retain(|x| x != var) }
             Kind::If { cond, then, other } => { refs(cond, &mut v); block_refs(then, &mut v); block_refs(other, &mut v) }
             Kind::Commit { checks, .. } => checks.iter().for_each(|c| refs(&c.expr, &mut v)),
-            Kind::Stop => {}
+            Kind::Reach { .. } | Kind::Stop => {}
         }
         out.extend(v.into_iter().filter(|x| !bound.contains(x.as_str())));
         if let Kind::Let { name, .. } = &s.kind { bound.insert(name); }
@@ -34,7 +34,7 @@ fn block_refs(b: &[Stmt], out: &mut Vec<String>) {
 fn all(e: &Expr) -> Vec<String> { let mut v = vec![]; refs(e, &mut v); v }
 
 #[derive(Clone)]
-struct Scope { ty: HashMap<String, Ty>, secret: HashSet<String> }
+struct Scope { ty: HashMap<String, Ty>, secret: HashSet<String>, /** tools, if the program has any */ tools: HashSet<String> }
 impl Scope {
     fn infer(&self, e: &Expr, hint: Option<&Ty>) -> Result<Ty, (&'static str, String)> {
         for r in all(e) { if !self.ty.contains_key(&r) { return Err(("E-NAME", format!("`{r}` is not declared here"))) } }
@@ -43,11 +43,19 @@ impl Scope {
             Expr::Ref(r) => self.ty[r].clone(),
             Expr::Ask(_) | Expr::Settle(..) => hint.cloned().unwrap_or(Ty::Text),
             Expr::Call(f, a) => {
+                if f == "file" && !self.tools.is_empty() { return Err(("E-TOOL", "in a program with tools, `file(...)` must be the whole value of a context field, so it can be watched".into())) }
+                if f == "printed" {
+                    let Some(Expr::Str(p)) = a.first() else { return Err(("E-TYPE", "`printed` takes a tool's name in quotes, then a value".into())) };
+                    if let [Part::Lit(t)] = &p[..] { if !self.tools.contains(t) { return Err(("E-NAME", format!("no tool `{t}`"))) } }
+                    if a.len() != 2 { return Err(("E-TYPE", "`printed` takes a tool's name and a value".into())) }
+                    self.infer(&a[1], None)?;
+                    return Ok(Ty::Bool);
+                }
                 let (want, ret): (&[Ty], Ty) = match f.as_str() {
                     "file" | "first" | "last" => (&[Ty::Text], Ty::Text), "grep" => (&[Ty::Text, Ty::Text], Ty::Text),
                     "words" | "rows" => (&[Ty::Text], Ty::List),
                     "contains" | "mentions" | "like" => (&[Ty::Text, Ty::Text], Ty::Bool), "lines" => (&[Ty::Text], Ty::Int),
-                    _ => return Err(("E-NAME", format!("no function `{f}` (file, grep, first, last, words, rows, contains, mentions, like, lines)"))),
+                    _ => return Err(("E-NAME", format!("no function `{f}` (file, grep, first, last, words, rows, contains, mentions, like, lines, printed)"))),
                 };
                 if a.len() != want.len() { return Err(("E-TYPE", format!("`{f}` takes {} argument(s), got {}", want.len(), a.len()))) }
                 for (x, w) in a.iter().zip(want) { let t = self.infer(x, None)?; if !same(&t, w) { return Err(("E-TYPE", format!("`{f}` expects {w}, got {t}"))) } }
@@ -69,8 +77,38 @@ fn same(a: &Ty, b: &Ty) -> bool { let t = |x: &Ty| matches!(x, Ty::Text | Ty::On
 #[derive(Clone, Copy, Default)]
 struct At<'a> { looping: bool, settling: bool, /** a secret that decides whether this code runs */ hidden: Option<&'a str> }
 
-struct Checker { out: Vec<Diag> }
-impl Checker {
+struct Checker<'a> { out: Vec<Diag>, tools: &'a [Tool] }
+impl Checker<'_> {
+    /// Everything that must hold for a set of waypoints to be worth setting out on.
+    fn reach(&mut self, l: usize, goal: &str, within: u32, points: &[Point], s: &mut Scope, at: At) {
+        if at.settling { return }
+        if within == 0 { self.add("E-REACH", true, l, "`within 0` never sets out".into(), "allow some steps") }
+        if !points.iter().any(|p| p.name == goal) { self.add("E-REACH", true, l, format!("the goal `{goal}` is not one of the waypoints"), "add it, or name another") }
+        if let Some(r) = at.hidden { self.add("E-SECRET", true, l, format!("setting out would reveal `{r}`, which is secret"), "decide on something public") }
+        for (i, p) in points.iter().enumerate() {
+            let l = p.line;
+            if s.ty.contains_key(&p.name) || points[..i].iter().any(|q| q.name == p.name) { self.add("E-NAME", true, l, format!("`{}` is already declared", p.name), "pick another name") }
+            for a in &p.after { if !points.iter().any(|q| q.name == *a) { self.add("E-NAME", true, l, format!("`{}` comes after `{a}`, which is not a waypoint here", p.name), "") } }
+            for u in &p.using { if !self.tools.iter().any(|t| t.name == *u) { self.add("E-NAME", true, l, format!("no tool `{u}`"), "declare it with `tool`") } }
+            let before = before(points, &p.name);
+            if before.contains(&p.name) { self.add("E-REACH", true, l, format!("`{}` comes after itself", p.name), "break the circle") }
+            if p.checks.is_empty() { self.add("E-REACH", true, l, format!("nothing decides whether `{}` has been reached", p.name), "add `requires ...`") }
+            // A waypoint may speak of the ones that must be reached first, and of nothing later.
+            let mut inner = s.clone();
+            for q in points { if before.contains(&q.name) { inner.ty.insert(q.name.clone(), q.ty.clone().unwrap_or(Ty::Bool)); } }
+            if let Err((k, m)) = inner.infer(&Expr::Ask(p.says.clone()), None) { self.add(k, true, l, m, "name a value, or a waypoint this one comes `after`") }
+            if let Some(r) = inner.secret_in(&Expr::Ask(p.says.clone())) { self.add("E-SECRET", true, l, format!("`{r}` is secret and would be sent to a model"), "drop the reference") }
+            if let Some(t) = &p.ty { inner.ty.insert(p.name.clone(), t.clone()); }
+            for c in &p.checks {
+                match inner.infer(&c.expr, None) { Err((k, m)) => self.add(k, true, l, m, ""), Ok(Ty::Bool) => {}, Ok(t) => self.add("E-TYPE", true, l, format!("check `{}` is {t}, not Bool", c.src), "") }
+                if let Some(r) = inner.secret_in(&c.expr) { self.add("E-SECRET", true, l, format!("what is accepted would reveal `{r}`, which is secret"), "check against something public") }
+                if p.ty.is_some() && !all(&c.expr).contains(&p.name) { self.add("W-VACUOUS", false, l, format!("check `{}` does not mention `{}`, so no answer can fail it", c.src, p.name), "check the answer itself") }
+                if p.ty.is_none() && all(&c.expr).is_empty() { self.add("W-VACUOUS", false, l, format!("check `{}` watches nothing that can change", c.src), "check a value") }
+            }
+        }
+        for p in points { if p.name != goal && !before(points, goal).contains(&p.name) { self.add("W-ASIDE", false, p.line, format!("`{goal}` can be reached without `{}`", p.name), "put it on the way with `after`, or drop it") } }
+        for p in points { s.ty.insert(p.name.clone(), p.ty.clone().unwrap_or(Ty::Bool)); }
+    }
     fn add(&mut self, code: &'static str, error: bool, line: usize, msg: String, fix: &str) { self.out.push(Diag { code, error, line, msg, fix: fix.into() }) }
     fn block(&mut self, b: &[Stmt], s: &mut Scope, at: At) {
         let (mut asked, mut committed): (HashMap<String, usize>, HashSet<String>) = Default::default();
@@ -131,20 +169,55 @@ impl Checker {
                     if !at.settling { self.add("E-SETTLE", true, l, "`yield` only means something inside `settle`".into(), "") }
                     if let Err((k, m)) = s.infer(e, None) { self.add(k, true, l, m, "") }
                 }
+                Kind::Reach { goal, within, points } => self.reach(l, goal, *within, points, s, at),
                 Kind::Stop => if !at.looping { self.add("E-LOOP", true, l, "`stop` is not inside a loop".into(), "") },
             }
         }
         for (n, l) in asked { if !committed.contains(&n) { self.add("W-UNVERIFIED", false, l, format!("belief `{n}` is never committed, so nothing checks it"), "add `commit` in the same block") } }
     }
 }
+/// Every waypoint that must be reached before this one.
+pub fn before(points: &[Point], name: &str) -> HashSet<String> {
+    let (mut out, mut todo) = (HashSet::new(), vec![name.to_string()]);
+    while let Some(n) = todo.pop() { for p in points.iter().filter(|p| p.name == n) { for a in &p.after { if out.insert(a.clone()) { todo.push(a.clone()) } } } }
+    out
+}
+/// Would this set of waypoints still be sound with one added, changed or dropped? Asked of a program while it runs.
+pub fn check_reach(tools: &[Tool], vals: impl Iterator<Item = (String, Ty, bool)>, goal: &str, within: u32, points: &[Point]) -> Vec<Diag> {
+    let mut s = Scope { ty: HashMap::new(), secret: HashSet::new(), tools: tools.iter().map(|t| t.name.clone()).collect() };
+    for (n, t, sec) in vals { if sec { s.secret.insert(n.clone()); } s.ty.insert(n, t); }
+    let mut d = Checker { out: vec![], tools };
+    d.reach(0, goal, within, points, &mut s, At::default());
+    d.out
+}
 fn yields(b: &[Stmt]) -> bool { b.iter().any(|s| match &s.kind { Kind::Yield(_) => true, Kind::For { body, .. } => yields(body), Kind::If { then, other, .. } => yields(then) || yields(other), _ => false }) }
 
 pub fn check(p: &Program) -> Vec<Diag> {
-    let mut d = Checker { out: vec![] };
-    for a in &p.agents {
+    let mut d = Checker { out: vec![], tools: &p.tools };
+    for (i, t) in p.tools.iter().enumerate() {
+        let l = t.line;
+        if p.tools[..i].iter().any(|u| u.name == t.name) || ["search", "open", "answer"].contains(&t.name.as_str()) || t.name.starts_with("arrive_") { d.add("E-NAME", true, l, format!("the tool name `{}` is taken", t.name), "pick another name") }
+        for c in &t.changes { if !crate::world::inside(c) { d.add("E-TOOL", true, l, format!("`{}` would change {c:?}, which is outside the workspace", t.name), "use a path inside it") } }
+        let uses: Vec<&String> = match &t.body { Body::Run(p) => p.iter().filter_map(|x| if let Part::Ref(r) = x { Some(r) } else { None }).collect(), Body::Replace(_, a, b) => vec![a, b], Body::Write(_, a) => vec![a] };
+        for u in &uses { if !t.params.iter().any(|(n, _)| n == *u) { d.add("E-NAME", true, l, format!("`{}` uses `{u}`, which it is not given", t.name), "add it to the parameters") } }
+        for (n, _) in &t.params { if !uses.contains(&n) { d.add("W-UNUSED", false, l, format!("`{}` ignores `{n}`", t.name), "use it or drop it") } }
+        if let Body::Replace(f, ..) | Body::Write(f, _) = &t.body { if !t.changes.contains(f) { d.add("E-TOOL", true, l, format!("`{}` writes {f:?} without saying so", t.name), &format!("add `changes {f:?}`")) } }
+    }    for a in &p.agents {
         let Some(c) = p.contexts.iter().find(|c| c.name == a.ctx) else { d.add("E-NAME", true, 0, format!("no context `{}`", a.ctx), "declare it with `context`"); continue };
-        let mut s = Scope { ty: HashMap::new(), secret: HashSet::new() };
+        let mut s = Scope { ty: HashMap::new(), secret: HashSet::new(), tools: p.tools.iter().map(|t| t.name.clone()).collect() };
         for f in &c.fields {
+            // A tool in a field is a sensor: it may look, but not touch.
+            if let Expr::Call(n, args) = &f.init { if let Some(t) = p.tools.iter().find(|t| t.name == *n) {
+                if !t.changes.is_empty() || t.approval { d.add("E-TOOL", true, f.line, format!("`{n}` changes things, so it cannot be a sensor"), "only a tool that looks can fill a field") }
+                if args.len() != t.params.len() || args.iter().any(|a| !matches!(a, Expr::Str(_) | Expr::Int(_) | Expr::Bool(_)) || !all(a).is_empty()) { d.add("E-TYPE", true, f.line, format!("`{n}` needs {} fixed argument(s) here", t.params.len()), "") }
+                if f.ty != Ty::Text { d.add("E-TYPE", true, f.line, format!("`{}` holds what a tool printed, so it is Text", f.name), "") }
+                continue;
+            } }
+            if let (Expr::Call(n, a), false) = (&f.init, p.tools.is_empty()) { if n == "file" {
+                if f.label == Label::Secret { d.add("E-SECRET", true, f.line, format!("`{}` is secret, but any tool could read that file", f.name), "keep secrets out of the data directory") }
+                if a.len() != 1 || s.infer(&a[0], None).ok() != Some(Ty::Text) || f.ty != Ty::Text { d.add("E-TYPE", true, f.line, "`file` takes one name and gives Text".into(), "") }
+                continue;
+            } }
             match s.infer(&f.init, Some(&f.ty)) { Ok(t) if !same(&t, &f.ty) => d.add("E-TYPE", true, f.line, format!("`{}` is {} but its value is {t}", f.name, f.ty), "change the type or the value"), Err((k, m)) => d.add(k, true, f.line, m, ""), _ => {} }
             if matches!(f.init, Expr::Ask(_) | Expr::Settle(..)) { d.add("E-ASK", true, f.line, "a field cannot be initialised by `ask`".into(), "ask inside an agent") }
         }

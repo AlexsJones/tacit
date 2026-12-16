@@ -39,7 +39,7 @@ impl Lab {
             let log = self.out.join("runs").join(format!("{}-{c}.jsonl", id(text)));
             let l = log.to_string_lossy().into_owned();
             if !read_log(&l).is_ok_and(|v| v.last().is_some_and(|e| e["event"] == "end")) {
-                let (ev, _, res) = record(&name, &p, Model::Live { url: self.url.clone(), seed: 1 }, Policy::Cards, Value::Null, self.cases.join(c))?;
+                let (ev, _, res) = record(&name, &p, Model::Live { url: self.url.clone(), seed: 1 }, Policy::Cards, Value::Null, self.cases.join(c), Extra::default())?;
                 if let Err(e) = &res { if e.starts_with("model call failed") { return Err(format!("{e}\nnothing is lost: run the same command again to continue")) } }
                 put(&log, &lines(&ev))?;
             }
