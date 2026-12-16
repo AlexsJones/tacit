@@ -42,6 +42,7 @@ pub struct Rt<'a> {
     /// What decided that the current code runs at all.
     pub control: Vec<Deps>,
 }
+/// 9: a refusal says what would count.
 /// 8: a value already shown in full is not offered for opening.
 /// 7: code that gives two answers to the same question is refused as a word.
 /// 6: the second author keeps their script and may look again when the two differ, and the code of a word can be read.
@@ -49,7 +50,7 @@ pub struct Rt<'a> {
 /// 4: what a tool printed when it failed is not evidence either.
 /// 3: a value the driver typed into a tool is not evidence that the tool found it.
 /// 2: a turn's fingerprint covers the tools on offer, and an action's record covers what the tool really does.
-pub const KERNEL: u64 = 8;
+pub const KERNEL: u64 = 9;
 pub const SMALL: usize = 200;
 const PAGE: usize = 80;
 const HITS: usize = 25;

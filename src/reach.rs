@@ -329,6 +329,13 @@ impl<'a> Rt<'a> {
         self.coined.push(name.clone());
         format!("`{name}` is now part of the language. You can call it from any waypoint. A second version, written separately, agrees with it on the calls you gave{}. Both will be run every time, and if they ever differ, it is removed.", if tries == 1 { String::new() } else { format!(" ({})", tries) })
     }
+    /// A refusal that does not say what would count teaches nothing: one worker claimed a right answer fourteen times.
+    fn how_to_print(&self, failed: &[String]) -> String {
+        if self.kernel < 9 || !failed.iter().any(|f| f.starts_with("printed(") && f.contains("\"word\"")) { return "Look again.".into() }
+        let words: Vec<String> = self.tools.iter().filter(|t| t.twin.is_some()).map(|t| format!("`{}`", t.name)).collect();
+        if words.is_empty() { return "An answer has to be printed by a word, and there are none yet. Make one with `coin`, call it, then claim exactly what it prints.".into() }
+        format!("An answer has to be printed by a word that you call directly, as a tool of its own. What a word gives inside other code does not count. The words are: {}. Call the one that prints the answer, then claim exactly what it prints.", words.join(", "))
+    }
     /// What is reached, what is open, and what would count.
     fn signpost(&mut self, points: &[Point], t: &Trip, goal: &str) -> Result<String, String> {
         let mut s = String::new();
@@ -447,7 +454,7 @@ impl<'a> Rt<'a> {
         self.answered()?;
         Ok((ok, if ok { "accepted".into() }
             else if let Some(b) = on { format!("Refused: it rests on {b}, which was itself refused.") }
-            else if !failed.is_empty() { format!("Refused: {:?} was not accepted, because this is false: {}. Look again.", clip(&val.to_string(), 120), failed.join("; ")) }
+            else if !failed.is_empty() { format!("Refused: {:?} was not accepted, because this is false: {}. {}", clip(&val.to_string(), 120), failed.join("; "), self.how_to_print(&failed)) }
             else { format!("Refused: {}. Read it again first.", st[0].1) }))
     }
     /// Look again after the files were put back.
@@ -931,5 +938,12 @@ mod words {
         assert!(!crate::check::check(&p).iter().any(|d| d.msg.contains("nothing can use")));
         let p = parse(&format!("tool spare() \"look\" = \"true\"\n{P}")).unwrap(); assert!(crate::check::check(&p).iter().any(|d| d.msg.contains("nothing can use `spare`")));
         let p = parse(&format!("tool spare() \"look\" = \"true\"\n{P}").replace("Total of a.csv?", "Any spare \\\"spare\\\" total?")).unwrap(); assert!(crate::check::check(&p).iter().any(|d| d.msg.contains("nothing can use `spare`")));
+    }
+    #[test]
+    fn a_refusal_says_what_would_count() {
+        let p = P.replace("printed(\"calc\", \"word\", first)", "printed(\"word\", first)");
+        let told = |q: Vec<String>| { let p = parse(&p).unwrap(); let (_, r, _) = record("p", &p, Model::Script(q.into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap(); json!(r.shown).to_string() };
+        assert!(told([vec!["arrive first: 15".to_string()], idle(3)].concat()).contains("there are none yet"));
+        let t = told([vec![coin("total", CAREFUL, good()), second(CAREFUL), "arrive first: 15".into()], idle(3)].concat()); assert!(t.contains("that you call directly") && t.contains("`total`"), "{t}");
     }
 }
