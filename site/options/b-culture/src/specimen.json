@@ -1,0 +1,259 @@
+{
+ "what": "One practice worker, 2026-12-16. Not the swarm.",
+ "runs": [
+  {
+   "books": "first set of books",
+   "turns": 36,
+   "steps": [
+    {
+     "turn": 2,
+     "word": "parse_amount",
+     "takes": [
+      "s"
+     ],
+     "says": "Given a money amount string, print the amount in pounds as a decimal number. Handles £, commas, brackets, minus, DR, and currency codes EUR/USD (converted using rates.csv at the newest rate on or before the row's date). If a date is needed, pass it as second arg.",
+     "uses": [],
+     "lines": 43,
+     "result": "turned away",
+     "why": "given [\"£626.10\"], your version printed\n626.1\nand a version written from `says` alone, without seeing yours, printed\n626.10\nThe two versions do not agree. Go back to the rules and the data to see which is right, then correct your code or say more exactly what it should print"
+    },
+    {
+     "turn": 6,
+     "word": "parse_amount",
+     "takes": [
+      "s",
+      "date"
+     ],
+     "says": "Given a money amount string and a date string YYYY-MM-DD (or empty), print the amount in pounds as a number with exactly two decimal places. Handles £, commas, brackets, minus, DR as negative, and EUR/USD/€/$ (converted using rates.csv newest rate on or before date).",
+     "uses": [],
+     "lines": 41,
+     "result": "turned away",
+     "why": "given [\"£626.10\", \"\"], your version printed\n626.1\nand a version written from `says` alone, without seeing yours, printed\n626.10\nThe two versions do not agree. Go back to the rules and the data to see which is right, then correct your code or say more exactly what it should print"
+    },
+    {
+     "turn": 10,
+     "word": "parse_amount",
+     "takes": [
+      "s",
+      "date"
+     ],
+     "says": "Given a money amount string, print the amount in pounds as a number with exactly two decimal places (e.g. 626.10). Handles £, commas, brackets, minus, DR as negative, and EUR/USD/€/$ converted using rates.csv newest rate on or before the date (second arg, YYYY-MM-DD).",
+     "uses": [],
+     "lines": 41,
+     "result": "kept"
+    },
+    {
+     "turn": 12,
+     "word": "norm_name",
+     "takes": [
+      "s"
+     ],
+     "says": "Given a customer name, print a normalized form: lowercase, '&' and 'and' both become 'and', 'Limited' becomes 'ltd', and all spaces and punctuation removed.",
+     "uses": [],
+     "lines": 11,
+     "result": "kept"
+    },
+    {
+     "turn": 14,
+     "word": "find_invoices",
+     "takes": [
+      "s"
+     ],
+     "says": "Given a reference string, print the invoice numbers it names, comma-separated, in order. A number after 'order' or 'PO' is the customer's own and is not included. Invoice numbers appear as INV followed by digits (any separators) or as #digits.",
+     "uses": [],
+     "lines": 16,
+     "result": "turned away",
+     "why": "given [\"PO 1103 / INV-1191\"], your version printed\n1191\nand a version written from `says` alone, without seeing yours, printed\n\nThe two versions do not agree. Go back to the rules and the data to see which is right, then correct your code or say more exactly what it should print"
+    },
+    {
+     "turn": 18,
+     "word": "find_invoices",
+     "takes": [
+      "s"
+     ],
+     "says": "Given a reference string, print the invoice numbers it names, comma-separated, in order. A number after 'order' or 'PO' is the customer's own and is not included. Invoice numbers appear as INV followed by digits (any separators) or as #digits. If none are found, print nothing.",
+     "uses": [],
+     "lines": 14,
+     "result": "turned away",
+     "why": "given [\"PO 1103 / INV-1191\"], your version printed\n1191\nand a version written from `says` alone, without seeing yours, printed\n\nThe two versions do not agree. Go back to the rules and the data to see which is right, then correct your code or say more exactly what it should print"
+    },
+    {
+     "turn": 22,
+     "word": "find_invoices",
+     "takes": [
+      "s"
+     ],
+     "says": "Given a reference string, print the invoice numbers it names, comma-separated, in order. A number after 'order' or 'PO' is the customer's own and is not included. Invoice numbers appear as INV followed by digits (any separators), or as #digits. If none are found, print nothing.",
+     "uses": [],
+     "lines": 14,
+     "result": "turned away",
+     "why": "given [\"PO 1103 / INV-1191\"], your version printed\n1191\nand a version written from `says` alone, without seeing yours, printed\n\nThe two versions do not agree. Go back to the rules and the data to see which is right, then correct your code or say more exactly what it should print"
+    },
+    {
+     "turn": 26,
+     "word": "find_invoices",
+     "takes": [
+      "s"
+     ],
+     "says": "Given a reference string, print the invoice numbers it names, comma-separated, in order. A number after 'order' or 'PO' is the customer's own and is not included. Invoice numbers appear as INV followed by digits (any separators), or as #digits. If none are found, print nothing.",
+     "uses": [],
+     "lines": 14,
+     "result": null
+    },
+    {
+     "turn": 27,
+     "word": "find_invoices",
+     "takes": [
+      "s"
+     ],
+     "says": "Given a reference string, print the invoice numbers it names, comma-separated, in order. A number after 'order' or 'PO' is the customer's own and is not included. Invoice numbers appear as INV followed by digits (any separators), or as #digits. If none are found, print nothing.",
+     "uses": [],
+     "lines": 14,
+     "result": null
+    },
+    {
+     "turn": 29,
+     "word": "month_end",
+     "takes": [],
+     "says": "Print the whole answer: for each customer in customers.csv order, name and balance owed at month end in pounds with two decimals.",
+     "uses": [
+      "norm_name",
+      "parse_amount"
+     ],
+     "lines": 158,
+     "result": "turned away",
+     "why": "your code failed when given []:\nWORD DISAGREES: parse_amount\nGiven ('£626.10', '2026-12-14'), the first version printed '626.1' and the second printed '626.10'."
+    },
+    {
+     "turn": 31,
+     "word": "parse_amount",
+     "takes": [
+      "s",
+      "date"
+     ],
+     "says": "Given a money amount string and a date YYYY-MM-DD, print the amount in pounds as a number with exactly two decimal places (e.g. 626.10). Handles £, commas, brackets, minus, DR as negative, and EUR/USD/€/$ converted using rates.csv newest rate on or before the date, rounded to nearest penny, halves up.",
+     "uses": [],
+     "lines": 42,
+     "result": "kept"
+    },
+    {
+     "turn": 33,
+     "word": "month_end",
+     "takes": [],
+     "says": "Print the whole answer: for each customer in customers.csv order, name and balance owed at month end in pounds with two decimals.",
+     "uses": [
+      "norm_name",
+      "parse_amount"
+     ],
+     "lines": 128,
+     "result": "kept"
+    }
+   ]
+  },
+  {
+   "books": "second set of books",
+   "turns": 11,
+   "steps": [
+    {
+     "turn": 2,
+     "word": "norm_name",
+     "takes": [
+      "s"
+     ],
+     "says": "lowercase, '&' and 'and' both become 'and', 'Limited' becomes 'ltd', all spaces and punctuation removed",
+     "uses": [],
+     "lines": 7,
+     "result": "kept"
+    },
+    {
+     "turn": 4,
+     "word": "parse_amount",
+     "takes": [
+      "s",
+      "date"
+     ],
+     "says": "Given a money amount string and a date YYYY-MM-DD, print the amount in pounds as a number with exactly two decimal places (e.g. 626.10). Handles £, commas, brackets, minus, DR as negative, and EUR/USD/€/$ converted using rates.csv newest rate on or before the date, rounded to nearest penny, halves up.",
+     "uses": [],
+     "lines": 57,
+     "result": "kept"
+    },
+    {
+     "turn": 6,
+     "word": "parse_date",
+     "takes": [
+      "s"
+     ],
+     "says": "Given a date string, print YYYY-MM-DD. Handles '31 January 2026' style (day month year) and YYYY-MM-DD.",
+     "uses": [],
+     "lines": 12,
+     "result": "kept"
+    },
+    {
+     "turn": 8,
+     "word": "month_end",
+     "takes": [],
+     "says": "Print the whole answer: for each customer in customers.csv order, name and balance owed at month end in pounds with two decimals.",
+     "uses": [
+      "norm_name",
+      "parse_amount",
+      "parse_date"
+     ],
+     "lines": 140,
+     "result": "kept"
+    }
+   ]
+  }
+ ],
+ "words": [
+  {
+   "word": "norm_name",
+   "takes": [
+    "s"
+   ],
+   "says": "lowercase, '&' and 'and' both become 'and', 'Limited' becomes 'ltd', all spaces and punctuation removed",
+   "first": "import sys, re\ns = sys.argv[1]\ns = s.lower()\ns = s.replace('&', ' and ')\ns = s.replace('limited', 'ltd')\ns = re.sub(r'[^a-z0-9]', '', s)\nprint(s)",
+   "second": "import sys\nimport re\n\n\ndef normalize(s):\n    s = s.lower()\n    s = s.replace('&', 'and')\n    s = re.sub(r'\\blimited\\b', 'ltd', s)\n    s = re.sub(r'[\\s\\W_]+', '', s)\n    return s\n\n\nif __name__ == '__main__':\n    s = sys.argv[1]\n    print(normalize(s))\n",
+   "uses": []
+  },
+  {
+   "word": "parse_amount",
+   "takes": [
+    "s",
+    "date"
+   ],
+   "says": "Given a money amount string and a date YYYY-MM-DD, print the amount in pounds as a number with exactly two decimal places (e.g. 626.10). Handles £, commas, brackets, minus, DR as negative, and EUR/USD/€/$ converted using rates.csv newest rate on or before the date, rounded to nearest penny, halves up.",
+   "first": "import sys, csv, re\nfrom decimal import Decimal, ROUND_HALF_UP\n\ns = sys.argv[1]\ndate = sys.argv[2]\n\ndef load_rates():\n    rows = []\n    with open('rates.csv') as f:\n        for r in csv.DictReader(f):\n            rows.append((r['date'], r['currency'].strip().upper(), r['pounds']))\n    return rows\n\nrates = load_rates()\n\nneg = False\nt = s.strip()\nif t.startswith('(') and t.endswith(')'):\n    neg = True\n    t = t[1:-1]\nif t.startswith('-'):\n    neg = True\n    t = t[1:]\nif 'DR' in t.upper():\n    neg = True\n    t = t.upper().replace('DR', '')\n\ncurrency = 'GBP'\nm = re.search(r'(EUR|USD|€|\\$)', t, re.IGNORECASE)\nif m:\n    cur = m.group(1).upper()\n    if cur == '€':\n        currency = 'EUR'\n    elif cur == '$':\n        currency = 'USD'\n    else:\n        currency = cur\n    t = re.sub(r'(EUR|USD|€|\\$)', '', t, flags=re.IGNORECASE)\n\nt = t.replace('£', '').replace(',', '').strip()\nval = Decimal(t)\n\nif currency != 'GBP':\n    # newest rate on or before date\n    best = None\n    for d, c, p in rates:\n        if c == currency and d <= date:\n            if best is None or d > best[0]:\n                best = (d, Decimal(p))\n    if best is None:\n        raise ValueError('no rate')\n    val = val * best[1]\n\nval = val.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\nif neg:\n    val = -val\nprint(f\"{val:.2f}\")",
+   "second": "import sys\nimport csv\nimport re\nfrom decimal import Decimal, ROUND_HALF_UP\n\n\ndef load_rates():\n    rates = {}\n    try:\n        with open('rates.csv', newline='') as f:\n            reader = csv.DictReader(f)\n            for row in reader:\n                date = row['date'].strip()\n                cur = row['currency'].strip().upper()\n                try:\n                    pounds = Decimal(row['pounds'].strip())\n                except Exception:\n                    continue\n                rates.setdefault(cur, []).append((date, pounds))\n    except Exception:\n        pass\n    for cur in rates:\n        rates[cur].sort(key=lambda x: x[0])\n    return rates\n\n\ndef get_rate(rates, cur, date):\n    if cur not in rates:\n        return None\n    best = None\n    for d, pounds in rates[cur]:\n        if d <= date:\n            best = pounds\n        else:\n            break\n    return best\n\n\ndef parse_amount(s):\n    s = s.strip()\n    negative = False\n\n    # Parentheses mean negative\n    if s.startswith('(') and s.endswith(')'):\n        negative = True\n        s = s[1:-1].strip()\n\n    # Detect currency\n    cur = None\n    up = s.upper()\n    if 'EUR' in up:\n        cur = 'EUR'\n        s = re.sub(r'(?i)EUR', '', s)\n    elif 'USD' in up:\n        cur = 'USD'\n        s = re.sub(r'(?i)USD', '', s)\n    elif '€' in s:\n        cur = 'EUR'\n        s = s.replace('€', '')\n    elif '$' in s:\n        cur = 'USD'\n        s = s.replace('$', '')\n\n    # Remove minus sign (also marks negative)\n    if '-' in s:\n        negative = True\n        s = s.replace('-', '')\n\n    # DR marks negative\n    if 'DR' in up:\n        negative = True\n        s = re.sub(r'(?i)DR', '', s)\n\n    # Remove £ and commas and spaces\n    s = s.replace('£', '')\n    s = s.replace(',', '')\n    s = s.strip()\n\n    try:\n        value = Decimal(s)\n    except Exception:\n        return None\n\n    if negative:\n        value = -value\n\n    return value, cur\n\n\ndef main():\n    s = sys.argv[1]\n    date = sys.argv[2] if len(sys.argv) > 2 else ''\n\n    rates = load_rates()\n\n    parsed = parse_amount(s)\n    if parsed is None:\n        print('0.00')\n        return\n\n    value, cur = parsed\n\n    if cur is not None and date:\n        rate = get_rate(rates, cur, date)\n        if rate is not None:\n            value = value * rate\n\n    # Round to nearest penny, halves up\n    value = value.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\n\n    print(f\"{value:.2f}\")\n\n\nif __name__ == '__main__':\n    main()\n",
+   "uses": []
+  },
+  {
+   "word": "parse_date",
+   "takes": [
+    "s"
+   ],
+   "says": "Given a date string, print YYYY-MM-DD. Handles '31 January 2026' style (day month year) and YYYY-MM-DD.",
+   "first": "import sys, re\ns = sys.argv[1].strip()\nm = re.match(r'^(\\d{1,2})\\s+([A-Za-z]+)\\s+(\\d{4})$', s)\nif m:\n    d = int(m.group(1))\n    mon = m.group(2).lower()\n    months = {'january':1,'february':2,'march':3,'april':4,'may':5,'june':6,'july':7,'august':8,'september':9,'october':10,'november':11,'december':12}\n    mo = months[mon]\n    y = int(m.group(3))\n    print(f\"{y:04d}-{mo:02d}-{d:02d}\")\nelse:\n    print(s)",
+   "second": "import sys\nimport re\n\n\ndef parse_date(s):\n    s = s.strip()\n    # Already YYYY-MM-DD\n    m = re.fullmatch(r'(\\d{4})-(\\d{2})-(\\d{2})', s)\n    if m:\n        y, mo, d = m.groups()\n        return f\"{y}-{mo}-{d}\"\n\n    # Day month year, e.g. \"31 January 2026\"\n    m = re.fullmatch(r'(\\d{1,2})\\s+([A-Za-z]+)\\s+(\\d{4})', s)\n    if m:\n        d, month, y = m.groups()\n        months = {\n            'january': 1, 'february': 2, 'march': 3, 'april': 4,\n            'may': 5, 'june': 6, 'july': 7, 'august': 8,\n            'september': 9, 'october': 10, 'november': 11, 'december': 12\n        }\n        mo = months.get(month.lower())\n        if mo is None:\n            raise ValueError(f\"Unknown month: {month}\")\n        return f\"{y}-{mo:02d}-{int(d):02d}\"\n\n    raise ValueError(f\"Cannot parse date: {s}\")\n\n\nif __name__ == '__main__':\n    print(parse_date(sys.argv[1]))\n",
+   "uses": []
+  },
+  {
+   "word": "month_end",
+   "takes": [],
+   "says": "Print the whole answer: for each customer in customers.csv order, name and balance owed at month end in pounds with two decimals.",
+   "first": "import csv, re, sys\nfrom decimal import Decimal, ROUND_HALF_UP\nimport words\n\n# read period\nperiod = open('period.txt').read().strip()\nimport re as _re\nmm = _re.search(r'Month end:\\s*(.+)', period)\nme = words.parse_date(mm.group(1))\n\n# customers\ncusts = []\nwith open('customers.csv') as f:\n    for r in csv.DictReader(f):\n        custs.append(r['customer'])\n\n# invoices: last occurrence replaces earlier\ninv = {}\nwith open('invoices.csv') as f:\n    for r in csv.DictReader(f):\n        d = r['date']\n        if d > me:\n            continue\n        inv[r['invoice']] = (r['customer'], d, r['amount'])\n\n# customer balances: invoice totals\nbal = {c: Decimal('0.00') for c in custs}\n# map normalized name -> canonical\nnormmap = {words.norm_name(c): c for c in custs}\n\nfor inum, (cust, d, amt) in inv.items():\n    n = words.norm_name(cust)\n    c = normmap.get(n, cust)\n    p = Decimal(words.parse_amount(amt, d))\n    bal[c] += p\n\n# credit notes\ncredits = []\nwith open('credits.csv') as f:\n    for r in csv.DictReader(f):\n        d = r['date']\n        if d > me:\n            continue\n        credits.append((d, r['reference'], r['amount']))\n\n# bank rows\nbank = []\nwith open('bank.csv') as f:\n    for r in csv.DictReader(f):\n        d = r['date']\n        if d > me:\n            continue\n        bank.append((d, r['reference'], r['amount']))\n\n# invoice numbers we issued\ninvnums = set(inv.keys())\n\ndef find_inv_nums(ref):\n    # find invoice numbers in reference\n    # invoice numbers are like INV-xxxx; also match without punctuation\n    # extract all token numbers following INV\n    found = []\n    s = ref.upper()\n    # replace punctuation with spaces to tokenize\n    for tok in _re.split(r'[^A-Z0-9]+', s):\n        if tok.startswith('INV'):\n            num = tok[3:]\n            # also handle INV-xxxx\n            if num.isdigit():\n                found.append('INV-' + num)\n        elif tok.isdigit():\n            found.append('INV-' + tok)\n    # filter to only issued invoices\n    res = []\n    for f_ in found:\n        if f_ in invnums:\n            res.append(f_)\n    return res\n\ndef is_order_or_po(ref):\n    s = ref.lower()\n    return ('order' in s) or ('po' in s)\n\n# process bank: duplicates\n# dedupe: same date, same amount (parsed pounds), same normalized reference\nseen = set()\nbank_rows = []\nfor d, ref, amt in bank:\n    # skip order/PO references\n    if is_order_or_po(ref):\n        continue\n    key = (d, words.parse_amount(amt, d), _re.sub(r'[^a-z0-9]', '', ref.lower()))\n    if key in seen:\n        continue\n    seen.add(key)\n    bank_rows.append((d, ref, amt))\n\nfor d, ref, amt in bank_rows:\n    nums = find_inv_nums(ref)\n    if not nums:\n        continue\n    p = Decimal(words.parse_amount(amt, d))\n    # split equally\n    n = len(nums)\n    per = (p / Decimal(n)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\n    # odd penny to first\n    total_alloc = per * n\n    diff = p - total_alloc\n    # assign\n    for i, inum in enumerate(nums):\n        alloc = per\n        if i == 0:\n            alloc += diff\n        cust = inv[inum][0]\n        c = normmap.get(words.norm_name(cust), cust)\n        # payment reduces balance (money paid in)\n        bal[c] -= alloc\n\n# credit notes reduce balance\nfor d, ref, amt in credits:\n    nums = find_inv_nums(ref)\n    if not nums:\n        continue\n    p = Decimal(words.parse_amount(amt, d))\n    n = len(nums)\n    per = (p / Decimal(n)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\n    diff = p - per * n\n    for i, inum in enumerate(nums):\n        alloc = per\n        if i == 0:\n            alloc += diff\n        cust = inv[inum][0]\n        c = normmap.get(words.norm_name(cust), cust)\n        bal[c] -= alloc\n\n# output\nparts = []\nfor c in custs:\n    parts.append(f\"{c} {bal[c]:.2f}\")\nprint(\"; \".join(parts))",
+   "second": "import csv\nimport re\nfrom decimal import Decimal, ROUND_HALF_UP\nimport words\n\n\ndef read_period():\n    with open('period.txt') as f:\n        text = f.read()\n    m = re.search(r'Month end:\\s*(\\d{1,2})\\s+(\\w+)\\s+(\\d{4})', text)\n    day = int(m.group(1))\n    month_name = m.group(2)\n    year = int(m.group(3))\n    months = {\n        'january': 1, 'february': 2, 'march': 3, 'april': 4,\n        'may': 5, 'june': 6, 'july': 7, 'august': 8,\n        'september': 9, 'october': 10, 'november': 11, 'december': 12,\n    }\n    month = months[month_name.lower()]\n    return (year, month, day)\n\n\ndef parse_date(s):\n    s = s.strip()\n    m = re.match(r'^(\\d{4})-(\\d{1,2})-(\\d{1,2})$', s)\n    if m:\n        return (int(m.group(1)), int(m.group(2)), int(m.group(3)))\n    m = re.match(r'^(\\d{1,2})[/\\-.](\\d{1,2})[/\\-.](\\d{4})$', s)\n    if m:\n        return (int(m.group(3)), int(m.group(2)), int(m.group(1)))\n    m = re.match(r'^(\\d{1,2})\\s+(\\w+)\\s+(\\d{4})$', s)\n    if m:\n        months = {\n            'january': 1, 'february': 2, 'march': 3, 'april': 4,\n            'may': 5, 'june': 6, 'july': 7, 'august': 8,\n            'september': 9, 'october': 10, 'november': 11, 'december': 12,\n        }\n        return (int(m.group(3)), months[m.group(2).lower()], int(m.group(1)))\n    return None\n\n\ndef date_key(d):\n    return (d[0], d[1], d[2])\n\n\ndef after_period(d, period):\n    return date_key(d) > period\n\n\ndef read_customers():\n    with open('customers.csv') as f:\n        reader = csv.reader(f)\n        rows = list(reader)\n    return [r[0] for r in rows[1:]]\n\n\ndef read_invoices(period):\n    invoices = {}\n    with open('invoices.csv') as f:\n        reader = csv.reader(f)\n        header = next(reader)\n        for row in reader:\n            inv, customer, date_s, amount_s = row[0], row[1], row[2], row[3]\n            d = parse_date(date_s)\n            if d is None or after_period(d, period):\n                continue\n            amount = Decimal(words.parse_amount(amount_s, '%04d-%02d-%02d' % d))\n            invoices[inv] = (customer, amount)\n    return invoices\n\n\ndef read_credits(period):\n    credits = []\n    with open('credits.csv') as f:\n        reader = csv.reader(f)\n        header = next(reader)\n        for row in reader:\n            credit, date_s, reference, amount_s = row[0], row[1], row[2], row[3]\n            d = parse_date(date_s)\n            if d is None or after_period(d, period):\n                continue\n            amount = Decimal(words.parse_amount(amount_s, '%04d-%02d-%02d' % d))\n            credits.append((d, reference, amount))\n    return credits\n\n\ndef read_bank(period):\n    bank = []\n    with open('bank.csv') as f:\n        reader = csv.reader(f)\n        header = next(reader)\n        for row in reader:\n            date_s, reference, amount_s = row[0], row[1], row[2]\n            d = parse_date(date_s)\n            if d is None or after_period(d, period):\n                continue\n            amount = Decimal(words.parse_amount(amount_s, '%04d-%02d-%02d' % d))\n            bank.append((d, reference, amount))\n    return bank\n\n\ndef norm_ref(s):\n    return re.sub(r'[^a-z0-9]', '', s.lower())\n\n\ndef find_invoice_numbers(reference, invoice_numbers):\n    \"\"\"Return list of invoice numbers referenced, in order of appearance.\"\"\"\n    if not invoice_numbers:\n        return []\n\n    ref_norm = norm_ref(reference)\n    found = []\n\n    inv_by_norm = {}\n    inv_digits = {}\n    for inv in invoice_numbers:\n        inv_by_norm[norm_ref(inv)] = inv\n        digits = re.sub(r'\\D', '', inv)\n        if digits:\n            inv_digits.setdefault(digits, []).append(inv)\n\n    # Full normalized invoice number matches (e.g. inv1100)\n    for inv in invoice_numbers:\n        n = norm_ref(inv)\n        if not n:\n            continue\n        for m in re.finditer(re.escape(n), ref_norm):\n            found.append((m.start(), inv))\n\n    # Match just the digit sequences, excluding those after order/po\n    for m in re.finditer(r'\\d+', reference):\n        digits = m.group(0)\n        start = m.start()\n        before = reference[:start]\n        before_word = re.search(r'([A-Za-z]+)\\s*$', before)\n        if before_word:\n            bw = before_word.group(1).lower()\n            if bw in ('order', 'po'):\n                continue\n        if digits in inv_digits:\n            for inv in inv_digits[digits]:\n                found.append((start, inv))\n\n    found.sort(key=lambda x: x[0])\n    result = []\n    seen = set()\n    for pos, inv in found:\n        if inv not in seen:\n            result.append(inv)\n            seen.add(inv)\n    return result\n\n\ndef dedup_bank(bank):\n    seen = set()\n    result = []\n    for d, ref, amount in bank:\n        key = (date_key(d), amount, norm_ref(ref))\n        if key in seen:\n            continue\n        seen.add(key)\n        result.append((d, ref, amount))\n    return result\n\n\ndef split_amount(amount, n):\n    \"\"\"Split Decimal amount into n integer-penny shares, odd penny to first.\"\"\"\n    pennies = int((amount * 100).to_integral_value(rounding=ROUND_HALF_UP))\n    base = pennies // n\n    rem = pennies % n\n    shares = []\n    for i in range(n):\n        if i == 0:\n            shares.append(base + rem)\n        else:\n            shares.append(base)\n    return [Decimal(s) / 100 for s in shares]\n\n\ndef month_end():\n    period = read_period()\n    customers = read_customers()\n    invoices = read_invoices(period)\n    credits = read_credits(period)\n    bank = read_bank(period)\n    bank = dedup_bank(bank)\n\n    invoice_numbers = list(invoices.keys())\n\n    balances = {c: Decimal('0.00') for c in customers}\n\n    # Add invoices\n    for inv, (customer, amount) in invoices.items():\n        norm = words.norm_name(customer)\n        matched = None\n        for c in customers:\n            if words.norm_name(c) == norm:\n                matched = c\n                break\n        if matched:\n            balances[matched] += amount\n\n    # Credits: subtract from the invoice's customer\n    for d, ref, amount in credits:\n        invs = find_invoice_numbers(ref, invoice_numbers)\n        if not invs:\n            continue\n        shares = split_amount(amount, len(invs))\n        for i, inv in enumerate(invs):\n            cust = invoices[inv][0]\n            norm = words.norm_name(cust)\n            matched = None\n            for c in customers:\n                if words.norm_name(c) == norm:\n                    matched = c\n                    break\n            if matched:\n                balances[matched] -= shares[i]\n\n    # Bank rows: payment in (positive) reduces balance; paid back (negative) adds\n    for d, ref, amount in bank:\n        invs = find_invoice_numbers(ref, invoice_numbers)\n        if not invs:\n            continue\n        shares = split_amount(amount, len(invs))\n        for i, inv in enumerate(invs):\n            cust = invoices[inv][0]\n            norm = words.norm_name(cust)\n            matched = None\n            for c in customers:\n                if words.norm_name(c) == norm:\n                    matched = c\n                    break\n            if matched:\n                balances[matched] -= shares[i]\n\n    parts = []\n    for c in customers:\n        parts.append('%s %.2f' % (c, balances[c]))\n    print('; '.join(parts))\n\n\nif __name__ == '__main__':\n    month_end()\n",
+   "uses": [
+    "norm_name",
+    "parse_amount",
+    "parse_date"
+   ]
+  }
+ ],
+ "unseen": {
+  "sets of books": 160,
+  "right": 86,
+  "refused, because the two versions differed": 74,
+  "wrong": 0,
+  "calls to a model": 0
+ }
+}

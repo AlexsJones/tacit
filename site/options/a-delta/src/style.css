@@ -1,0 +1,162 @@
+/* Delta. The page is one river system seen from the air, source at the top, sea at the bottom.
+   The land, the water and the sea are drawn by river.js on one fixed canvas. Text sits only on land:
+   every .bank is measured and raised in the terrain, so the water has to find its way around it,
+   and the ground under and around each bank is calmed (relief, bars and grain fade, the tone darkens)
+   so that the dimmest text colour below keeps at least 4.5:1 against it. */
+:root{
+  color-scheme:dark;
+  --salt:#efe8d9;     /* body text */
+  --salt-2:#d8d0bf;   /* quieter text, 11.9:1 on the calm ground */
+  --tidal:#93d6bb;    /* tidal green, labels and status */
+  --iron:#f0a46e;     /* iron orange, "without it" and partial */
+  --silt:#e6cd96;     /* silt, figures */
+  --violet:#c8b8ee;   /* violet of shallow flats */
+  --rule:rgba(239,232,217,.26);
+  --ground:#18231d;
+  --serif:Spectral, 'Iowan Old Style', Georgia, serif;
+  --mono:'Azeret Mono', ui-monospace, Menlo, Consolas, monospace;
+  --lane:clamp(150px,16vw,260px);
+  --side:max(6vw,22px);
+}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--ground);-webkit-text-size-adjust:100%;scroll-padding-top:40px}
+body{margin:0;color:var(--salt);font:400 17.5px/1.58 var(--serif);overflow-x:clip;font-variant-numeric:lining-nums}
+#land{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;pointer-events:none}
+main{position:relative;z-index:1}
+.skip{position:absolute;left:14px;top:-80px;z-index:5;background:var(--ground);color:var(--salt);padding:10px 14px;font:500 14px var(--mono)}
+.skip:focus{top:14px}
+:focus-visible{outline:2px solid var(--tidal);outline-offset:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+h1,h2,h3{margin:0;font-weight:400}
+h1{font:300 clamp(44px,5.6vw,82px)/.98 var(--serif);letter-spacing:-.018em;margin:.15em 0 .5em;max-width:11ch}
+h2{font:italic 300 clamp(34px,3.7vw,54px)/1.04 var(--serif);letter-spacing:-.01em;margin:0 0 .55em;max-width:17ch}
+h3{font:600 19px/1.28 var(--serif);margin:0 0 .45em}
+h3.lead{font:italic 400 clamp(23px,2.1vw,30px)/1.18 var(--serif);margin:1.2em 0 .6em;max-width:24ch}
+p{margin:0 0 .9em}
+ul,ol{margin:0;padding:0;list-style:none}
+strong{font-weight:600}
+abbr{text-decoration:none}
+code,pre{font-family:var(--mono)}
+code{font-size:.8em;color:var(--silt);letter-spacing:-.01em}
+
+/* chart lettering: spaced mono capitals for notes, italic serif for water */
+.label,.mark{font:500 11.5px/1.4 var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--tidal);margin:0 0 1.2em}
+.mark{letter-spacing:.55em;font-size:13px;color:var(--salt-2)}
+
+/* the reaches */
+.reach{position:relative;padding:12vh 0}
+.bank{position:relative;align-self:start}
+.b-left{margin-left:var(--side);width:min(36rem,calc(100% - var(--side) - var(--lane) - 2rem))}
+.b-right{margin-left:auto;margin-right:var(--side);width:min(36rem,calc(100% - var(--side) - var(--lane) - 2rem))}
+
+.r-source{min-height:100vh;padding-top:13vh}
+.b-open{margin-left:var(--side);width:min(37rem,52vw)}
+.lede{font-size:20.5px;line-height:1.5}
+.today{font-size:16.5px;color:var(--salt-2);margin-top:1.6em;max-width:34rem}
+.today strong{font:500 11.5px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--iron);margin-right:.5em}
+
+.r-program{display:grid;grid-template-columns:var(--side) minmax(0,33rem) minmax(var(--lane),1fr) minmax(0,31rem) var(--side)}
+.r-program .b-left{grid-column:2;margin:0;width:auto}
+.b-code{grid-column:4;margin:7rem 0 0}
+pre{margin:0;font-size:13.6px;line-height:1.62;color:var(--salt);overflow-x:auto;padding:2px 0 4px 18px;border-left:1px solid var(--rule)}
+pre .k{color:var(--tidal)}
+pre .s{color:var(--silt)}
+pre .c{color:#b9c2b4;font-style:italic}
+figcaption.label{margin:.9em 0 0 18px}
+.notes li{position:relative;padding-left:22px;margin:0 0 .7em;font-size:16.5px}
+.notes li::before{content:"";position:absolute;left:0;top:.68em;width:12px;border-top:1px solid var(--tidal)}
+
+.ciel{display:flex;flex-direction:column;gap:2.4rem;margin-top:1.5rem}
+.ciel li{width:min(32rem,calc(100% - var(--side) - var(--lane) - 2rem))}
+.ciel li:nth-child(odd){margin-left:var(--side)}
+.ciel li:nth-child(even){margin-left:auto;margin-right:var(--side);margin-top:-5rem}
+.ciel h3{font-size:21px}
+.no{font:italic 300 30px/1 var(--serif);color:var(--silt);margin-right:.25em}
+.st{font:500 11.5px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;margin-right:.6em}
+.st.built{color:var(--tidal)}
+.st.part{color:var(--iron)}
+
+.b-intro{margin-bottom:5rem}
+.islands{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));column-gap:clamp(110px,10vw,180px);row-gap:11rem;padding:0 max(5vw,22px)}
+.islands li{counter-increment:isl;font-size:16px;line-height:1.52;grid-column:span 2}
+/* islands laid like bricks, so every channel meets an island and parts round it: rows of 2, 3, 2, 3, 2 */
+.islands li:nth-child(1),.islands li:nth-child(6),.islands li:nth-child(11){grid-column:2/4}
+.islands li:nth-child(2),.islands li:nth-child(7),.islands li:nth-child(12){grid-column:4/6}
+.islands li:nth-child(3),.islands li:nth-child(8){grid-column:1/3}
+.islands li:nth-child(4),.islands li:nth-child(9){grid-column:3/5}
+.islands li:nth-child(5),.islands li:nth-child(10){grid-column:5/7}
+.islands li::before{content:counter(isl,upper-roman);display:block;font:500 11.5px/1 var(--mono);letter-spacing:.2em;color:var(--tidal);margin-bottom:.9em}
+.islands h3{font-size:20px}
+.without{font-style:italic;color:var(--iron);margin-bottom:.6em}
+.status{font:400 12.5px/1.45 var(--mono);color:var(--tidal);letter-spacing:.02em;padding-left:22px;position:relative}
+.status::before{content:"";position:absolute;left:0;top:.7em;width:14px;border-top:1px dashed var(--tidal)}
+
+.r-measured{display:grid;grid-template-columns:var(--side) minmax(0,34rem) minmax(var(--lane),1fr) minmax(0,36rem) var(--side);row-gap:4rem}
+.r-measured .bank{margin:0;width:auto}
+.r-measured .b-left{grid-column:2}
+.r-measured .b-right{grid-column:4}
+.b-table{align-self:end;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:lining-nums tabular-nums}
+th,td{text-align:left;vertical-align:bottom;padding:.55em .6em .5em 0;border-bottom:1px solid var(--rule)}
+thead th{font:500 11px/1.35 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--tidal)}
+tbody th{font:400 16px/1.3 var(--serif);color:var(--salt-2);padding-right:1em}
+td{font:italic 300 34px/1 var(--serif);color:var(--salt)}
+tr.best th{color:var(--salt)}
+tr.best td{color:var(--silt)}
+.soundings{display:grid;grid-template-columns:1fr 1fr;gap:1.8rem 2.2rem;font-size:15.5px}
+.soundings strong{display:block;font:italic 300 40px/1 var(--serif);color:var(--silt);margin-bottom:.3em}
+.b-cold h3.lead{margin-top:0}
+
+.r-unmeasured{padding-top:16vh}
+.b-un{margin-left:auto;margin-right:var(--side)}
+.unsurveyed li{padding:.8em 0;border-top:1px dashed var(--rule)}
+.unsurveyed li:last-child{border-bottom:1px dashed var(--rule);margin-bottom:1.2em}
+.unsurveyed strong{font-style:italic;font-weight:500}
+
+.r-swarm{padding-top:16vh}
+.vision{color:var(--iron)}
+.fan{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:clamp(110px,11vw,200px);padding:3rem max(5vw,22px) 0;font-size:16px;line-height:1.5}
+.fan li:nth-child(2){margin-top:9rem}
+.fan li:nth-child(3){margin-top:18rem}
+.fan li:nth-child(4){margin-top:27rem}
+.fan strong{display:block;font:italic 400 26px/1.1 var(--serif);color:var(--salt);margin-bottom:.35em}
+.b-index{margin:7rem 0 0 var(--side);width:min(40rem,48vw)}
+.r-swarm .b-left{width:min(36rem,46vw)}
+.b-index .strip{height:clamp(92px,9vw,140px)}
+.b-index figcaption{display:flex;justify-content:space-between;margin:.7em 0 0;font-size:10.5px}
+.b-today{margin-top:5rem;font-size:19px}
+.b-tests{margin-top:4rem}
+.proof{font-size:20px}
+.proof strong{font-weight:500;font-style:italic}
+.tests li{padding:.55em 0 .55em 22px;position:relative}
+.tests li::before{content:"";position:absolute;left:0;top:1.25em;width:12px;border-top:1px solid var(--silt)}
+.tests strong{font-style:italic;color:var(--silt);font-weight:500}
+#sea{height:46vh}
+.r-foot{padding:0 0 18vh}
+.r-foot p{margin-left:calc(var(--side) + 4vw);width:max-content;max-width:calc(100% - var(--side) - var(--lane));font:italic 400 17px/1.4 var(--serif);color:var(--salt)}
+
+/* phone: one bank, the river keeps a lane on the right */
+@media (max-width:760px){
+  :root{--lane:76px;--side:20px}
+  body{font-size:16.5px}
+  .b-open,.b-left,.b-right,.b-un,.ciel li,.b-index,.r-foot p{margin-left:var(--side);margin-right:0;width:calc(100% - var(--side) - var(--lane))}
+  .r-source{min-height:auto;padding-top:9vh;padding-bottom:14vh}
+  .lede{font-size:18px}
+  .r-program,.r-measured{display:block}
+  .r-program .b-left,.r-measured .bank{margin-left:var(--side);width:calc(100% - var(--side) - var(--lane))}
+  .r-measured .bank{margin-bottom:3.2rem}
+  .b-code{margin:3rem 0 0 var(--side)}
+  pre{font-size:11.2px;padding-left:10px}
+  .ciel{gap:3rem}
+  .ciel li:nth-child(even){margin-top:0}
+  .islands,.fan{display:flex;flex-direction:column;gap:3.6rem;padding:0}
+  .islands li,.fan li{margin:0 0 0 var(--side)!important;width:calc(100% - var(--side) - var(--lane))}
+  .soundings{grid-template-columns:1fr}
+  td{font-size:26px}
+  thead th{font-size:9.5px;letter-spacing:.06em}
+  tbody th{font-size:14.5px}
+  .b-index .strip{height:84px}
+  .r-foot p{white-space:normal}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

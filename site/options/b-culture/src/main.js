@@ -1,0 +1,404 @@
+// main.js: lays the culture out around the page, runs it, and tells the swarm story in the dish.
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas = $('#culture');
+const COLONIES = [
+  { name: 'mould yellow', c: [0.86, 0.64, 0.05], css: '#d9a90f' },
+  { name: 'crystal violet', c: [0.38, 0.19, 0.62], css: '#6a3fa0' },
+  { name: 'fuchsin', c: [0.80, 0.22, 0.47], css: '#c93c78' },
+  { name: 'methylene blue', c: [0.17, 0.38, 0.70], css: '#3a70b8' },
+];
+const WALLS = '.readout, h1, h2, h3, p, li, dt, dd, .record, pre, .slide-label, figcaption, .eyebrow, .tag, .plates-row, .inoculum b, .skip:focus';
+
+/* ---------- layout: walls where text sits, food where headings and figures are ---------- */
+function measure() {
+  const vw = document.documentElement.clientWidth, docH = Math.ceil(document.documentElement.scrollHeight), sy = scrollY;
+  const walls = [], food = [];
+  const page = (r) => ({ x: r.left, y: r.top + sy, w: r.width, h: r.height });
+  for (const el of $$(WALLS)) { const r = el.getBoundingClientRect(); if (r.width && r.height) walls.push(page(r)); }
+  const ino = $('#inoculum').getBoundingClientRect();
+  const origin = { x: ino.left, y: ino.top + sy };
+  for (const el of $$('[data-food]')) {
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el, '::before');
+    if (cs.content && cs.content !== 'none' && cs.position === 'absolute') food.push({ x: r.left + parseFloat(cs.left) + 7, y: r.top + sy + parseFloat(cs.top) + 6, s: 1 });
+    else food.push({ x: r.left + r.width / 2, y: r.top + sy - 34, s: 1 });
+  }
+  for (const el of $$('[data-food-edge]')) {
+    const r = el.getBoundingClientRect(), o = 34, x0 = r.left - o, x1 = r.right + o, y0 = r.top + sy - o, y1 = r.bottom + sy + o;
+    food.push({ x: x0, y: y0, s: .6 }, { x: x1, y: y0, s: .6 }, { x: x0, y: y1, s: .6 }, { x: x1, y: y1, s: .6 }, { x: x0, y: (y0 + y1) / 2, s: .4 }, { x: x1, y: (y0 + y1) / 2, s: .4 });
+  }
+  const d = $('#dish').getBoundingClientRect();
+  const dish = { x: d.left + d.width / 2, y: d.top + sy + d.height / 2, r: d.width / 2 };
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + .3; food.push({ x: dish.x + Math.cos(a) * (dish.r + 26), y: dish.y + Math.sin(a) * (dish.r + 26), s: .5 }); }
+  return { vw, docH, walls, food, origin, dish };
+}
+function drawMask(L, W, H, s) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgb(255,0,0)';
+  const pad = s >= 6 ? 8 : 12;
+  for (const r of L.walls) x.fillRect((r.x - pad) / s, (r.y - pad) / s, (r.w + pad * 2) / s, (r.h + pad * 2) / s);
+  x.beginPath(); x.arc(L.dish.x / s, L.dish.y / s, (L.dish.r + 8) / s, 0, Math.PI * 2); x.fill();
+  x.globalCompositeOperation = 'lighter';
+  // blue: a soft halo around the words, where the ground is calmed
+  x.filter = `blur(${Math.round(28 / s)}px)`; x.fillStyle = 'rgb(0,0,150)';
+  for (const r of L.walls) x.fillRect((r.x - 20) / s, (r.y - 20) / s, (r.w + 40) / s, (r.h + 40) / s);
+  x.filter = 'none';
+  for (const f of L.food.concat([{ x: L.origin.x, y: L.origin.y, s: 1.4 }])) {
+    x.fillStyle = `rgb(0,${Math.round(255 * Math.min(1, f.s))},0)`;
+    x.beginPath(); x.arc(f.x / s, f.y / s, Math.max(1.4, 7 / s) * (f.s > 1 ? 1.4 : 1), 0, Math.PI * 2); x.fill();
+  }
+  return c;
+}
+
+/* ---------- the dish: colonies, a goal, and a vein traced back ---------- */
+function dishLayout() {
+  const N = 200, origin = [100, 20], goal = [100, 180], blobs = [];
+  let guard = 0;
+  while (blobs.length < 6 && guard++ < 400) {
+    const b = { x: 35 + Math.random() * 130, y: 55 + Math.random() * 95, r: 8 + Math.random() * 10 };
+    if (Math.hypot(b.x - 100, b.y - 100) + b.r > 86) continue;
+    if (blobs.some((o) => Math.hypot(o.x - b.x, o.y - b.y) < o.r + b.r + 16)) continue;
+    blobs.push(b);
+  }
+  const c = document.createElement('canvas'); c.width = N; c.height = N;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, N, N);
+  x.fillStyle = 'rgb(255,0,0)';
+  for (const b of blobs) { x.beginPath(); x.ellipse(b.x, b.y, b.r * 1.25, b.r * 0.8, b.x * .03, 0, Math.PI * 2); x.fill(); }
+  x.globalCompositeOperation = 'lighter';
+  x.fillStyle = 'rgb(0,200,0)'; x.beginPath(); x.arc(origin[0], origin[1], 3.5, 0, Math.PI * 2); x.fill();
+  x.fillStyle = 'rgb(0,0,255)'; x.beginPath(); x.arc(goal[0], goal[1], 5, 0, Math.PI * 2); x.fill();
+  return { N, origin, goal, blobs, mask: c };
+}
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function colonyParams() {
+  const gw = shuffle([0.05, 0.034, 0.022, 0.012]).map((g) => g * (0.85 + Math.random() * 0.3));
+  const sa = [0, 1, 2, 3].map(() => 0.35 + Math.random() * 0.5), ra = [0, 1, 2, 3].map(() => 0.25 + Math.random() * 0.4), so = [0, 1, 2, 3].map(() => 5 + Math.random() * 6);
+  const order = shuffle([0, 1, 2, 3]);
+  const stamina = [0, 0, 0, 0];
+  stamina[order[0]] = Infinity; stamina[order[1]] = 380 + Math.random() * 200; stamina[order[2]] = 560 + Math.random() * 260; stamina[order[3]] = 760 + Math.random() * 500;
+  return { gw, sa, ra, so, stamina };
+}
+// cheapest path through the winner's vein, from the goal back to the source
+function traceBack(N, val, from, to) {
+  const n = N * N, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1);
+  const heap = [], push = (d, i) => { heap.push([d, i]); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+  const s = Math.round(from[1]) * N + Math.round(from[0]), t = Math.round(to[1]) * N + Math.round(to[0]);
+  dist[s] = 0; push(0, s);
+  const nb = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+  while (heap.length) {
+    const [d, i] = pop(); if (d > dist[i]) continue; if (i === t) break;
+    const x = i % N, y = (i / N) | 0;
+    for (const [dx, dy, w] of nb) {
+      const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= N || Y >= N) continue;
+      const j = Y * N + X, v = val[j];
+      const nd = d + w / (0.004 + v * v);
+      if (nd < dist[j]) { dist[j] = nd; prev[j] = i; push(nd, j); }
+    }
+  }
+  const pts = []; for (let i = t; i !== -1; i = prev[i]) pts.push([i % N + 0.5, ((i / N) | 0) + 0.5]);
+  return pts.reverse(); // goal -> source
+}
+function smooth(pts, iters = 3) {
+  // thin to every 3rd point, then Chaikin
+  let p = pts.filter((_, i) => i % 3 === 0 || i === pts.length - 1);
+  for (let k = 0; k < iters; k++) {
+    const q = [p[0]];
+    for (let i = 0; i < p.length - 1; i++) { const a = p[i], b = p[i + 1]; q.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); }
+    q.push(p[p.length - 1]); p = q;
+  }
+  return p;
+}
+function analyse(N, trailPx, ghostPx, win, origin, goal) {
+  const val = new Float32Array(N * N);
+  for (let i = 0; i < N * N; i++) val[i] = trailPx[i * 4 + win] / 255;
+  const raw = traceBack(N, val, goal, origin);
+  const pts = smooth(raw);
+  const shared = pts.map(([x, y]) => {
+    let m = 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const X = Math.min(N - 1, Math.max(0, Math.round(x + dx))), Y = Math.min(N - 1, Math.max(0, Math.round(y + dy))), i = (Y * N + X) * 4;
+      for (let c = 0; c < 4; c++) if (c !== win) m = Math.max(m, ghostPx[i + c] / 255);
+    }
+    return m > 0.5;
+  });
+  // close tiny gaps, drop tiny runs
+  const fix = (arr, v, len) => { let i = 0; while (i < arr.length) { if (arr[i] === v) { let j = i; while (j < arr.length && arr[j] === v) j++; if (j - i < len && i > 0 && j < arr.length) for (let k = i; k < j; k++) arr[k] = !v; i = j; } else i++; } };
+  fix(shared, false, 10); fix(shared, true, 10);
+  const ends = [];
+  for (let c = 0; c < 4; c++) {
+    if (c === win) continue;
+    let best = null, bd = 0;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      if (ghostPx[(y * N + x) * 4 + c] / 255 < 0.35) continue;
+      const d = Math.hypot(x - origin[0], y - origin[1]); if (d > bd) { bd = d; best = [x + .5, y + .5]; }
+    }
+    if (best && bd > 24) ends.push({ c, p: best });
+  }
+  const uniq = shared.filter((s) => !s).length / shared.length;
+  return { pts, shared, ends, uniq };
+}
+function pathD(pts, shared, upto, want) {
+  let d = '', on = false;
+  for (let i = 0; i < upto; i++) {
+    const s = shared[i] === want || (i > 0 && shared[i - 1] === want);
+    if (s) { d += (on ? 'L' : 'M') + pts[i][0].toFixed(1) + ' ' + pts[i][1].toFixed(1); on = true; } else on = false;
+  }
+  return d;
+}
+
+class DishStory {
+  constructor(engineOrCpu) {
+    this.e = engineOrCpu;
+    this.svgShared = $('#trace-shared'); this.svgDelta = $('#trace-delta'); this.ends = $('#ends');
+    this.labels = $('#dish-labels'); this.read = $('#dish-read'); this.steps = $$('#steps li');
+    this.state = 'idle';
+  }
+  start() {
+    const L = this.L = dishLayout();
+    this.P = colonyParams();
+    this.alive = [1, 1, 1, 1]; this.withered = [false, false, false, false];
+    this.step = 0; this.win = -1; this.winStep = 0; this.trace = null; this.traceT = 0;
+    this.e.dishInit(L.N, 64, L.origin, L.goal, L.mask);
+    this.svgShared.setAttribute('d', ''); this.svgDelta.setAttribute('d', ''); this.ends.innerHTML = '';
+    $$('.lab.end, .lab.delta-lab', this.labels).forEach((n) => n.remove());
+    this.state = 'grow'; this.setPhase(0); this.say();
+  }
+  setPhase(k) {
+    if (this.phase === k) return; this.phase = k;
+    this.steps.forEach((li, i) => { li.classList.toggle('now', i === k); li.classList.toggle('done', i < k); });
+  }
+  say() {
+    const dot = (c) => `<i style="background:${COLONIES[c].css}"></i>`;
+    const w = this.withered.filter(Boolean).length;
+    let t;
+    if (this.state === 'grow') t = `4 colonies · step ${this.step} · ${w} withered`;
+    else if (this.state === 'arrived') t = `${dot(this.win)}${COLONIES[this.win].name} reached the goal · step ${this.winStep}`;
+    else if (this.trace) t = `${dot(this.win)}${COLONIES[this.win].name} · traced to the source · ${Math.round(this.trace.uniq * 100)}% of its vein taken by no other colony`;
+    else t = '4 colonies · waiting';
+    if (t !== this._t) { this.read.innerHTML = t; this._t = t; }
+  }
+  opts() {
+    const P = this.P, ramp = this.step > 1300 ? 1 + (this.step - 1300) / 300 : 1;
+    const gw = P.gw.map((g) => g * ramp);
+    return { sa: P.sa, ra: P.ra, so: P.so, gw, alive: this.alive, dep: 1.0, decay: this.alive.map((a) => (a ? 0.05 : 0.11)), goalFood: this.alive.map((a, i) => (i === this.win ? 1.0 : 0)) };
+  }
+  advance(n) { // returns true while still changing; the culture holds still once the vein is being traced
+    if (this.state !== 'grow' && this.state !== 'arrived') return false;
+    for (let k = 0; k < n; k++) {
+      this.step++;
+      if (this.state === 'grow') {
+        for (let c = 0; c < 4; c++) if (!this.withered[c] && this.step > this.P.stamina[c]) { this.withered[c] = true; this.alive[c] = 0; }
+        if (this.step > 60) this.setPhase(1);
+      }
+      this.e.dishStep(this.opts(), this.step % 3 === 0);
+      if (this.state === 'grow' && this.step % 6 === 0) {
+        const pr = this.e.dishProbe();
+        let best = -1, bv = 1.2;
+        for (let c = 0; c < 4; c++) if (this.alive[c] && pr[c] > bv) { bv = pr[c]; best = c; }
+        if (best >= 0) {
+          this.win = best; this.winStep = this.step; this.state = 'arrived'; this.setPhase(2);
+          for (let c = 0; c < 4; c++) if (c !== best) { this.alive[c] = 0; this.withered[c] = true; }
+        }
+      }
+      if (this.state === 'arrived' && this.step - this.winStep > 260) { this.doTrace(); break; }
+    }
+    this.say();
+    return true;
+  }
+  doTrace() {
+    const L = this.L;
+    const tp = this.e.dishRead('trail', 4), gp = this.e.dishRead('ghost', 4);
+    this.trace = analyse(L.N, tp, gp, this.win, L.origin, L.goal);
+    this.state = 'trace'; this.traceT = 0; this.setPhase(3);
+    const placed = [];
+    for (const e of this.trace.ends) {
+      const [x, y] = e.p;
+      const crowded = placed.some(([a, b]) => Math.hypot(a - x, b - y) < 22) || Math.hypot(x - L.goal[0], y - L.goal[1]) < 16;
+      placed.push([x, y]);
+      if (crowded) { this.ends.insertAdjacentHTML('beforeend', `<circle class="endmark" cx="${x}" cy="${y}" r="3.2" stroke="${COLONIES[e.c].css}" fill="none" stroke-width="1.2"/>`); continue; }
+      this.ends.insertAdjacentHTML('beforeend', `<circle class="endmark" cx="${x}" cy="${y}" r="3.2" stroke="${COLONIES[e.c].css}" fill="none" stroke-width="1.2"/>`);
+      this.labels.insertAdjacentHTML('beforeend', `<span class="lab end${x > 128 ? ' left' : ''}" style="left:${x / 2}%;top:${y / 2}%">never arrived</span>`);
+    }
+    // delta label at the middle of the longest unshared run
+    const sh = this.trace.shared; let bi = -1, bl = 0;
+    for (let i = 0; i < sh.length;) { if (!sh[i]) { let j = i; while (j < sh.length && !sh[j]) j++; if (j - i > bl) { bl = j - i; bi = (i + j) >> 1; } i = j; } else i++; }
+    this.deltaAt = bi >= 0 ? this.trace.pts[bi] : null;
+    if (RM) this.finishTrace();
+  }
+  traceFrame(dt) {
+    if (this.state !== 'trace') return false;
+    this.traceT = Math.min(1, this.traceT + dt / 3.2);
+    const n = Math.max(2, Math.round(this.trace.pts.length * (1 - Math.pow(1 - this.traceT, 2))));
+    this.svgShared.setAttribute('d', pathD(this.trace.pts, this.trace.shared, n, true));
+    this.svgDelta.setAttribute('d', pathD(this.trace.pts, this.trace.shared, n, false));
+    if (this.traceT >= 1) this.finishTrace();
+    return true;
+  }
+  finishTrace() {
+    const t = this.trace;
+    this.svgShared.setAttribute('d', pathD(t.pts, t.shared, t.pts.length, true));
+    this.svgDelta.setAttribute('d', pathD(t.pts, t.shared, t.pts.length, false));
+    if (this.deltaAt) { const [x, y] = this.deltaAt; this.labels.insertAdjacentHTML('beforeend', `<span class="lab delta-lab${x > 112 ? ' left' : ''}" style="left:${x / 2}%;top:${y / 2}%">the delta</span>`); }
+    this.state = 'done'; this.say();
+  }
+}
+
+/* ---------- figures: three dishes of 60 answers ---------- */
+function plates() {
+  const rows = [['The weak starting program', 7, 26, 27], ['Written carefully by hand', 54, 3, 3], ['After it evolved itself', 60, 0, 0]];
+  const box = $('#plates');
+  box.innerHTML = rows.map(([name, r, w, x]) => {
+    let cells = '';
+    for (let i = 0; i < 60; i++) {
+      const a = i * 2.39996, rad = 8.6 * Math.sqrt(i + .6), cx = 100 + Math.cos(a) * rad, cy = 100 + Math.sin(a) * rad;
+      const k = i < r ? 'r' : i < r + w ? 'w' : 'x';
+      const rr = 5.6 + ((i * 7919) % 13) / 13 * 1.4;
+      cells += k === 'r' ? `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rr}" ry="${(rr * .86).toFixed(2)}" transform="rotate(${(i * 47) % 180} ${cx.toFixed(1)} ${cy.toFixed(1)})" fill="#e2b31b" stroke="#8a5f05" stroke-width="1.1"/>`
+        : k === 'w' ? `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rr}" ry="${(rr * .86).toFixed(2)}" transform="rotate(${(i * 47) % 180} ${cx.toFixed(1)} ${cy.toFixed(1)})" fill="#d9679a" stroke="#a3245d" stroke-width="1.1"/>`
+        : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rr - .6).toFixed(2)}" fill="none" stroke="#5d5470" stroke-width="1" stroke-dasharray="2 1.6"/>`;
+    }
+    return `<figure><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="96" fill="rgba(200,214,220,.22)" stroke="rgba(44,90,154,.45)" stroke-width="1"/><circle cx="100" cy="100" r="98.5" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="1.6"/>${cells}</svg><figcaption class="pl">${name}<br>${r} · ${w} · ${x}</figcaption></figure>`;
+  }).join('');
+}
+
+/* ---------- copy button ---------- */
+function copyButton() {
+  const b = $('#copy'); if (!b) return;
+  b.addEventListener('click', async () => {
+    const text = $('#program-src').textContent;
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { b.textContent = 'Select and copy'; }
+    setTimeout(() => (b.textContent = 'Copy'), 1800);
+  });
+}
+
+/* ---------- run ---------- */
+const fmt = (n) => n.toLocaleString('en-GB').replace(/,/g, ' ');
+function boot() {
+  plates(); copyButton();
+  let engine = null;
+  try { engine = new Engine(canvas); } catch (err) { console.warn('culture: falling back to a still picture', err.message); }
+  if (!engine) { cpuFallback(); return; }
+  window.__culture = { engine };
+
+  const Q = [{ agents: 1, steps: 2, res: 1 }, { agents: 1, steps: 1, res: .8 }, { agents: .5, steps: 1, res: .65 }, { agents: .25, steps: 1, res: .5 }];
+  let activeNow = 0, qi = 0, L, s, W, H, aw, ah, front, target, lastInput = performance.now(), ptr = [0, 0, 0], last = 0, running = false, ema = 16, slowFor = 0, fastFor = 0, steps = 0, frames = [];
+  const story = new DishStory(engine);
+  const phone = () => document.documentElement.clientWidth < 700;
+
+  function setup(keep) {
+    L = measure();
+    const base = phone() ? 3 : 4;
+    const maxTex = Math.min(engine.gl.getParameter(engine.gl.MAX_TEXTURE_SIZE), 8192);
+    s = Math.max(base, Math.ceil(L.docH / maxTex));
+    const nW = Math.ceil(L.vw / s), nH = Math.ceil(L.docH * 1.08 / s);
+    if (!keep || nW !== W || nH > H) {
+      W = nW; H = nH; [aw, ah] = phone() ? [128, 128] : [256, 128];
+      engine.pageInit(W, H, aw, ah, [L.origin.x / s, L.origin.y / s]);
+      front = L.origin.y + 30; target = front;
+    }
+    engine.pageMask(drawMask(L, W, H, s));
+    $('#ro-walkers').textContent = fmt(Math.round(aw * ah * Q[qi].agents)) + ' walkers';
+    resize();
+  }
+  function resize() {
+    const k = Math.min(devicePixelRatio || 1, 1.5) * Q[qi].res;
+    canvas.width = Math.round(innerWidth * k); canvas.height = Math.round(innerHeight * k);
+    canvas.style.height = innerHeight + 'px';
+    canvas._k = canvas.width / innerWidth;
+  }
+  function band(sy, vh) {
+    let top, bot;
+    if (front > sy - 0.2 * vh) { top = Math.max(0, Math.min(sy - 0.3 * vh, front - 1.4 * vh)); bot = Math.min(L.docH, Math.max(sy + 1.2 * vh, front + 50)); }
+    else { top = Math.max(0, front - 1.4 * vh); bot = front + 50; }
+    if (bot - top > 2.6 * vh) top = bot - 2.6 * vh;
+    return [top, bot];
+  }
+  function pageSteps(n, sy, vh, pace = 1.8) {
+    for (let i = 0; i < n; i++) {
+      front = Math.min(target, front + (target - front > vh ? pace * 2.2 : pace));
+      const [top, bot] = band(sy, vh);
+      // keep the density of walkers steady: about one for every five free texels of grown ground
+      const area = W * Math.max(0, Math.min(bot, front) - top) / s;
+      const active = Math.round(Math.min(aw * ah * Q[qi].agents, Math.max(1500, area * 0.2)));
+      activeNow = active;
+      engine.pageStep({ top: top / s, bot: bot / s, front: front / s, frontier: 0.4 * vh / s, down: 0.035, dep: 1.0, active, ptr });
+      ptr[2] *= 0.92; steps++;
+    }
+  }
+  function render(sy) {
+    const vw = innerWidth, vh = innerHeight, k = canvas._k;
+    engine.pageDisplay({ vw, vh, scroll: sy, scale: s, k, front: front / s });
+    const r = $('#dish').getBoundingClientRect();
+    if (r.bottom > 0 && r.top < vh && story.state !== 'idle') {
+      engine.dishDisplay({ off: [Math.round(r.left * k), Math.round((vh - r.bottom) * k)], res: [Math.round(r.width * k), Math.round(r.height * k)], c: COLONIES.map((c) => c.c), alive: story.alive });
+    }
+  }
+  function adapt(dt) {
+    ema = ema * 0.9 + dt * 0.1;
+    if (ema > 30) { slowFor += dt; fastFor = 0; } else if (ema < 19) { fastFor += dt; slowFor = 0; } else { slowFor = fastFor = 0; }
+    if (slowFor > 900 && qi < Q.length - 1) { qi++; slowFor = 0; resize(); $('#ro-walkers').textContent = fmt(Math.round(aw * ah * Q[qi].agents)) + ' walkers'; }
+    if (fastFor > 5000 && qi > 0) { qi--; fastFor = 0; resize(); $('#ro-walkers').textContent = fmt(Math.round(aw * ah * Q[qi].agents)) + ' walkers'; }
+  }
+  function dishVisible() { const r = $('#dish').getBoundingClientRect(); return r.bottom > -40 && r.top < innerHeight + 40; }
+  let lastSy = -1, t0 = performance.now(), lastRo = 0;
+  function frame(now) {
+    running = false;
+    if (document.hidden) return;
+    const dt = Math.min(100, now - (last || now)); last = now;
+    if (frames.length < 2000) frames.push(dt);
+    const sy = scrollY, vh = innerHeight;
+    target = Math.max(target, Math.min(L.docH - 10, sy + vh * 1.1));
+    const growing = target - front > 1;
+    const awake = now - lastInput < 9000;
+    let changed = sy !== lastSy;
+    if (growing || awake) { pageSteps(Q[qi].steps + (target - front > 0.3 * vh && ema < 24 ? 2 : 0), sy, vh); changed = true; }
+    if (dishVisible()) {
+      if (story.state === 'idle') story.start();
+      if (story.advance(2)) changed = true;
+      if (story.traceFrame(dt / 1000)) changed = true;
+    }
+    if (changed) render(sy);
+    lastSy = sy;
+    adapt(dt);
+    if (now - lastRo > 500) { lastRo = now; $('#ro-walkers').textContent = fmt(activeNow) + ' walkers'; const t = Math.round(steps / 60); $('#ro-time').textContent = 't ' + String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
+    const busy = growing || awake || (dishVisible() && story.state !== 'done' && story.state !== 'idle');
+    if (busy || changed) kick(); else last = 0;
+  }
+  function kick() { if (RM) { if (!running) { running = true; requestAnimationFrame(() => { running = false; render(scrollY); }); } return; } if (!running) { running = true; requestAnimationFrame(frame); } }
+  window.__culture.stats = () => ({ qi, ema, steps, frames: frames.slice(), front, target, W, H, s, state: story.state, win: story.win, step: story.step });
+  window.__culture.resetFrames = () => { frames = []; };
+
+  setup(false);
+  const wake = () => { lastInput = performance.now(); kick(); };
+  addEventListener('scroll', kick, { passive: true });
+  addEventListener('pointermove', (e) => { ptr = [e.clientX / s, (e.clientY + scrollY) / s, 2.2]; wake(); }, { passive: true });
+  addEventListener('keydown', wake);
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const keep = Math.ceil(document.documentElement.clientWidth / s) === W; setup(keep); render(scrollY); kick(); }, 200); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; kick(); } });
+  if (document.fonts) document.fonts.ready.then(() => setup(true));
+  $('#regrow').addEventListener('click', () => { story.start(); if (RM) finishDishNow(); kick(); });
+
+  function finishDishNow() { let guard = 0; while (story.state !== 'done' && guard++ < 1200) { story.advance(4); if (story.state === 'trace') story.finishTrace(); } render(scrollY); }
+
+  if (RM) {
+    // a finished, still picture: grow the whole page and the dish without showing the growth
+    canvas.style.visibility = 'hidden';
+    let sy = 0; const vh = innerHeight;
+    const chunk = () => {
+      for (let i = 0; i < 30 && front < L.docH - 12; i++) { target = L.docH - 10; const fy = Math.max(0, front - 0.8 * vh); pageSteps(1, fy, vh, 3); }
+      if (front < L.docH - 12) { setTimeout(chunk, 0); return; }
+      story.start(); finishDishNow();
+      canvas.style.visibility = ''; render(scrollY);
+    };
+    // in reduced motion the loop never runs; kick() only redraws the still picture on scroll
+    chunk();
+    return;
+  }
+  kick();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

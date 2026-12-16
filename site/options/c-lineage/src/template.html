@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tacit: a living language for AI agents</title>
+<meta name="description" content="Tacit is the first CIEL: a collective intelligence evolution language. A swarm of agents works towards one goal, and each agent changes the language itself as it goes.">
+<style>/*FONTS*/
+/*CSS*/</style>
+</head>
+<body>
+<a class="skip" href="#swarm">Skip to the swarm</a>
+<svg id="spine" aria-hidden="true" focusable="false"><path class="wash"/><path class="main"/><g class="marks"></g></svg>
+<div class="page">
+
+<header class="opening" id="top" data-plate="I">
+  <div class="plate-head"><span>Tacit</span><span>Pl. I &nbsp;Lineage</span></div>
+  <div class="o-grid">
+    <h1>A living language for AI agents</h1>
+    <div class="o-text">
+      <p class="lede">Tacit is the first CIEL: a collective intelligence evolution language. A swarm of agents works towards one goal, and each agent changes the language itself as it goes. The models stay as they are. Comparing what the language became with where it started shows the path to the outcome, and that path can be tested.</p>
+      <p class="people">People set the goals and read the outcomes. Agents write, run and change the rest.</p>
+      <p class="today"><b>Today:</b> an early prototype. Every run is recorded and can be replayed exactly, and a run can be taken back to one turn and sent a different way. A running program can add its own words, and two versions of the language can be compared exactly. The first swarm has not been run yet.</p>
+    </div>
+    <figure class="o-plate">
+      <div class="lineage" id="hero" role="img" aria-label="A family of small water plants descending from one ancestor, drawn as a river seen from above. One source at the top splits into many channels. Each channel changes its form a little at every step. Some channels end. One reaches the sea, and its path is traced back to the source."><canvas aria-hidden="true"></canvas></div>
+      <figcaption><span class="fig">Fig. 1</span> One ancestor, grown by one rule. Each step changes one setting. Channels marked † ended; one reached the sea and is traced back. Different on each visit. An illustration.</figcaption>
+    </figure>
+  </div>
+</header>
+
+<section id="swarm" class="swarm" data-plate="II" aria-labelledby="h-swarm">
+  <div class="plate-head"><span class="tag vision">Vision. Not tested yet</span><span>Pl. II &nbsp;The swarm</span></div>
+  <h2 id="h-swarm">One source, many channels</h2>
+  <figure class="family-fig">
+    <div class="lineage" id="family"><canvas aria-hidden="true"></canvas></div>
+    <div class="delta" id="delta">
+      <canvas aria-hidden="true"></canvas>
+      <div class="delta-notes" aria-live="polite">
+        <p class="dn-head"></p>
+        <ol class="changes"></ol>
+        <p class="dn-key"><span>+</span> added <span>~</span> changed <span>&minus;</span> removed, against the ancestor</p>
+      </div>
+    </div>
+    <figcaption><span class="fig">Fig. 2</span> Eight descendants of one ancestor, grown here from one rule with random changes. Choose one to trace it back and stain what differs. An illustration, not a result.</figcaption>
+  </figure>
+  <ol class="steps">
+    <li><b>One source.</b> A swarm of identical workers starts from the same Tacit and one hard goal.</li>
+    <li><b>Many channels.</b> Each worker grows the language its own way, adding new words of its own. Some never arrive.</li>
+    <li><b>The sea.</b> A worker reaches the goal, checked by the kernel that no worker can change.</li>
+    <li><b>The delta.</b> Trace its path back to the source, and compare its Tacit with the original. The difference is a small, exact account of how it got there.</li>
+  </ol>
+  <div class="proof">
+    <p class="wide">Today, a thousand agents chasing one goal leave a thousand transcripts. Here each would leave a short difference between two versions of a language, which people can read and test.</p>
+    <h3>A provable path means three tests, not a mathematical proof.</h3>
+    <ul class="tests">
+      <li><b>Replayed:</b> every step runs again from the recording with the same result.</li>
+      <li><b>Removed:</b> take a change away and see whether the outcome survives.</li>
+      <li><b>Transplanted:</b> give the changes to fresh workers and see whether they do better.</li>
+    </ul>
+    <p class="caveat">Without the last two, the winner may simply have been lucky.</p>
+  </div>
+</section>
+
+<section id="ciel" class="ciel" data-plate="III" aria-labelledby="h-ciel">
+  <div class="plate-head"><span>Key</span><span>Pl. III &nbsp;Characters</span></div>
+  <h2 id="h-ciel">What makes a language a CIEL</h2>
+  <ol class="chars">
+    <li><span class="no">1</span><div><h3>Agents can change the language itself.</h3><p class="status part">Partly built.</p><p>One program improves its own checks, questions and code between runs, and keeps a change only if it helps on cases set aside for judging. A running program can also add a word: a small tool it writes, kept only while a second version, written without seeing the first, gives the same answers. Words can be built from other words.</p></div></li>
+    <li><span class="no">2</span><div><h3>A fixed kernel records everything and decides what counts.</h3><p class="status built">Built.</p><p>No agent can change it.</p></div></li>
+    <li><span class="no">3</span><div><h3>Two evolved versions can be compared exactly.</h3><p class="status built">Built.</p><p>It lists every word that was added, changed or removed.</p></div></li>
+    <li><span class="no">4</span><div><h3>The difference can be tested, by removing parts and by giving it to fresh workers.</h3><p class="status part">Partly built.</p><p>A word can be taken out, along with everything built on it. Only one word has been passed to fresh workers so far, and it failed on most of the data they used it on.</p></div></li>
+  </ol>
+</section>
+
+<section id="program" class="program" data-plate="IV" aria-labelledby="h-program">
+  <div class="plate-head"><span>Anatomy</span><span>Pl. IV &nbsp;One program</span></div>
+  <h2 id="h-program">How one program works</h2>
+  <div class="p-grid">
+    <div class="p-text">
+      <p>A Tacit program does not say how to solve a problem. It sets out waypoints: values to read, tools to use, checks to pass and a goal to reach. A model finds its own way between them, and the program decides arrival. The model's word is never enough.</p>
+      <p>This one finds the component that failed first in a set of logs, then the team that owns it. It says what must be true at each step and nothing about how to look.</p>
+    </div>
+    <figure class="code">
+      <figcaption><span class="fig">Fig. 3</span> <span class="fname">diagnose.tacit</span></figcaption>
+      <pre tabindex="0" aria-label="Tacit program"><code><!--PROGRAM--></code></pre>
+    </figure>
+    <dl class="notes">
+      <div><dt><code>context</code></dt><dd>names the data. The model is told each value exists, and reads it only when it needs to.</dd></div>
+      <div><dt><code>reach owner within 12</code></dt><dd>lets the model move freely until <code>owner</code> is reached, with at most twelve calls to the model.</dd></div>
+      <div><dt><code>waypoint fault: Text</code></dt><dd>asks for an answer. The model claims one, and it is kept only if every check after <code>requires</code> is true.</dd></div>
+      <div><dt><code>after fault</code></dt><dd>keeps the second question closed until the first is settled, so nothing is built on a refused answer.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="principles" class="principles" data-plate="V" aria-labelledby="h-principles">
+  <div class="plate-head"><span>Twelve specimens</span><span>Pl. V &nbsp;Principles</span></div>
+  <h2 id="h-principles">Twelve load-bearing principles</h2>
+  <p class="intro">A principle is load-bearing if taking it away breaks the others. Each one says what goes wrong without it, and how far it holds in the prototype today.</p>
+  <p class="series-note"><span class="fig">Figs. 4&ndash;15</span> One line of descent, one change at a time; the part that changed is stained.</p>
+  <ol class="laws">
+<!--PRINCIPLES-->
+  </ol>
+</section>
+
+<section id="measured" class="measured" data-plate="VI" aria-labelledby="h-measured">
+  <div class="plate-head"><span class="tag measured-tag">Measured</span><span>Pl. VI &nbsp;Record</span></div>
+  <h2 id="h-measured">Left to improve itself, a weak program got all 60 answers right</h2>
+  <p class="intro">One experiment, set up in advance. A deliberately weak program improved itself, with nobody editing it. It was then frozen, and only after that were 20 new incidents generated. For each one it had to name three things from logs, deploy lists and config: the component that failed first, the deploy that caused it and the team that owns it. A small model running locally did the work.</p>
+  <figure class="tally-fig">
+    <table class="tally">
+      <thead><tr><th scope="col"><span class="sr">Program</span></th><th scope="col" class="c-r">Right</th><th scope="col" class="c-w">Wrong, and accepted</th><th scope="col" class="c-x">Refused, no answer given</th><th class="barcol" aria-hidden="true"></th></tr></thead>
+      <tbody>
+        <tr><th scope="row">The weak starting program</th><td>7</td><td>26</td><td>27</td><td class="barcol" aria-hidden="true"><span class="bar"><i class="r" style="flex:7"></i><i class="w" style="flex:26"></i><i class="x" style="flex:27"></i></span></td></tr>
+        <tr><th scope="row">Written carefully by hand</th><td>54</td><td>3</td><td>3</td><td class="barcol" aria-hidden="true"><span class="bar"><i class="r" style="flex:54"></i><i class="w" style="flex:3"></i><i class="x" style="flex:3"></i></span></td></tr>
+        <tr class="win"><th scope="row">After it evolved itself</th><td>60</td><td>0</td><td>0</td><td class="barcol" aria-hidden="true"><span class="bar"><i class="r" style="flex:60"></i></span></td></tr>
+      </tbody>
+    </table>
+  </figure>
+  <ul class="stats">
+    <li><b>57 of 60</b> <span>answers came from plain code the program had settled into, with no model. The other three went to the model, which chose correctly.</span></li>
+    <li><b>0.15</b> <span>calls to the model per run, against 3.5 for the program written by hand.</span></li>
+    <li><b>Hundreds</b> <span>of recorded runs replay exactly, with no model, and give the same result.</span></li>
+    <li><b>6 of 6</b> <span>deliberately bad edits were dropped by the gate that decides which changes to keep.</span></li>
+  </ul>
+  <div class="cold">
+    <h3>Two advanced models wrote Tacit cold</h3>
+    <p>Each read a one-page definition, never having seen Tacit, and wrote programs for three problems. All six programs compiled first time, and each model's programs got all 24 new cases right. That is one set of programs from each model, on three fairly easy problems.</p>
+    <p>In the same test, with a strong model choosing the way, our own waypoint programs got 19 of 24 and our goal-only versions got 21 of 24. Waypoints have not been shown to help yet.</p>
+    <p>Asked whether it would choose to work in Tacit, both models said no. One put it plainly: the checks were so thin that every real guarantee ended up as escaped code inside a string. Checks can now call tools, and code can be written out in full.</p>
+  </div>
+</section>
+
+<section id="gaps" class="gaps" data-plate="VII" aria-labelledby="h-gaps">
+  <div class="plate-head"><span>Not yet collected</span><span>Pl. VII &nbsp;Gaps</span></div>
+  <h2 id="h-gaps">What has not been measured</h2>
+  <ul class="gap-list">
+    <li><b>Self-improvement beyond one kind of task.</b> The 60 of 60 result is one synthetic, regular task, on one small local model. Real logs will not be so kind.</li>
+    <li><b>A strong rival.</b> The program written by hand was ours, with the weaker checks of an early version.</li>
+    <li><b>Speed.</b> We counted model calls and tokens, not time.</li>
+    <li><b>Whether waypoints help.</b> Not shown yet, as above.</li>
+    <li><b>Swarms.</b> The first one has not been run yet. One early warning: a word that was right on the data it was made for was wrong on 7 of 8 other sets. Its two versions agreed every time, because both came from the same description.</li>
+  </ul>
+  <p class="fails">It also fails where it should not. Given an incident with two teams listed as owner, it picked one, when it should have said the data disagrees.</p>
+</section>
+
+<footer class="sea">
+  <svg class="waves" aria-hidden="true" viewBox="0 0 1200 120" preserveAspectRatio="none"><!--WAVES--></svg>
+  <p>Tacit. The first CIEL, as an early research prototype.</p>
+</footer>
+</div>
+<script>/*JS*/</script>
+</body>
+</html>

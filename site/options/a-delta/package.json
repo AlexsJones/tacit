@@ -1,0 +1,13 @@
+{
+  "name": "tacit-site-option-a-delta",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/azeret-mono": "^5.3.1",
+    "@fontsource/spectral": "^5.3.1",
+    "esbuild": "^0.28.2"
+  }
+}

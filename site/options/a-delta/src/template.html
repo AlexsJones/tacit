@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tacit: a living language for AI agents</title>
+<meta name="description" content="Tacit is the first CIEL, a collective intelligence evolution language. A swarm of agents works towards one goal, and each agent changes the language itself as it goes. An early prototype.">
+<style>
+/*FONTS*/
+/*CSS*/
+</style>
+</head>
+<body>
+<canvas id="land" aria-hidden="true"></canvas>
+<a class="skip" href="#main">Skip to the text</a>
+
+<main id="main">
+
+<header class="reach r-source" id="source" data-reach="source">
+  <div class="bank b-open">
+    <p class="mark" lang="en">Tacit</p>
+    <h1>A living language for AI agents</h1>
+    <p class="lede">Tacit is the first <abbr title="collective intelligence evolution language">CIEL</abbr>: a collective intelligence evolution language. A swarm of agents works towards one goal, and each agent changes the language itself as it goes. The models stay as they are. Comparing what the language became with where it started shows the path to the outcome, and that path can be tested.</p>
+    <p>People set the goals and read the outcomes. Agents write, run and change the rest.</p>
+    <p class="today"><strong>Today:</strong> an early prototype. Every run is recorded and can be replayed exactly, and a run can be taken back to one turn and sent a different way. A running program can add its own words, and two versions of the language can be compared exactly. The first swarm has not been run yet.</p>
+  </div>
+</header>
+
+<section class="reach r-program" id="program" data-reach="program" aria-labelledby="h-program">
+  <div class="bank b-left">
+    <h2 id="h-program">How one program works</h2>
+    <p>A Tacit program does not say how to solve a problem. It sets out waypoints: values to read, tools to use, checks to pass and a goal to reach. A model finds its own way between them, and the program decides arrival. The model's word is never enough.</p>
+    <p>This one finds the component that failed first in a set of logs, then the team that owns it. It says what must be true at each step and nothing about how to look.</p>
+    <ul class="notes">
+      <li><code>context</code> names the data. The model is told each value exists, and reads it only when it needs to.</li>
+      <li><code>reach owner within 12</code> lets the model move freely until <code>owner</code> is reached, with at most twelve calls to the model.</li>
+      <li><code>waypoint fault: Text</code> asks for an answer. The model claims one, and it is kept only if every check after <code>requires</code> is true.</li>
+      <li><code>after fault</code> keeps the second question closed until the first is settled, so nothing is built on a refused answer.</li>
+    </ul>
+  </div>
+  <figure class="bank b-code">
+    <pre tabindex="0" aria-label="The Tacit program, decree.tacit"><code><!--PROGRAM--></code></pre>
+    <figcaption class="label">decree.tacit</figcaption>
+  </figure>
+</section>
+
+<section class="reach r-ciel" id="ciel" data-reach="ciel" aria-labelledby="h-ciel">
+  <div class="bank b-left"><h2 id="h-ciel">What makes a language a CIEL</h2></div>
+  <ol class="ciel">
+    <li class="bank"><h3><span class="no">1</span> Agents can change the language itself.</h3><p><span class="st part">Partly built.</span> One program improves its own checks, questions and code between runs, and keeps a change only if it helps on cases set aside for judging. A running program can also add a word: a small tool it writes, kept only while a second version, written without seeing the first, gives the same answers. Words can be built from other words.</p></li>
+    <li class="bank"><h3><span class="no">2</span> A fixed kernel records everything and decides what counts.</h3><p><span class="st built">Built.</span> No agent can change it.</p></li>
+    <li class="bank"><h3><span class="no">3</span> Two evolved versions can be compared exactly.</h3><p><span class="st built">Built.</span> It lists every word that was added, changed or removed.</p></li>
+    <li class="bank"><h3><span class="no">4</span> The difference can be tested, by removing parts and by giving it to fresh workers.</h3><p><span class="st part">Partly built.</span> A word can be taken out, along with everything built on it. Only one word has been passed to fresh workers so far, and it failed on most of the data they used it on.</p></li>
+  </ol>
+</section>
+
+<section class="reach r-principles" id="principles" data-reach="braid" aria-labelledby="h-principles">
+  <div class="bank b-left b-intro">
+    <h2 id="h-principles">Twelve load-bearing principles</h2>
+    <p>A principle is load-bearing if taking it away breaks the others. Each one says what goes wrong without it, and how far it holds in the prototype today.</p>
+  </div>
+  <ol class="islands">
+    <li class="bank"><h3>All uncertainty enters through recorded doors</h3><p>Only the model and the outside world can surprise a program, and both are reached through doors that record everything they say and do.</p><p class="without">Without it, nothing can be replayed, so testing and evolving get expensive.</p><p class="status">Holds in the prototype</p></li>
+    <li class="bank"><h3>Every belief remembers what it was based on</h3><p>Each answer keeps the versions of the values it came from, and goes stale the moment one of them changes.</p><p class="without">Without it, agents act on facts that have quietly changed.</p><p class="status">Holds in the prototype</p></li>
+    <li class="bank"><h3>Known is not the same as shown</h3><p>The model is told that a value exists, with its name, type and size, and reads the content only when it needs it.</p><p class="without">Without it, the context fills up and every change makes every answer stale.</p><p class="status">Mixed: worked well with one model, poorly with a smaller one</p></li>
+    <li class="bank"><h3>Nothing is committed unchecked, or on top of something refused</h3><p>An answer is only a proposal until its checks pass, and nothing built on a refused answer can be kept.</p><p class="without">Without it, one early mistake becomes several confident wrong answers.</p><p class="status">Holds in the prototype</p></li>
+    <li class="bank"><h3>Checks are attacked, not trusted</h3><p>A breaker tries every word in the data as an answer and counts the wrong ones that get through.</p><p class="without">Without it, evolution learns to satisfy weak checks.</p><p class="status">Measured on one task</p></li>
+    <li class="bank"><h3>The program cannot reach its own goals</h3><p>Goals live in a separate file written by people, and a program has no way even to name the expected answers.</p><p class="without">Without it, the easiest improvement is to cheat.</p><p class="status">Holds in the prototype</p></li>
+    <li class="bank"><h3>A program is data, and every change must earn its place</h3><p>A change is a typed edit that must compile, refuse no right answer and close at least one way for a wrong answer to get through.</p><p class="without">Without it, self-modification is just drift.</p><p class="status">Measured on one task</p></li>
+    <li class="bank"><h3>Use the cheapest thing that can do the job</h3><p>Plain code first, then search, and a model only where neither will do.</p><p class="without">Without it, the language is slower, costlier and less predictable than it needs to be.</p><p class="status">Measured on one task</p></li>
+    <li class="bank"><h3>Inference chooses the way, the program decides arrival</h3><p>The model picks the order, what to read and which tool to use, but it never decides that it has succeeded.</p><p class="without">Without it, the model either fills blanks on a fixed path or marks its own work.</p><p class="status">Holds. Whether it helps has not been shown yet</p></li>
+    <li class="bank"><h3>A running program can make its way stricter, never easier</h3><p>During a run it may add waypoints and new words, but it may not remove a waypoint, weaken a check or move the goal.</p><p class="without">Without it, the easiest way to arrive is to move the destination.</p><p class="status">Holds in the prototype</p></li>
+    <li class="bank"><h3>No agent can change the kernel</h3><p>Recording, arrival, what rests on what, permissions and the goal are fixed. Agents may suggest changes to them, and people decide.</p><p class="without">Without it, results cannot be trusted or compared between workers.</p><p class="status">Holds, even with the compiler switched off</p></li>
+    <li class="bank"><h3>Explanations are recorded or tested, never just told</h3><p>How an agent got somewhere comes from the recording, and whether a step mattered comes from taking it away and running again.</p><p class="without">Without it, we believe whichever story sounds best.</p><p class="status">Works, on one example</p></li>
+  </ol>
+</section>
+
+<section class="reach r-measured" id="measured" data-reach="survey" aria-labelledby="h-measured">
+  <div class="bank b-left">
+    <p class="label">Survey record</p>
+    <h2 id="h-measured">Measured</h2>
+    <h3 class="lead">Left to improve itself, a weak program got all 60 answers right</h3>
+    <p>One experiment, set up in advance. A deliberately weak program improved itself, with nobody editing it. It was then frozen, and only after that were 20 new incidents generated. For each one it had to name three things from logs, deploy lists and config: the component that failed first, the deploy that caused it and the team that owns it. A small model running locally did the work.</p>
+  </div>
+  <div class="bank b-right b-table" role="region" aria-labelledby="h-measured" tabindex="0">
+    <table>
+      <thead><tr><th scope="col"><span class="sr">Program</span></th><th scope="col">Right</th><th scope="col">Wrong, and accepted</th><th scope="col">Refused, no answer given</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">The weak starting program</th><td>7</td><td>26</td><td>27</td></tr>
+        <tr><th scope="row">Written carefully by hand</th><td>54</td><td>3</td><td>3</td></tr>
+        <tr class="best"><th scope="row">After it evolved itself</th><td>60</td><td>0</td><td>0</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul class="bank b-left soundings">
+    <li><strong>57 of 60</strong> answers came from plain code the program had settled into, with no model. The other three went to the model, which chose correctly.</li>
+    <li><strong>0.15</strong> calls to the model per run, against 3.5 for the program written by hand.</li>
+    <li><strong>Hundreds</strong> of recorded runs replay exactly, with no model, and give the same result.</li>
+    <li><strong>6 of 6</strong> deliberately bad edits were dropped by the gate that decides which changes to keep.</li>
+  </ul>
+  <div class="bank b-right b-cold">
+    <h3 class="lead">Two advanced models wrote Tacit cold</h3>
+    <p>Each read a one-page definition, never having seen Tacit, and wrote programs for three problems. All six programs compiled first time, and each model's programs got all 24 new cases right. That is one set of programs from each model, on three fairly easy problems.</p>
+    <p>In the same test, with a strong model choosing the way, our own waypoint programs got 19 of 24 and our goal-only versions got 21 of 24. Waypoints have not been shown to help yet.</p>
+    <p>Asked whether it would choose to work in Tacit, both models said no. One put it plainly: the checks were so thin that every real guarantee ended up as escaped code inside a string. Checks can now call tools, and code can be written out in full.</p>
+  </div>
+</section>
+
+<section class="reach r-unmeasured" id="unmeasured" data-reach="unsurveyed" aria-labelledby="h-unmeasured">
+  <div class="bank b-left b-un">
+    <p class="label">Unsurveyed</p>
+    <h2 id="h-unmeasured">What has not been measured</h2>
+    <ul class="unsurveyed">
+      <li><strong>Self-improvement beyond one kind of task.</strong> The 60 of 60 result is one synthetic, regular task, on one small local model. Real logs will not be so kind.</li>
+      <li><strong>A strong rival.</strong> The program written by hand was ours, with the weaker checks of an early version.</li>
+      <li><strong>Speed.</strong> We counted model calls and tokens, not time.</li>
+      <li><strong>Whether waypoints help.</strong> Not shown yet, as above.</li>
+      <li><strong>Swarms.</strong> The first one has not been run yet. One early warning: a word that was right on the data it was made for was wrong on 7 of 8 other sets. Its two versions agreed every time, because both came from the same description.</li>
+    </ul>
+    <p>It also fails where it should not. Given an incident with two teams listed as owner, it picked one, when it should have said the data disagrees.</p>
+  </div>
+</section>
+
+<section class="reach r-swarm" id="swarm" data-reach="delta" aria-labelledby="h-swarm">
+  <div class="bank b-left b-swarmhead">
+    <p class="label vision">The swarm · Vision. Not tested yet</p>
+    <h2 id="h-swarm">One source, many channels</h2>
+  </div>
+  <ul class="fan">
+    <li class="bank f1"><strong>One source.</strong> A swarm of identical workers starts from the same Tacit and one hard goal.</li>
+    <li class="bank f2"><strong>Many channels.</strong> Each worker grows the language its own way, adding new words of its own. Some never arrive.</li>
+    <li class="bank f3"><strong>The sea.</strong> A worker reaches the goal, checked by the kernel that no worker can change.</li>
+    <li class="bank f4"><strong>The delta.</strong> Trace its path back to the source, and compare its Tacit with the original. The difference is a small, exact account of how it got there.</li>
+  </ul>
+  <figure class="bank b-index" id="index" role="img" aria-label="The whole river on one strip, from the source on the left to the sea on the right, with the arriving channel traced back to the source.">
+    <div class="strip"></div>
+    <figcaption class="label" aria-hidden="true"><span>source</span><span>whole river, Δ traced</span><span>sea</span></figcaption>
+  </figure>
+  <div class="bank b-left b-today">
+    <p>Today, a thousand agents chasing one goal leave a thousand transcripts. Here each would leave a short difference between two versions of a language, which people can read and test.</p>
+  </div>
+  <div class="bank b-left b-tests">
+    <p class="proof"><strong>A provable path means three tests, not a mathematical proof.</strong></p>
+    <ul class="tests">
+      <li><strong>Replayed:</strong> every step runs again from the recording with the same result.</li>
+      <li><strong>Removed:</strong> take a change away and see whether the outcome survives.</li>
+      <li><strong>Transplanted:</strong> give the changes to fresh workers and see whether they do better.</li>
+    </ul>
+    <p>Without the last two, the winner may simply have been lucky.</p>
+  </div>
+  <div id="sea" aria-hidden="true"></div>
+</section>
+
+<footer class="reach r-foot" data-reach="sea">
+  <p class="bank">Tacit. The first CIEL, as an early research prototype.</p>
+</footer>
+</main>
+
+<script>
+//JS
+</script>
+</body>
+</html>
