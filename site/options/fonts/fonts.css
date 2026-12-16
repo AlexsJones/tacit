@@ -1,0 +1,63 @@
+/* the switcher: the only thing here that is not part of the page */
+.pick{position:fixed;z-index:50;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;border-radius:12px;background:rgba(29,22,48,.94);color:#eef0e6;font:500 13px/1 system-ui,sans-serif;max-width:calc(100vw - 16px);box-shadow:0 6px 24px rgba(29,22,48,.25)}
+.pick button{border:0;background:none;color:inherit;padding:0 13px;min-height:40px;border-radius:9px;cursor:pointer;white-space:nowrap;font:inherit}
+.pick button i{font-style:normal;opacity:.55;margin-right:6px}
+.pick button[aria-pressed=true]{background:#85c7f0;color:#14203a}
+.pick span{padding:0 12px 0 8px;opacity:.75;white-space:nowrap}
+@media (max-width:899px){.pick span{display:none}.pick button{padding:0 9px}.pick button i{display:none}}
+
+html[data-type]{--head:var(--serif)}
+html:not([data-type=now]) :is(h1,h2,h3){font-family:var(--head)}
+
+/* 1 Journal: a book face with true display cuts. Light and large in headings, quiet in text */
+html[data-type=journal]{--serif:"News",Georgia,serif;--mono:"GeistM",ui-monospace,monospace}
+[data-type=journal] body{font-size:18.5px;line-height:1.58}
+[data-type=journal] h1{font-weight:380;letter-spacing:-.035em;line-height:.96;font-size:clamp(48px,7.6vw,108px)}
+[data-type=journal] h1 em{font-weight:360}
+[data-type=journal] h2{font-weight:400;letter-spacing:-.025em;font-size:clamp(35px,4.4vw,60px)}
+[data-type=journal] .lede{font-size:22px;line-height:1.45}
+[data-type=journal] .people{font-size:20.5px}
+[data-type=journal] .answer{font-weight:500;font-size:23px;line-height:1.34}
+[data-type=journal] :is(b,strong){font-weight:620}
+
+/* 2 Clear: one open sans for everything a person reads */
+html[data-type=clear]{--serif:"Instr",system-ui,sans-serif;--mono:"Jet",ui-monospace,monospace}
+[data-type=clear] body{font-size:17px;line-height:1.62}
+[data-type=clear] h1{font-weight:560;letter-spacing:-.045em;line-height:1}
+[data-type=clear] h1 em{font-style:normal;font-weight:560}
+[data-type=clear] h2{font-weight:560;letter-spacing:-.035em;line-height:1.08;font-size:clamp(31px,3.7vw,50px)}
+[data-type=clear] .lede{font-size:20px;line-height:1.5}
+[data-type=clear] .people,[data-type=clear] .lucky{font-style:normal;font-weight:500}
+[data-type=clear] .answer{font-weight:560;font-size:20px}
+[data-type=clear] :is(b,strong){font-weight:640}
+[data-type=clear] .word-steps li::before{font-style:normal;font-weight:560;font-size:26px}
+[data-type=clear] pre .q{font-size:1em;font-weight:450}
+
+/* 3 Living: headings with swellings and pinches of their own, over a calm reading serif */
+html[data-type=living]{--serif:"Source",Georgia,serif;--head:"Brico",system-ui,sans-serif;--mono:"Spline",ui-monospace,monospace}
+[data-type=living] body{font-size:17.5px;line-height:1.6}
+[data-type=living] h1{font-weight:640;letter-spacing:-.04em;line-height:.94;font-size:clamp(46px,7.4vw,106px)}
+[data-type=living] h1 em{font-style:normal;font-weight:640}
+[data-type=living] h2{font-weight:620;letter-spacing:-.03em;line-height:1;font-size:clamp(33px,4.1vw,56px)}
+[data-type=living] .lede{font-size:20.5px}
+[data-type=living] .answer{font-family:var(--head);font-weight:560;font-size:21px;line-height:1.32;letter-spacing:-.01em}
+[data-type=living] .word-steps li::before{font-family:var(--head);font-style:normal;font-weight:600;font-size:30px}
+[data-type=living] .readout .mark,[data-type=living] .foot p{font-family:var(--head);font-style:normal;font-weight:620}
+[data-type=living] :is(b,strong){font-weight:640}
+
+/* 4 One family: the same letters for people and for the machine, loose in one and strict in the other */
+html[data-type=one]{--serif:"RecS",system-ui,sans-serif;--mono:"RecM",ui-monospace,monospace}
+[data-type=one] body{font-size:16.5px;line-height:1.64}
+[data-type=one] h1{font-weight:640;letter-spacing:-.045em;line-height:1;font-size:clamp(40px,6.4vw,90px)}
+[data-type=one] h1 em{font-weight:600}
+[data-type=one] h2{font-weight:640;letter-spacing:-.035em;line-height:1.08;font-size:clamp(29px,3.5vw,48px)}
+[data-type=one] .lede{font-size:19px;line-height:1.52}
+[data-type=one] .people{font-size:17.5px}
+[data-type=one] .answer{font-weight:600;font-size:19.5px}
+[data-type=one] :is(b,strong){font-weight:680}
+[data-type=one] pre .q{font-size:1em}
+
+/* labels on the figures and small headings: none of the other monos has Martian's width, so they need less spacing */
+html:not([data-type=now]) :is(.lab,.tag,.secno,.slide-label,.versus th,.versus td::before,.spore){letter-spacing:.03em}
+/* code is shown exactly as it is typed */
+:is(pre,code){font-variant-ligatures:none}
