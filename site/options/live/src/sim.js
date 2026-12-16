@@ -117,11 +117,11 @@ void main(){
   float vv = v * (1.0 + 0.06 * wave);
   float thread = smoothstep(0.035, 0.09, vv) * (1.0 - smoothstep(0.1, 0.2, vv));
   float body = smoothstep(mix(0.12, 0.06, fan), mix(0.5, 0.3, fan), vv);
-  vec3 fresh = vec3(0.96, 0.88, 0.48), vein = vec3(0.90, 0.71, 0.12), old = vec3(0.74, 0.51, 0.06);
+  vec3 fresh = vec3(0.52, 0.78, 0.94), vein = vec3(0.16, 0.48, 0.80), old = vec3(0.06, 0.27, 0.58);
   vec3 vc = mix(fresh, vein, smoothstep(0.25, 0.8, vv));
   vc = mix(vc, old, smoothstep(0.35, 0.95, e) * 0.8);
   float rim = smoothstep(0.08, 0.2, vv) * (1.0 - smoothstep(0.22, 0.45, vv));
-  vc = mix(vc, vec3(0.45, 0.32, 0.05), rim * 0.5);
+  vc = mix(vc, vec3(0.03, 0.15, 0.36), rim * 0.5);
   vec3 n = normalize(vec3(-gx * 0.6, gy * 0.6, 1.0));
   float spec = pow(max(dot(n, normalize(vec3(-0.5, 0.6, 0.65))), 0.0), 22.0);
   vc += spec * 0.16 * body;
@@ -129,7 +129,7 @@ void main(){
   float core = smoothstep(0.55, 0.95, vv);
   float va = body * mix(0.78, 0.92, rim) * (1.0 - 0.2 * core) * mix(1.0, 0.75, fan);
   float ta = thread * 0.32 * (1.0 - body);
-  acc = vec4(vec3(0.78, 0.62, 0.18) * ta, ta) + acc * (1.0 - ta);
+  acc = vec4(vec3(0.30, 0.56, 0.80) * ta, ta) + acc * (1.0 - ta);
   acc = vec4(vc * va, va) + acc * (1.0 - va);
   // on a phone the culture passes under the words: hide it there
   // fade over the blurred wall first, so veins thin out before the words instead of being cut off at a ruled line
@@ -337,11 +337,11 @@ const SCENE_DISPLAY = PAGE_DISPLAY
   float dye = clamp(texture(uT, uv).a * 1.2, 0.0, 1.0) * (1.0 - uPulse);
   vec3 fu = mix(vec3(0.86, 0.36, 0.62), vec3(0.66, 0.11, 0.40), smoothstep(0.25, 0.8, vv));
   vc = mix(vc, fu, dye * 0.95);`)
-  .replace('vc = mix(vc, vec3(0.45, 0.32, 0.05), rim * 0.5);', `vc = mix(vc, mix(vec3(0.45, 0.32, 0.05), vec3(0.36, 0.05, 0.20), dye), rim * 0.5);
+  .replace('vc = mix(vc, vec3(0.03, 0.15, 0.36), rim * 0.5);', `vc = mix(vc, mix(vec3(0.03, 0.15, 0.36), vec3(0.36, 0.05, 0.20), dye), rim * 0.5);
   // a pulse of flow running along a vein: brighter than the vein it runs in
   float glow = texture(uG, uv).b * uPulse * smoothstep(0.03, 0.25, vv);
-  vc = mix(vc, vec3(1.0, 0.97, 0.74), glow * 0.85); vc += glow * 0.18;`)
-  .replace('acc = vec4(vec3(0.78, 0.62, 0.18) * ta, ta) + acc * (1.0 - ta);', `// the food people set: pale flakes under the culture
+  vc = mix(vc, vec3(0.84, 0.97, 1.0), glow * 0.85); vc += glow * 0.18;`)
+  .replace('acc = vec4(vec3(0.30, 0.56, 0.80) * ta, ta) + acc * (1.0 - ta);', `// the food people set: pale flakes under the culture
   acc = flakeOver(flakeOver(acc, tp, uGoal, uGoalA), tp, uGoal2, uGoalA2);
   // what withered: the empty husk of a tube, pale inside, a dry brown wall
   vec2 q = px * 1.3;
@@ -349,15 +349,15 @@ const SCENE_DISPLAY = PAGE_DISPLAY
   float gone = 1.0 - smoothstep(0.05, 0.25, vv);
   float fill = smoothstep(0.35, 0.8, dd) * 0.34 * gone;
   float wall2 = smoothstep(0.12, 0.4, dd) * (1.0 - smoothstep(0.4, 0.8, dd)) * 0.32 * gone;
-  acc = vec4(vec3(0.90, 0.85, 0.68) * fill, fill) + acc * (1.0 - fill);
-  acc = vec4(vec3(0.70, 0.60, 0.40) * wall2, wall2) + acc * (1.0 - wall2);
-  acc = vec4(vec3(0.78, 0.62, 0.18) * ta, ta) + acc * (1.0 - ta);`)
+  acc = vec4(vec3(0.82, 0.87, 0.91) * fill, fill) + acc * (1.0 - fill);
+  acc = vec4(vec3(0.50, 0.59, 0.70) * wall2, wall2) + acc * (1.0 - wall2);
+  acc = vec4(vec3(0.30, 0.56, 0.80) * ta, ta) + acc * (1.0 - ta);`)
   .replace(/float under = [^;]*;/, 'float under = 0.0;')
   .replace('vec2 S(vec2 uv){', `vec4 flakeOver(vec4 acc, vec2 tp, vec3 g, float ga){
   if (ga <= 0.0) return acc;
   float gd = length((tp - g.xy) * vec2(1.0, 1.35)) / g.z;
   float fl = (1.0 - smoothstep(0.75, 1.0, gd + 0.08 * vh(tp * 0.9))) * ga;
-  acc = vec4(vec3(0.93, 0.87, 0.70) * fl * 0.85, fl * 0.85) + acc * (1.0 - fl * 0.85);
+  acc = vec4(vec3(0.96, 0.76, 0.36) * fl * 0.85, fl * 0.85) + acc * (1.0 - fl * 0.85);
   float e = fl * 0.25 * smoothstep(0.55, 1.0, gd);
   return vec4(vec3(0.62, 0.52, 0.36) * e, e) + acc * (1.0 - e);
 }

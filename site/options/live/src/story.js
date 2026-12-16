@@ -39,7 +39,7 @@ function storyPaths() {
   ];
   // the delta: what differs from the template, the new way from E down to the goal. It is dyed
   // from the goal back up; then each length is lifted in turn. Where the flow falters the length
-  // mattered and its dye comes back; where nothing changes it is left gold.
+  // mattered and its dye comes back; where nothing changes it is left blue.
   const home = [...P.f3.path.pts, ...P.f3b.path.pts].reverse();
   const D = {
     pts: home, grow: [33.6, 3.0],
