@@ -35,21 +35,22 @@ pub struct Rt<'a> {
     /** what tools called inside checks said, for the files as they were */ looked: BTreeMap<String, (bool, String)>,
     /** what the driver gave each call it made */ pub given: BTreeMap<String, String>, /** calls that failed */ pub flops: Vec<String>, /** words it added to the language */ pub coined: Vec<String>, /** what the goal asks for */ pub aim: String, /** the second author's own last script for each word, whether or not it got in */ pub seconds: BTreeMap<String, (usize, String)>,
     traced: bool, /** the rules this recording was made under; old ones keep theirs */ pub kernel: u64, /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
-    agent: &'a Agent, model: Model, policy: Policy, plan: Value,
+    agent: &'a Agent, model: Model, pub policy: Policy, plan: Value,
     pub msgs: Vec<Value>, pub now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
     /// Outer values that rest on a refused belief whose scope has ended.
     tainted: BTreeMap<String, String>,
     /// What decided that the current code runs at all.
     pub control: Vec<Deps>,
 }
+/// 8: a value already shown in full is not offered for opening.
 /// 7: code that gives two answers to the same question is refused as a word.
 /// 6: the second author keeps their script and may look again when the two differ, and the code of a word can be read.
 /// 5: words can use other words and be replaced by better ones, and the second author is told what the program is for.
 /// 4: what a tool printed when it failed is not evidence either.
 /// 3: a value the driver typed into a tool is not evidence that the tool found it.
 /// 2: a turn's fingerprint covers the tools on offer, and an action's record covers what the tool really does.
-pub const KERNEL: u64 = 7;
-const SMALL: usize = 200;
+pub const KERNEL: u64 = 8;
+pub const SMALL: usize = 200;
 const PAGE: usize = 80;
 const HITS: usize = 25;
 const SYSTEM: &str = "You are the judgement step inside a program. The program tells you which named values exist. \

@@ -210,8 +210,20 @@ pub fn check_reach(tools: &[Tool], vals: impl Iterator<Item = (String, Ty, bool)
 }
 fn yields(b: &[Stmt]) -> bool { b.iter().any(|s| match &s.kind { Kind::Yield(_) => true, Kind::For { body, .. } => yields(body), Kind::If { then, other, .. } => yields(then) || yields(other), _ => false }) }
 
+/// The program without what is in quotes: a question that says "look" does not use a tool called `look`.
+fn unquoted(s: &str) -> String {
+    let (mut out, mut rest) = (String::new(), s);
+    while let Some(i) = rest.find('"') {
+        out += &rest[..i]; rest = &rest[i..];
+        let q = if rest.starts_with("\"\"\"") { "\"\"\"" } else { "\"" };
+        rest = &rest[q.len()..];
+        loop { match (rest.find(q), rest.find('\\')) { (Some(e), Some(b)) if q.len() == 1 && b < e => rest = rest[b + 1..].char_indices().nth(1).map_or("", |(j, _)| &rest[b + 1 + j..]), (Some(e), _) => { rest = &rest[e + q.len()..]; break } _ => return out } }
+    }
+    out + rest
+}
 pub fn check(p: &Program) -> Vec<Diag> {
     let mut d = Checker { out: vec![], tools: &p.tools };
+    let text = unquoted(&crate::syntax::show(&Program { tools: vec![], ..p.clone() }));
     for (i, t) in p.tools.iter().enumerate() {
         let l = t.line;
         if p.tools[..i].iter().any(|u| u.name == t.name) || ["search", "open", "answer"].contains(&t.name.as_str()) || t.name.starts_with("arrive_") || BUILTIN.contains(&t.name.as_str()) { d.add("E-NAME", true, l, format!("the tool name `{}` is taken", t.name), "pick another name") }
@@ -219,6 +231,7 @@ pub fn check(p: &Program) -> Vec<Diag> {
         let uses: Vec<&String> = match &t.body { Body::Run(p) => p.iter().filter_map(|x| if let Part::Ref(r) = x { Some(r) } else { None }).collect(), Body::Replace(_, a, b) => vec![a, b], Body::Write(_, a) => vec![a], Body::Python(_) => t.params.iter().map(|(n, _)| n).collect() };
         if matches!(t.body, Body::Python(_)) && !t.changes.is_empty() { d.add("E-TOOL", true, l, format!("`{}` is code that only looks, so it cannot change files", t.name), "use a command in quotes for a tool that changes things") }
         for u in &uses { if !t.params.iter().any(|(n, _)| n == *u) { d.add("E-NAME", true, l, format!("`{}` uses `{u}`, which it is not given", t.name), "add it to the parameters") } }
+        if t.twin.is_none() && !text.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == t.name) { d.add("W-UNUSED", false, l, format!("nothing can use `{}`: no waypoint lists it and nothing calls it", t.name), "add it to a waypoint with `using`, or drop it") }
         for (n, _) in &t.params { if !uses.contains(&n) { d.add("W-UNUSED", false, l, format!("`{}` ignores `{n}`", t.name), "use it or drop it") } }
         if let Body::Replace(f, ..) | Body::Write(f, _) = &t.body { if !t.changes.contains(f) { d.add("E-TOOL", true, l, format!("`{}` writes {f:?} without saying so", t.name), &format!("add `changes {f:?}`")) } }
     }    for a in &p.agents {

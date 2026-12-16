@@ -361,8 +361,16 @@ impl<'a> Rt<'a> {
             let says = if words.is_empty() { t.says.clone() } else { format!("{} Python can use the words of this language: `import words`, and each call returns what the word prints, as text. There are: {}.", t.says, words.join(", ")) };
             v.push(f(&t.name, &says, Value::Object(t.params.iter().map(|(n, ty)| (n.clone(), schema(ty))).collect()), json!(t.params.iter().map(|p| &p.0).collect::<Vec<_>>())));
         }
+        // Offered a button, a model presses it. So only offer what there is still to see.
+        let (full, words): (Vec<&str>, Vec<&str>) = (self.cells.iter().filter(|c| c.label == Label::Public && !(self.now.told.get(&c.name) == Some(&c.version) && (self.policy == Policy::Eager || c.val.to_string().len() <= crate::run::SMALL))).map(|c| c.name.as_str()).collect(), self.tools.iter().filter(|t| t.twin.is_some()).map(|t| t.name.as_str()).collect());
+        if self.kernel >= 8 {
+            if !full.is_empty() { v.push(f("search", "Find lines of a named value containing some text. Separate alternatives with |.", json!({"name": {"type": "string", "enum": full}, "pattern": {"type": "string"}}), json!(["name", "pattern"]))) }
+            let says = match (full.is_empty(), words.is_empty()) { (true, true) => "", (true, false) => "Show the code of a word. Every value is already shown in full above.", (false, true) => "Show 80 lines of a named value.", _ => "Show 80 lines of a named value, or the code of a word." };
+            if !says.is_empty() { v.push(f("open", says, json!({"name": {"type": "string", "enum": ([full, words].concat())}, "line": {"type": "integer", "description": "first line to show"}}), json!(["name"]))) }
+        } else {
         v.push(f("search", "Find lines of a named value containing some text. Separate alternatives with |.", json!({"name": {"type": "string"}, "pattern": {"type": "string"}}), json!(["name", "pattern"])));
         v.push(f("open", "Show 80 lines of a named value.", json!({"name": {"type": "string"}, "line": {"type": "integer", "description": "first line to show"}}), json!(["name"])));
+        }
         if !ahead.is_empty() { v.push(f("lay", LAY, json!({"before": {"type": "string", "enum": ahead, "description": "the waypoint it has to be reached before"}, "waypoint": {"type": "string"}}), json!(["before", "waypoint"]))) }
         if self.planning { v.push(f("start", "The plan is ready.", json!({}), json!([]))) }
         json!(v)
@@ -913,5 +921,15 @@ mod words {
         let lucky = "print(' '.join({'ash', 'birch', 'cedar', 'dunmore', 'fox', 'gable', 'hollis', 'larch'}))";
         let q = [vec![coin("names", lucky, json!([{"given": ["a.csv"]}]))], idle(9)].concat();
         let (_, _, log) = run(P, &q); assert_eq!((has(&log, "refused word"), has(&log, "coin")), (1, 0)); assert!(log.iter().any(|e| e["event"] == "refused word" && e["why"].as_str().unwrap().contains("depends on luck")));
+    }
+    #[test]
+    fn only_what_is_still_to_see_is_offered() {
+        let p = parse(P).unwrap(); let q = [vec![coin("total", CAREFUL, good()), second(CAREFUL)], idle(3)].concat();
+        let at = |policy, kernel: u64| { let w = crate::world::World::open(&data(), None, vec![], true).unwrap(); let mut r = Rt::new(&p, &p.agents[0], Model::Script(q.clone().into()), policy, Value::Null, w, &[], vec![]).unwrap(); r.kernel = kernel; r.exec().ok(); r.publish(); r.offer(&[], &[], &[], &[]).to_string() };
+        assert!(!at(Policy::Eager, 8).contains("\"search\"") && at(Policy::Eager, 8).contains("Show the code of a word"));
+        assert!(at(Policy::Eager, 7).contains("\"search\""));
+        assert!(!crate::check::check(&p).iter().any(|d| d.msg.contains("nothing can use")));
+        let p = parse(&format!("tool spare() \"look\" = \"true\"\n{P}")).unwrap(); assert!(crate::check::check(&p).iter().any(|d| d.msg.contains("nothing can use `spare`")));
+        let p = parse(&format!("tool spare() \"look\" = \"true\"\n{P}").replace("Total of a.csv?", "Any spare \\\"spare\\\" total?")).unwrap(); assert!(crate::check::check(&p).iter().any(|d| d.msg.contains("nothing can use `spare`")));
     }
 }

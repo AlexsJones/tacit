@@ -22,7 +22,7 @@ PLAIN = LOOK + 'context Books {\n' + FILES + '}\nagent solve(b: Books) {\n    re
 }
 '''
 # Until a word called month_end exists, a check cannot name it. "word" accepts any word, and the runner insists on the name.
-GROW = GROW.replace('printed("month_end", balances)', 'printed("word", balances)')
+GROW = GROW.replace('requires printed("month_end", balances)', 'using look requires printed("word", balances)')
 def put(f, s): os.makedirs(os.path.dirname(f), exist_ok=True); open(f + ".new", "w").write(s); os.replace(f + ".new", f)
 def tacit(*a, **k): return subprocess.run([T, *a], capture_output=True, text=True, **k)
 def events(f): return [json.loads(l) for l in open(f)] if os.path.exists(f) else []
