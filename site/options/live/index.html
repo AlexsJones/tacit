@@ -397,6 +397,9 @@ pre .c{color:#4f5f4a}
 .word-now{display:none!important}
 /* labels stay readable where a vein passes under them */
 .flabels,.flabels *{text-shadow:0 0 2px var(--agar-3),0 0 3px var(--agar-3),0 0 5px var(--agar-3),0 0 8px var(--agar-3)}
+/* pressing and dragging stirs the culture, and must not highlight the words. Code can still be selected and copied */
+body{-webkit-user-select:none;user-select:none}
+#program-src{-webkit-user-select:text;user-select:text}
 
 </style>
 </head>
