@@ -194,10 +194,12 @@ function use(gl, prog, uniforms, textures) {
 }
 
 class Engine {
-  constructor(canvas) {
+  constructor(canvas, progs) {
     const gl = makeGL(canvas); if (!gl) throw new Error('no webgl2 float');
     this.gl = gl; this.canvas = canvas;
     this.vao = gl.createVertexArray();
+    this.seed = (Math.random() * 1e9) >>> 0;
+    if (progs) { this.p = progs; return; }
     const P = (vs, fs) => program(gl, vs, fs);
     this.p = {
       pUpdate: P(VS_FULL, PAGE_UPDATE), pDeposit: P(PAGE_DEPOSIT_VS2, DEPOSIT_FS), pDiffuse: P(VS_FULL, PAGE_DIFFUSE), pDisplay: P(VS_FULL, PAGE_DISPLAY),
@@ -256,6 +258,131 @@ class Engine {
   pageDisplay(o) {
     const gl = this.gl, P = this.page;
     use(gl, this.p.pDisplay, { uD: [P.W, P.H], uView: [o.vw, o.vh], uScroll: o.scroll, uScale: o.scale, uK: o.k, uFront: o.front, uCalm: 0.85, uTime: o.time, uHide: o.hide }, { uT: P.T, uM: P.M });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    this.draw(null, this.canvas.width, this.canvas.height);
+  }
+}
+
+/* ---------------- scene culture ----------------
+   The same walkers, trail and shading as the page, but guided. A guide texture, drawn on the CPU
+   from the story, says where food lies (g), where the culture is starved (r) and where it is
+   stained (b). The walkers find the food and lay the strands themselves; starved strands lose
+   their flow, thin, pale and leave a dry trace (kept in the trail's b channel). */
+const SCENE_UPDATE = GLSL_HEAD + `
+uniform sampler2D uA, uT, uG; uniform vec2 uD, uO;
+uniform float uSA, uRA, uSO, uSS, uThr, uFeed; uniform uint uSeed; uniform int uActive;
+out vec4 o;
+bool blocked(vec2 p){ return p.x < 1.0 || p.y < 1.0 || p.x > uD.x - 1.0 || p.y > uD.y - 1.0; }
+float sens(vec2 p){ if (blocked(p)) return -10.0; vec4 g = texture(uG, p / uD); return texture(uT, p / uD).r + uFeed * g.g - 6.0 * g.r; }
+void main(){
+  ivec2 c = ivec2(gl_FragCoord.xy); vec4 a = texelFetch(uA, c, 0);
+  int id = c.y * textureSize(uA, 0).x + c.x;
+  if (id >= uActive) { o = vec4(a.xyz, -1.0); return; }
+  uint s = hashu(uint(id) * 1664525u + uSeed);
+  if (a.w <= 0.0 || blocked(a.xy) || texture(uG, a.xy / uD).r > 0.6) {
+    for (int i = 0; i < 24; i++) {
+      vec2 p = vec2(rnd(s) * uD.x, rnd(s) * uD.y);
+      vec4 g = texture(uG, p / uD);
+      if (g.r < 0.3 && g.g > 0.04 && (texture(uT, p / uD).r > uThr || g.g > 0.2 || rnd(s) < 0.12)) { o = vec4(p, rnd(s) * 6.2831853, 40.0 + rnd(s) * 220.0); return; }
+    }
+    // nothing found this time: rest a step, and only now and then start again from the source
+    if (rnd(s) > 0.15) { o = vec4(a.xyz, -1.0); return; }
+    vec2 q = uO + (vec2(rnd(s), rnd(s)) - 0.5) * 3.0; o = vec4(q, 1.5707963 + (rnd(s) - 0.5) * 1.2, 30.0 + rnd(s) * 160.0); return;
+  }
+  float h = a.z; vec2 p = a.xy;
+  // a walker that strays from the food tires fast, so the culture keeps to the story's paths
+  vec4 gh = texture(uG, p / uD);
+  float tire = gh.g < 0.015 ? 40.0 : gh.g < 0.035 ? 3.0 : 1.0;
+  vec2 edge = min(p, uD - p);
+  if (min(edge.x, edge.y) < 6.0) tire += 6.0;
+  float F = sens(p + vec2(cos(h), sin(h)) * uSO);
+  float L = sens(p + vec2(cos(h - uSA), sin(h - uSA)) * uSO);
+  float R = sens(p + vec2(cos(h + uSA), sin(h + uSA)) * uSO);
+  float r = rnd(s);
+  if (F >= L && F >= R) {} else if (F < L && F < R) h += (r < 0.5 ? -uRA : uRA); else if (L > R) h -= uRA; else h += uRA;
+  h += (rnd(s) - 0.5) * 0.3;
+  vec2 np = p + vec2(cos(h), sin(h)) * uSS;
+  if (blocked(np)) { h = rnd(s) * 6.2831853; np = p; }
+  o = vec4(np, h, a.w - tire);
+}`;
+const SCENE_DIFFUSE = GLSL_HEAD + `
+uniform sampler2D uT, uG; uniform vec2 uD; uniform float uDecay, uFood, uEst, uMix, uStarve, uDry;
+out vec4 o;
+void main(){
+  vec2 px = 1.0 / uD, uv = gl_FragCoord.xy * px;
+  vec4 c = texture(uT, uv);
+  vec4 b = (texture(uT, uv + px * vec2(0.5, 0.5)) + texture(uT, uv + px * vec2(-0.5, 0.5)) + texture(uT, uv + px * vec2(0.5, -0.5)) + texture(uT, uv + px * vec2(-0.5, -0.5))) * 0.25;
+  vec4 g = texture(uG, uv);
+  // the thin food of a corridor only leads the walkers; richer food (a node, a growing tip) pools
+  float t = mix(c.r, b.r, uMix) * (1.0 - uDecay) + max(g.g - 0.18, 0.0) * uFood * 1.6;
+  t *= 1.0 - g.r * uStarve; t = min(t, 40.0);
+  // where the culture has been, a dry trace stays and fades slowly
+  float v = 1.0 - exp(-t * 0.16);
+  float dry = max(c.b * uDry, v);
+  o = vec4(t, mix(c.g, t, uEst), dry, 1.0);
+}`;
+// the page's own shading, with the ground left to the page and three additions: the stain,
+// the dry trace of what withered, and the goal, a flake of food people set
+const SCENE_DISPLAY = PAGE_DISPLAY
+  .replace('uniform sampler2D uT, uM;', 'uniform sampler2D uT, uM, uG; uniform vec3 uGoal, uGoal2; uniform float uGoalA, uGoalA2;')
+  .replace('float al = (abs(mot - 0.5) * 0.10 + (grain - 0.5) * 0.04) * calm; al = max(al, 0.0);', 'float al = 0.0;')
+  .replace('vc = mix(vc, old, smoothstep(0.35, 0.95, e) * 0.8);', `vc = mix(vc, old, smoothstep(0.35, 0.95, e) * 0.8);
+  float stn = texture(uG, uv).b;
+  vc = mix(vc, vec3(0.70, 0.13, 0.42) * (0.85 + 0.25 * vv), clamp(stn * 1.15, 0.0, 0.92));`)
+  .replace('acc = vec4(vec3(0.78, 0.62, 0.18) * ta, ta) + acc * (1.0 - ta);', `// the food people set: pale flakes under the culture
+  acc = flakeOver(flakeOver(acc, tp, uGoal, uGoalA), tp, uGoal2, uGoalA2);
+  // what withered: a faint dry film where flow used to be, darker at its edge
+  float dz = smoothstep(0.45, 0.85, texture(uT, uv).b);
+  float fa = dz * (1.0 - smoothstep(0.05, 0.25, vv)) * (0.10 + 0.30 * dz * (1.0 - dz) * 4.0);
+  acc = vec4(vec3(0.66, 0.55, 0.30) * fa, fa) + acc * (1.0 - fa);
+  acc = vec4(vec3(0.78, 0.62, 0.18) * ta, ta) + acc * (1.0 - ta);`)
+  .replace(/float under = [^;]*;/, 'float under = 0.0;')
+  .replace('vec2 S(vec2 uv){', `vec4 flakeOver(vec4 acc, vec2 tp, vec3 g, float ga){
+  if (ga <= 0.0) return acc;
+  float gd = length((tp - g.xy) * vec2(1.0, 1.35)) / g.z;
+  float fl = (1.0 - smoothstep(0.75, 1.0, gd + 0.08 * vh(tp * 0.9))) * ga;
+  acc = vec4(vec3(0.93, 0.87, 0.70) * fl * 0.85, fl * 0.85) + acc * (1.0 - fl * 0.85);
+  float e = fl * 0.25 * smoothstep(0.55, 1.0, gd);
+  return vec4(vec3(0.62, 0.52, 0.36) * e, e) + acc * (1.0 - e);
+}
+vec2 S(vec2 uv){`);
+
+class Culture extends Engine {
+  constructor(canvas) {
+    super(canvas, {});
+    const P = (vs, fs) => program(this.gl, vs, fs);
+    this.p = { sUpdate: P(VS_FULL, SCENE_UPDATE), sDeposit: P(PAGE_DEPOSIT_VS2, DEPOSIT_FS), sDiffuse: P(VS_FULL, SCENE_DIFFUSE), sDisplay: P(VS_FULL, SCENE_DISPLAY) };
+  }
+  init(W, H, aw, ah, origin) {
+    const gl = this.gl, old = this.sc;
+    if (old) [old.A, old.B, old.T, old.U, old.G, old.Z].forEach((x) => { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.fb); });
+    const n = aw * ah, a = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { a[i * 4] = origin[0] + (Math.random() - 0.5) * 2; a[i * 4 + 1] = origin[1] + (Math.random() - 0.5) * 2; a[i * 4 + 2] = Math.random() * 6.283; a[i * 4 + 3] = Math.random() * 120; }
+    this.sc = { W, H, n, origin, A: texture(gl, aw, ah, 'agents', a), B: texture(gl, aw, ah, 'agents', a),
+      T: texture(gl, W, H, 'f16', null, gl.LINEAR), U: texture(gl, W, H, 'f16', null, gl.LINEAR),
+      G: texture(gl, W, H, 'u8', null, gl.LINEAR), Z: texture(gl, 1, 1, 'u8', new Uint8Array(4)) };
+    for (const t of [this.sc.T, this.sc.U]) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+  }
+  guide(source) {
+    const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.sc.G.t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  }
+  step(active) {
+    const P = this.sc, p = this.p;
+    use(this.gl, p.sUpdate, { uD: [P.W, P.H], uO: P.origin, uSA: 0.5, uRA: 0.42, uSO: 8.0, uSS: 1.0, uThr: 0.6, uFeed: 2.0, uSeed: this.nextSeed(), uActive: active }, { uA: P.A, uT: P.T, uG: P.G });
+    this.draw(P.B.fb, P.B.w, P.B.h);
+    [P.A, P.B] = [P.B, P.A];
+    use(this.gl, p.sDeposit, { uD: [P.W, P.H], uActive: active, uDep: [1.0, 0, 0, 0], uBase: 0 }, { uA: P.A });
+    this.points(P.T.fb, P.W, P.H, P.n);
+    use(this.gl, p.sDiffuse, { uD: [P.W, P.H], uDecay: 0.09, uFood: 0.9, uEst: 0.006, uMix: 0.4, uStarve: 0.22, uDry: 0.9993 }, { uT: P.T, uG: P.G });
+    this.draw(P.U.fb, P.W, P.H);
+    [P.T, P.U] = [P.U, P.T];
+  }
+  display(o) {
+    const gl = this.gl, P = this.sc;
+    use(gl, this.p.sDisplay, { uD: [P.W, P.H], uView: [o.vw, o.vh], uScroll: 0, uScale: o.scale, uK: o.k, uFront: 1e5, uCalm: 0, uTime: o.time, uHide: 0, uGoal: o.goal, uGoalA: o.goalA, uGoal2: o.goal2, uGoalA2: o.goalA2 }, { uT: P.T, uM: P.Z, uG: P.G });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     this.draw(null, this.canvas.width, this.canvas.height);

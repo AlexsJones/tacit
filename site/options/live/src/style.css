@@ -363,3 +363,17 @@ pre .c{color:#4f5f4a}
   .versus td+td::before{color:var(--ochre)}
 }
 @media (min-width:960px){.program{grid-template-columns:minmax(0,420px) minmax(0,1fr)}.slide{max-width:700px;margin-right:0}}
+
+/* the figures in sections 1 and 2: the same culture, in two panels side by side */
+.cfig{margin:26px 0 30px;position:relative}
+.cstage{position:relative;width:100%;aspect-ratio:210/100}
+.cstage canvas,.cstage .still{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cstage .still{object-fit:contain;display:none}
+.cstage.static .still{display:block}.cstage.static canvas{display:none}
+.cstage .vessels i{position:absolute;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(29,22,48,.16),inset 0 0 24px rgba(255,255,250,.5);background:rgba(244,245,236,.35)}
+.cfig .flabels{position:relative;inset:auto;display:grid;grid-template-columns:1fr 1fr;column-gap:16px;margin-top:8px}
+.cfig .lab{position:static;transform:none;white-space:normal;text-align:center;line-height:1.4}
+@media (max-width:699px){
+  .cfig{margin-left:calc(8px - var(--gut));margin-right:calc(8px - var(--gut))}
+  .cfig .flabels{column-gap:10px;padding:0 8px}
+}

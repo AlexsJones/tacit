@@ -36,6 +36,14 @@
   <p>People solved this long ago. We put what we learn into words, and the next person starts with them. Agents have no place like that of their own. They borrow ours: prose, which is easy to misread, and code, which was made for telling a machine every step.</p>
   <p>Tacit gives them one. It has words for the things agents deal with:</p>
   <ul class="tests"><li><b>A goal:</b> what people want, and what counts as reaching it.</li><li><b>A waypoint:</b> a place worth reaching on the way. The agent chooses how to get there.</li><li><b>A word:</b> something an agent worked out once and never has to work out again.</li><li><b>A reason:</b> what each answer rests on.</li></ul>
+  <figure class="cfig fade-fig" id="fade-fig" role="img" aria-label="Two panels of slime mould, each growing from a source at the top to food at the bottom. On the left, each strand reaches the food and fades, so the next one starts from nothing and wanders a new way. On the right, the first path stays, and each next strand runs along it, faster and fuller.">
+    <div class="cstage">
+      <img class="still" alt="">
+      <canvas aria-hidden="true"></canvas>
+      
+    </div>
+    <div class="flabels" aria-hidden="true"></div>
+  </figure>
 </section>
 <div class="band" aria-hidden="true"></div>
 
@@ -44,15 +52,42 @@
   <h2 id="h-python">Why not Python and 10,000 agents?</h2>
   <p class="answer">Because 10,000 agents give you 10,000 attempts. They do not give you one thing learned.</p>
   <p>Python is excellent, and Tacit uses it. But a Python script says <i>how</i> to do something. It does not say what the goal was, which parts were a model's judgement, or why one script did better than another.</p>
+  <figure class="cfig pool-fig" id="pool-fig" role="img" aria-label="Two round dishes with the same five strands of slime mould. In the left dish each strand grows alone; one finds food, and one by one they all dry up. In the right dish the same strands are joined into one body, and when one finds food the whole network thickens towards it.">
+    <div class="cstage">
+      <img class="still" alt="">
+      <div class="vessels" aria-hidden="true"></div>
+      <canvas aria-hidden="true"></canvas>
+      
+    </div>
+    <div class="flabels" aria-hidden="true"></div>
+  </figure>
   <div class="versus"><table><thead><tr><th scope="col">10,000 agents with Python</th><th scope="col">10,000 agents with Tacit</th></tr></thead><tbody><tr><td data-h="Python">10,000 scripts, each with its own shape</td><td data-h="Tacit">10,000 versions of one language</td></tr><tr><td data-h="Python">You can keep the best answer</td><td data-h="Tacit">You can keep what made it the best</td></tr><tr><td data-h="Python">Two scripts are hard to compare</td><td data-h="Tacit">Two versions differ by a short, exact list</td></tr><tr><td data-h="Python">A good idea stays in the script that had it</td><td data-h="Tacit">A good part can be moved into another version</td></tr><tr><td data-h="Python">The next 10,000 start from nothing</td><td data-h="Tacit">The next 10,000 start from what worked</td></tr></tbody></table></div>
   <p class="lucky">More agents buy more tries. A shared language is what lets the tries add up.</p>
 </section>
 <div class="band" aria-hidden="true"></div>
 
-<section id="evolves" class="ref" aria-labelledby="h-evolves" data-wall>
-  <p class="secno">3</p>
-  <h2 id="h-evolves">How the language evolves</h2>
-  <ol class="acts"><li><b>A template.</b> Every agent starts from the same small language: waypoints on the way to a goal that people set.</li><li><b>Agents change it.</b> They add a waypoint, rewrite one, or make a new word. Good versions fork, and each fork changes again.</li><li><b>The outcome decides.</b> Fresh agents use each version on work nobody has seen. Versions that reach the right answer more often are fed. The rest wither.</li><li><b>One arrives.</b> After many generations, one version reaches the goal more often than the template did.</li><li><b>The delta.</b> Compare it with the template. Take each difference away, and see whether the outcome suffers. What is left shows how it got there, and the next swarm starts with it.</li></ol>
+<section id="evolves" class="scene word" aria-labelledby="h-evolves">
+  <div class="scene-head" data-wall>
+    <p class="secno">3</p>
+    <h2 id="h-evolves">How the language evolves</h2>
+  </div>
+  <div class="word-stage">
+    <div class="word-pin" id="word-pin">
+      <figure class="word-fig" id="word-fig" role="img" aria-label="A culture of slime mould that follows the steps. It grows from one source at the top towards a goal at the bottom, through two waypoints that swell as it feeds. It forks, and the forks fork again. The weak forks lose their flow and dry up; the strong ones thicken. One reaches the goal and swells. Its path is then stained back to the source, and parts of the stain are lifted away in turn: where a part mattered the flow falters, and where it did not, nothing changes.">
+        <img class="still" alt="">
+        <canvas id="word-canvas" aria-hidden="true"></canvas>
+        <div class="flabels" id="word-labels" aria-hidden="true"></div>
+      </figure>
+      <p class="word-now" id="word-now" aria-hidden="true"></p>
+    </div>
+    <ol class="word-steps" id="word-steps">
+      <li data-act="0" data-wall><p><b>A template.</b> Every agent starts from the same small language: waypoints on the way to a goal that people set.</p></li>
+      <li data-act="1" data-wall><p><b>Agents change it.</b> They add a waypoint, rewrite one, or make a new word. Good versions fork, and each fork changes again.</p></li>
+      <li data-act="2" data-wall><p><b>The outcome decides.</b> Fresh agents use each version on work nobody has seen. Versions that reach the right answer more often are fed. The rest wither.</p></li>
+      <li data-act="3" data-wall><p><b>One arrives.</b> After many generations, one version reaches the goal more often than the template did.</p></li>
+      <li data-act="4" data-wall><p><b>The delta.</b> Compare it with the template. Take each difference away, and see whether the outcome suffers. What is left shows how it got there, and the next swarm starts with it.</p></li>
+    </ol>
+  </div>
 </section>
 <div class="band" aria-hidden="true"></div>
 

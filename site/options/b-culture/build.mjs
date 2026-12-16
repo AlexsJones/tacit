@@ -40,10 +40,12 @@ const groups = md.split(/^## /m).slice(1).map((g) => {
     if (!m) throw new Error('principle did not parse: ' + l);
     return { n: m[1], title: m[2], text: m[3], without: m[4], status: m[5] };
   });
-  return { title: title.trim(), items };
+  // BRIEF-3: agreement no longer decides anything, so the principle that rests on it is left out
+  return { title: title.trim(), items: items.filter((it) => !/^Agreement counts/.test(it.title)) };
 });
+{ let k = 0; for (const g of groups) for (const it of g.items) it.n = String(++k); }
 const lawCount = groups.reduce((n, g) => n + g.items.length, 0);
-if (lawCount !== 10) throw new Error('expected 10 principles, found ' + lawCount);
+if (lawCount !== 9) throw new Error('expected 9 principles, found ' + lawCount);
 const statusClass = (t) => /^Holds in the prototype$/.test(t) ? 'holds' : /^Holds/.test(t) ? 'holds part' : /^Measured/.test(t) ? 'meas' : 'new';
 const principles = groups.map((g) => `  <div class="law-group"><h3 class="group">${inline(g.title)}</h3>\n  <ol class="laws" start="${g.items[0].n}">\n` + g.items.map((it) =>
   `    <li><details open><summary><span class="no" aria-hidden="true">${it.n.padStart(2, '0')}</span><span class="lt">${inline(it.title)}</span><span class="today ${statusClass(it.status)}">${inline(it.status)}</span></summary><p>${inline(it.text)}</p><p class="without">${inline(it.without)}</p></details></li>`).join('\n') + '\n  </ol></div>').join('\n');
@@ -51,7 +53,7 @@ const principles = groups.map((g) => `  <div class="law-group"><h3 class="group"
 const specimen = readFileSync(src('specimen.json'), 'utf8');
 JSON.parse(specimen);
 
-const js = ['sim.js', 'strand.js', 'cpu.js', 'word.js', 'grew.js', 'dish.js', 'main.js'].map((f) => readFileSync(src(f), 'utf8')).join('\n;\n');
+const js = ['sim.js', 'path.js', 'cpu.js', 'story.js', 'main.js'].map((f) => readFileSync(src(f), 'utf8')).join('\n;\n');
 
 let html = readFileSync(src('template.html'), 'utf8');
 html = html
@@ -59,7 +61,6 @@ html = html
   .replace('/*CSS*/', () => readFileSync(src('style.css'), 'utf8'))
   .replace('<!--PROGRAM-->', () => highlight(program))
   .replace('<!--PRINCIPLES-->', () => principles)
-  .replace('<!--SPECIMEN-->', () => specimen.replace(/</g, '\\u003c'))
   .replace('//JS', () => '(()=>{"use strict";\n' + js.replace(/<\/script/gi, '<\\/script') + '\n})();');
 if (/<!--[A-Z]+-->|\/\*FONTS\*\/|\/\*CSS\*\//.test(html)) throw new Error('unfilled placeholder');
 if (/(src|href)=["']https?:/i.test(html) || /url\(\s*['"]?https?:/i.test(html)) throw new Error('outside request found');

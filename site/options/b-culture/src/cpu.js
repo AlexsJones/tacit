@@ -1,5 +1,5 @@
-// cpu.js: with no usable WebGL there is no page culture, but the life of a word and the dish
-// are drawn on 2D canvases and still play. This runs them, and rests when nothing changes.
+// cpu.js: with no usable WebGL there is no culture to run. Scene 1 then shows stills of it, made
+// beforehand, with its labels in step. This runs that, and rests when nothing changes.
 function stillLoop(scenes) {
   document.documentElement.classList.add('still');
   let running = false, last = 0;

@@ -293,7 +293,7 @@ void main(){
   float h = a.z; vec2 p = a.xy;
   // a walker that strays from the food tires fast, so the culture keeps to the story's paths
   vec4 gh = texture(uG, p / uD);
-  float tire = gh.g < 0.015 ? 8.0 : gh.g < 0.035 ? 2.0 : 1.0;
+  float tire = gh.g < 0.015 ? 40.0 : gh.g < 0.035 ? 3.0 : 1.0;
   vec2 edge = min(p, uD - p);
   if (min(edge.x, edge.y) < 6.0) tire += 6.0;
   float F = sens(p + vec2(cos(h), sin(h)) * uSO);
@@ -314,7 +314,8 @@ void main(){
   vec4 c = texture(uT, uv);
   vec4 b = (texture(uT, uv + px * vec2(0.5, 0.5)) + texture(uT, uv + px * vec2(-0.5, 0.5)) + texture(uT, uv + px * vec2(0.5, -0.5)) + texture(uT, uv + px * vec2(-0.5, -0.5))) * 0.25;
   vec4 g = texture(uG, uv);
-  float t = mix(c.r, b.r, uMix) * (1.0 - uDecay) + g.g * uFood;
+  // the thin food of a corridor only leads the walkers; richer food (a node, a growing tip) pools
+  float t = mix(c.r, b.r, uMix) * (1.0 - uDecay) + max(g.g - 0.18, 0.0) * uFood * 1.6;
   t *= 1.0 - g.r * uStarve; t = min(t, 40.0);
   // where the culture has been, a dry trace stays and fades slowly
   float v = 1.0 - exp(-t * 0.16);
@@ -324,22 +325,28 @@ void main(){
 // the page's own shading, with the ground left to the page and three additions: the stain,
 // the dry trace of what withered, and the goal, a flake of food people set
 const SCENE_DISPLAY = PAGE_DISPLAY
-  .replace('uniform sampler2D uT, uM;', 'uniform sampler2D uT, uM, uG; uniform vec3 uGoal; uniform float uGoalA;')
+  .replace('uniform sampler2D uT, uM;', 'uniform sampler2D uT, uM, uG; uniform vec3 uGoal, uGoal2; uniform float uGoalA, uGoalA2;')
   .replace('float al = (abs(mot - 0.5) * 0.10 + (grain - 0.5) * 0.04) * calm; al = max(al, 0.0);', 'float al = 0.0;')
   .replace('vc = mix(vc, old, smoothstep(0.35, 0.95, e) * 0.8);', `vc = mix(vc, old, smoothstep(0.35, 0.95, e) * 0.8);
   float stn = texture(uG, uv).b;
   vc = mix(vc, vec3(0.70, 0.13, 0.42) * (0.85 + 0.25 * vv), clamp(stn * 1.15, 0.0, 0.92));`)
-  .replace('acc = vec4(vec3(0.78, 0.62, 0.18) * ta, ta) + acc * (1.0 - ta);', `// the food people set: a pale flake under the culture
-  float gd = length((tp - uGoal.xy) * vec2(1.0, 1.35)) / uGoal.z;
-  float flake = (1.0 - smoothstep(0.75, 1.0, gd + 0.08 * vh(tp * 0.9))) * uGoalA;
-  acc = vec4(vec3(0.93, 0.87, 0.70) * flake * 0.85, flake * 0.85) + acc * (1.0 - flake * 0.85);
-  acc = vec4(vec3(0.62, 0.52, 0.36) * flake * 0.25 * smoothstep(0.55, 1.0, gd), flake * 0.25 * smoothstep(0.55, 1.0, gd)) + acc * (1.0 - flake * 0.25 * smoothstep(0.55, 1.0, gd));
+  .replace('acc = vec4(vec3(0.78, 0.62, 0.18) * ta, ta) + acc * (1.0 - ta);', `// the food people set: pale flakes under the culture
+  acc = flakeOver(flakeOver(acc, tp, uGoal, uGoalA), tp, uGoal2, uGoalA2);
   // what withered: a faint dry film where flow used to be, darker at its edge
   float dz = smoothstep(0.45, 0.85, texture(uT, uv).b);
-  float fa = dz * (1.0 - smoothstep(0.05, 0.25, vv)) * (0.10 + 0.30 * dz * (1.0 - dz) * 4.0);
+  float fa = dz * (1.0 - smoothstep(0.05, 0.25, vv)) * (0.17 + 0.30 * dz * (1.0 - dz) * 4.0);
   acc = vec4(vec3(0.66, 0.55, 0.30) * fa, fa) + acc * (1.0 - fa);
   acc = vec4(vec3(0.78, 0.62, 0.18) * ta, ta) + acc * (1.0 - ta);`)
-  .replace(/float under = [^;]*;/, 'float under = 0.0;');
+  .replace(/float under = [^;]*;/, 'float under = 0.0;')
+  .replace('vec2 S(vec2 uv){', `vec4 flakeOver(vec4 acc, vec2 tp, vec3 g, float ga){
+  if (ga <= 0.0) return acc;
+  float gd = length((tp - g.xy) * vec2(1.0, 1.35)) / g.z;
+  float fl = (1.0 - smoothstep(0.75, 1.0, gd + 0.08 * vh(tp * 0.9))) * ga;
+  acc = vec4(vec3(0.93, 0.87, 0.70) * fl * 0.85, fl * 0.85) + acc * (1.0 - fl * 0.85);
+  float e = fl * 0.25 * smoothstep(0.55, 1.0, gd);
+  return vec4(vec3(0.62, 0.52, 0.36) * e, e) + acc * (1.0 - e);
+}
+vec2 S(vec2 uv){`);
 
 class Culture extends Engine {
   constructor(canvas) {
@@ -375,7 +382,7 @@ class Culture extends Engine {
   }
   display(o) {
     const gl = this.gl, P = this.sc;
-    use(gl, this.p.sDisplay, { uD: [P.W, P.H], uView: [o.vw, o.vh], uScroll: 0, uScale: o.scale, uK: o.k, uFront: 1e5, uCalm: 0, uTime: o.time, uHide: 0, uGoal: o.goal, uGoalA: o.goalA }, { uT: P.T, uM: P.Z, uG: P.G });
+    use(gl, this.p.sDisplay, { uD: [P.W, P.H], uView: [o.vw, o.vh], uScroll: 0, uScale: o.scale, uK: o.k, uFront: 1e5, uCalm: 0, uTime: o.time, uHide: 0, uGoal: o.goal, uGoalA: o.goalA, uGoal2: o.goal2, uGoalA2: o.goalA2 }, { uT: P.T, uM: P.Z, uG: P.G });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     this.draw(null, this.canvas.width, this.canvas.height);

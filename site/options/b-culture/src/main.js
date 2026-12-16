@@ -3,12 +3,6 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = $('#culture');
-const COLONIES = [
-  { name: 'mould yellow', rgb: [222, 172, 22], css: '#d9a90f' },
-  { name: 'methylene blue', rgb: [47, 95, 168], css: '#2f5fa8' },
-  { name: 'malachite green', rgb: [31, 128, 84], css: '#1f8054' },
-  { name: 'crystal violet', rgb: [106, 63, 160], css: '#6a3fa0' },
-];
 const phone = () => document.documentElement.clientWidth < 700;
 
 /* ---------- layout: walls where words sit ---------- */
@@ -16,7 +10,7 @@ function measure() {
   const vw = document.documentElement.clientWidth, docH = Math.ceil(document.documentElement.scrollHeight), sy = scrollY;
   const walls = [];
   const page = (r) => ({ x: r.left, y: r.top + sy, w: r.width, h: r.height });
-  for (const el of $$('[data-wall], .readout, .dish-fig figcaption')) { const r = el.getBoundingClientRect(); if (r.width && r.height) walls.push(page(r)); }
+  for (const el of $$('[data-wall], .readout')) { const r = el.getBoundingClientRect(); if (r.width && r.height) walls.push(page(r)); }
   // the spore's label: an oval, so the network curves round it and never boxes it in
   const sb = $('.spore b').getBoundingClientRect(); walls.push(Object.assign(page(sb), { oval: true }));
   // scene 1 has its own organism: keep the page's network out of the whole column the figure is pinned in
@@ -25,9 +19,7 @@ function measure() {
   walls.push({ x: pin.left, y: stage.top + sy, w: phone() ? pin.width : document.documentElement.clientWidth - pin.left + 40, h: stage.height });
   const ino = $('#spore i').getBoundingClientRect();
   const origin = { x: ino.left + ino.width / 2, y: ino.top + sy + ino.height / 2 };
-  const d = $('#dish').getBoundingClientRect();
-  const dish = { x: d.left + d.width * (140 / 280), y: d.top + sy + d.height * (120 / 240), r: d.width * (100 / 280) };
-  return { vw, docH, walls, origin, dish };
+  return { vw, docH, walls, origin };
 }
 function drawMask(L, W, H, s) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -59,7 +51,6 @@ function drawMask(L, W, H, s) {
     x.fill();
   };
   for (const r of L.walls) shape(r, pad);
-  x.beginPath(); x.arc(L.dish.x / s, L.dish.y / s, (L.dish.r + 10) / s, 0, Math.PI * 2); x.fill();
   x.globalCompositeOperation = 'lighter';
   x.filter = `blur(${Math.round(30 / s)}px)`; x.fillStyle = 'rgb(0,0,160)';
   for (const r of L.walls) shape(r, 24);
@@ -96,14 +87,12 @@ function copyButton() {
 const fmt = (n) => n.toLocaleString('en-GB').replace(/,/g, ' ');
 function boot() {
   plates(); copyButton();
-  const data = JSON.parse($('#specimen').textContent);
-  new Grew(data);
   // principles: open on a wide screen, folded on a phone
   const lawsOpen = () => $$('.laws details').forEach((d) => { d.open = !phone(); });
   lawsOpen(); addEventListener('resize', lawsOpen);
 
-  // scenes 1 and 3 draw on 2D canvases and need no graphics card
-  const word = new WordScene($('#word-fig'), $('#word-canvas'), $('#word-labels'), $('#word-now'));
+  // scene 1 is a culture of its own, guided along the story; without WebGL it shows stills of it
+  const word = new StoryScene($('#word-fig'), $('#word-canvas'), $('#word-labels'), $('#word-now'));
   const wordSteps = $$('#word-steps li');
   function wordAct() {
     // on a phone a step starts as soon as its words come out from under the picture, so the two are read together
@@ -113,22 +102,15 @@ function boot() {
     word.setAct(k, RM);
   }
   function wordVisible() { const r = $('#word-pin').getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }
-  const dish = new DishScene();
-  window.__scenes = { word, dish }; // read by check.mjs, which steps through every state
-  function dishVisible() { const r = $('#dish').getBoundingClientRect(); return r.bottom > -40 && r.top < innerHeight + 40; }
+  window.__scenes = { word }; // read by check.mjs, which steps through every state
   function scenes(dt, now) {
     let busy = false;
     if (wordVisible()) { wordAct(); if (word.frame(RM ? 0 : dt / 1000, now)) busy = true; }
-    if (dishVisible()) {
-      if (dish.state === 'idle') { dish.start(); if (RM) dish.finish(); }
-      if (dish.frame(RM ? 0 : dt / 1000, now)) busy = true;
-    }
     return busy && !RM;
   }
   let kick = () => {};
   $('#word-again').addEventListener('click', () => { word.replay(); if (RM) word.setAct(word.act, true); kick(); });
-  $('#regrow').addEventListener('click', () => { dish.start(); if (RM) dish.finish(); kick(); });
-  let rz2; addEventListener('resize', () => { clearTimeout(rz2); rz2 = setTimeout(() => { word.size(); dish.size(); kick(); }, 200); });
+  let rz2; addEventListener('resize', () => { clearTimeout(rz2); rz2 = setTimeout(() => { word.size(); kick(); }, 200); });
 
   let engine = null;
   try { engine = new Engine(canvas); } catch (err) { console.warn('culture: still picture', err.message); }
@@ -211,7 +193,7 @@ function boot() {
     if (RM) { if (!running) { running = true; requestAnimationFrame((now) => { running = false; scenes(0, now); if (!lost) render(scrollY, 0); }); } return; }
     if (!running) { running = true; requestAnimationFrame(frame); }
   };
-  window.__culture.stats = () => ({ qi, ema, steps, frames: frames.slice(), front, target, W, H, s, state: dish.state, f32: engine.gl.__f32, act: word.act });
+  window.__culture.stats = () => ({ qi, ema, steps, frames: frames.slice(), front, target, W, H, s, f32: engine.gl.__f32, act: word.act });
   window.__culture.resetFrames = () => { frames = []; };
 
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
@@ -226,7 +208,7 @@ function boot() {
   addEventListener('keydown', wake);
   let rz, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth === lastW && Math.abs(document.documentElement.scrollHeight - L.docH) < 40) { resize(); kick(); return; } lastW = innerWidth; const keep = Math.ceil(document.documentElement.clientWidth / s) === W; setup(keep); kick(); }, 220); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; kick(); } });
-  if (document.fonts) document.fonts.ready.then(() => { setup(true); word.size(); dish.size(); kick(); });
+  if (document.fonts) document.fonts.ready.then(() => { setup(true); word.size(); kick(); });
 
   if (RM) {
     canvas.style.visibility = 'hidden';

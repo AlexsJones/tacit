@@ -30,14 +30,19 @@ const highlight = (code) => code.split('\n').map((line) => {
   }).join('');
 }).join('\n');
 
-const js = ['sim.js', 'path.js', 'cpu.js', 'main.js'].map((f) => readFileSync(src(f), 'utf8')).join('\n;\n');
+const js = ['sim.js', 'path.js', 'cpu.js', 'story.js', 'scenes.js', 'main.js'].map((f) => readFileSync(src(f), 'utf8')).join('\n;\n');
+
+// stills of the figures, made beforehand (scratch stills.mjs), shown with no WebGL or with reduced motion
+const stillsFile = join(here, 'stills.json');
+let stills = '{}';
+try { stills = readFileSync(stillsFile, 'utf8'); } catch { console.warn('no stills.json: figures have no still'); }
 
 let html = readFileSync(src('template.html'), 'utf8');
 html = html
   .replace('/*FONTS*/', () => fonts)
   .replace('/*CSS*/', () => readFileSync(src('style.css'), 'utf8'))
   .replace('<!--PROGRAM-->', () => highlight(program))
-  .replace('//JS', () => '(()=>{"use strict";\n' + js.replace(/<\/script/gi, '<\\/script') + '\n})();');
+  .replace('//JS', () => 'window.__STILLS=' + stills + ';\n(()=>{"use strict";\n' + js.replace(/<\/script/gi, '<\\/script') + '\n})();');
 if (/<!--[A-Z]+-->|\/\*FONTS\*\/|\/\*CSS\*\//.test(html)) throw new Error('unfilled placeholder');
 if (/(src|href)=["']https?:/i.test(html) || /url\(\s*['"]?https?:/i.test(html)) throw new Error('outside request found');
 writeFileSync(join(here, 'index.html'), html);

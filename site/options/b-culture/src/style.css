@@ -68,6 +68,9 @@ code{font-size:.8em;color:var(--violet);font-weight:500;overflow-wrap:anywhere}
 .word-pin::after{content:"";position:absolute;left:0;right:0;bottom:-21px;height:20px;background:linear-gradient(var(--pin),rgba(231,234,223,0));pointer-events:none}
 .word-fig{position:relative;margin:0;flex:1;min-height:0;width:100%}
 .word-fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.word-fig .still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none}
+.word-fig.static .still{display:block}.word-fig.static canvas{display:none}
+.word-steps .now-tag{margin:0 0 10px}
 .word-now{display:none;margin:2px var(--gut) 0;font:500 10.5px/1.25 var(--mono);font-stretch:87.5%;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);min-height:14px;text-align:center}
 .word-steps{list-style:none;margin:0;padding:0 var(--gut);counter-reset:w}
 .word-steps li{min-height:56svh;padding:6px 0 40px;position:relative;color:var(--ink-2);transition:color .4s}
