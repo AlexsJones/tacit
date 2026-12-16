@@ -34,7 +34,7 @@ fn block_refs(b: &[Stmt], out: &mut Vec<String>) {
 fn all(e: &Expr) -> Vec<String> { let mut v = vec![]; refs(e, &mut v); v }
 
 #[derive(Clone)]
-struct Scope { ty: HashMap<String, Ty>, secret: HashSet<String>, /** tools, if the program has any */ tools: HashSet<String> }
+struct Scope { ty: HashMap<String, Ty>, secret: HashSet<String>, /** tools, if the program has any */ tools: HashSet<String>, /** tools a check may call here, and what they take */ looks: HashMap<String, Vec<Ty>> }
 impl Scope {
     fn infer(&self, e: &Expr, hint: Option<&Ty>) -> Result<Ty, (&'static str, String)> {
         for r in all(e) { if !self.ty.contains_key(&r) { return Err(("E-NAME", format!("`{r}` is not declared here"))) } }
@@ -53,6 +53,12 @@ impl Scope {
                     self.infer(x, None)?;
                     return Ok(Ty::Bool);
                 }
+                if let Some(want) = self.looks.get(f).cloned() {
+                    if a.len() != want.len() { return Err(("E-TYPE", format!("`{f}` takes {} argument(s), got {}", want.len(), a.len()))) }
+                    for (x, w) in a.iter().zip(&want) { let t = self.infer(x, None)?; if !same(&t, w) { return Err(("E-TYPE", format!("`{f}` expects {w}, got {t}"))) } }
+                    return Ok(Ty::Text);
+                }
+                if self.tools.contains(f) { return Err(("E-TOOL", format!("`{f}` cannot be called here. A tool that only looks can be called inside a waypoint's checks, or can fill a context field"))) }
                 // Looking for nothing finds nothing, so no answer could ever pass.
                 if ["contains", "mentions", "grep", "printed"].contains(&f.as_str()) { if let Some(Expr::Str(p)) = a.get(1) { if p.iter().all(|x| matches!(x, Part::Lit(l) if l.trim().is_empty())) { return Err(("E-NEVER", format!("`{f}` with blank text can never succeed"))) } } }
                 let (want, ret): (&[Ty], Ty) = match f.as_str() {
@@ -108,6 +114,7 @@ impl Checker<'_> {
             if let Err((k, m)) = inner.infer(&Expr::Ask(p.says.clone()), None) { self.add(k, true, l, m, "name a value, or a waypoint this one comes `after`") }
             if let Some(r) = inner.secret_in(&Expr::Ask(p.says.clone())) { self.add("E-SECRET", true, l, format!("`{r}` is secret and would be sent to a model"), "drop the reference") }
             if let Some(t) = &p.ty { inner.ty.insert(p.name.clone(), t.clone()); }
+            inner.looks = self.tools.iter().filter(|t| t.looks()).map(|t| (t.name.clone(), t.params.iter().map(|x| x.1.clone()).collect())).collect();
             for c in &p.checks {
                 match inner.infer(&c.expr, None) { Err((k, m)) => self.add(k, true, l, m, ""), Ok(Ty::Bool) => {}, Ok(t) => self.add("E-TYPE", true, l, format!("check `{}` is {t}, not Bool", c.src), "") }
                 if let Some(r) = inner.secret_in(&c.expr) { self.add("E-SECRET", true, l, format!("what is accepted would reveal `{r}`, which is secret"), "check against something public") }
@@ -194,7 +201,7 @@ pub fn before(points: &[Point], name: &str) -> HashSet<String> {
 }
 /// Would this set of waypoints still be sound with one added, changed or dropped? Asked of a program while it runs.
 pub fn check_reach(tools: &[Tool], vals: impl Iterator<Item = (String, Ty, bool)>, goal: &str, within: u32, points: &[Point]) -> Vec<Diag> {
-    let mut s = Scope { ty: HashMap::new(), secret: HashSet::new(), tools: tools.iter().map(|t| t.name.clone()).collect() };
+    let mut s = Scope { ty: HashMap::new(), secret: HashSet::new(), tools: tools.iter().map(|t| t.name.clone()).collect(), looks: HashMap::new() };
     for (n, t, sec) in vals { if sec { s.secret.insert(n.clone()); } s.ty.insert(n, t); }
     let mut d = Checker { out: vec![], tools };
     d.reach(0, goal, within, points, &mut s, At::default());
@@ -206,7 +213,7 @@ pub fn check(p: &Program) -> Vec<Diag> {
     let mut d = Checker { out: vec![], tools: &p.tools };
     for (i, t) in p.tools.iter().enumerate() {
         let l = t.line;
-        if p.tools[..i].iter().any(|u| u.name == t.name) || ["search", "open", "answer"].contains(&t.name.as_str()) || t.name.starts_with("arrive_") { d.add("E-NAME", true, l, format!("the tool name `{}` is taken", t.name), "pick another name") }
+        if p.tools[..i].iter().any(|u| u.name == t.name) || ["search", "open", "answer"].contains(&t.name.as_str()) || t.name.starts_with("arrive_") || BUILTIN.contains(&t.name.as_str()) { d.add("E-NAME", true, l, format!("the tool name `{}` is taken", t.name), "pick another name") }
         for c in &t.changes { if !crate::world::inside(c) { d.add("E-TOOL", true, l, format!("`{}` would change {c:?}, which is outside the workspace", t.name), "use a path inside it") } }
         let uses: Vec<&String> = match &t.body { Body::Run(p) => p.iter().filter_map(|x| if let Part::Ref(r) = x { Some(r) } else { None }).collect(), Body::Replace(_, a, b) => vec![a, b], Body::Write(_, a) => vec![a], Body::Python(_) => t.params.iter().map(|(n, _)| n).collect() };
         if matches!(t.body, Body::Python(_)) && !t.changes.is_empty() { d.add("E-TOOL", true, l, format!("`{}` is code that only looks, so it cannot change files", t.name), "use a command in quotes for a tool that changes things") }
@@ -215,7 +222,7 @@ pub fn check(p: &Program) -> Vec<Diag> {
         if let Body::Replace(f, ..) | Body::Write(f, _) = &t.body { if !t.changes.contains(f) { d.add("E-TOOL", true, l, format!("`{}` writes {f:?} without saying so", t.name), &format!("add `changes {f:?}`")) } }
     }    for a in &p.agents {
         let Some(c) = p.contexts.iter().find(|c| c.name == a.ctx) else { d.add("E-NAME", true, 0, format!("no context `{}`", a.ctx), "declare it with `context`"); continue };
-        let mut s = Scope { ty: HashMap::new(), secret: HashSet::new(), tools: p.tools.iter().map(|t| t.name.clone()).collect() };
+        let mut s = Scope { ty: HashMap::new(), secret: HashSet::new(), tools: p.tools.iter().map(|t| t.name.clone()).collect(), looks: HashMap::new() };
         for f in &c.fields {
             // A tool in a field is a sensor: it may look, but not touch.
             if let Expr::Call(n, args) = &f.init { if let Some(t) = p.tools.iter().find(|t| t.name == *n) {

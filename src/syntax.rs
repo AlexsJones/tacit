@@ -47,6 +47,12 @@ pub enum Body { Run(Vec<Part>), Replace(String, String, String), Write(String, S
 /// `changes` is the whole of what it may alter. Everything else is read-only to it, and it has no network.
 #[derive(Clone, Debug)]
 pub struct Tool { pub name: String, pub params: Vec<(String, Ty)>, pub says: String, pub changes: Vec<String>, pub approval: bool, pub body: Body, pub line: usize }
+impl Tool {
+    /// It can be called inside a check: it only looks, and needs nobody's approval.
+    pub fn looks(&self) -> bool { self.changes.is_empty() && !self.approval && matches!(self.body, Body::Run(_) | Body::Python(_)) && !BUILTIN.contains(&self.name.as_str()) }
+}
+/// Names with a fixed meaning. No tool can take one over.
+pub const BUILTIN: [&str; 16] = ["file", "grep", "first", "last", "words", "rows", "contains", "mentions", "like", "lines", "printed", "asked", "committed", "attempts", "settled", "commits"];
 #[derive(Clone, Debug)]
 pub struct Stmt { pub line: usize, pub kind: Kind }
 #[derive(Clone, Debug)]
@@ -91,7 +97,14 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
         if c.is_ascii_whitespace() { i += 1; continue }
         if s[i..].starts_with("//") { while i < b.len() && b[i] != b'\n' { i += 1 } continue }
         let l0 = line;
-        let t = if c == b'"' {
+        // Three quotes: everything up to the next three is kept exactly as written. Meant for code.
+        let t = if s[i..].starts_with("\"\"\"") {
+            let Some(n) = s[i + 3..].find("\"\"\"") else { return Err(format!("line {l0}: text that starts with three quotes must end with three quotes")) };
+            let body = &s[i + 3..i + 3 + n];
+            line += body.matches('\n').count();
+            i += n + 6;
+            T::Str(body.strip_prefix('\n').unwrap_or(body).into())
+        } else if c == b'"' {
             i += 1;
             let mut v = vec![];
             loop {

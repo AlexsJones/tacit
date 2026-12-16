@@ -32,6 +32,8 @@ pub struct Rt<'a> {
     pub tools: Vec<Tool>, pub world: World, pub approved: Vec<String>,
     /** fields to look at again when the world changes */ pub watched: Vec<(String, Expr)>,
     /** everything the model was ever sent, kept for tests */ #[cfg(test)] pub shown: Vec<Value>,
+    /** what tools called inside checks said, for the files as they were */ looked: BTreeMap<String, (bool, String)>,
+    /** what the driver gave each call it made */ pub given: BTreeMap<String, String>,
     traced: bool, /** the rules this recording was made under; old ones keep theirs */ pub kernel: u64, /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
     agent: &'a Agent, model: Model, policy: Policy, plan: Value,
     pub msgs: Vec<Value>, pub now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
@@ -40,8 +42,9 @@ pub struct Rt<'a> {
     /// What decided that the current code runs at all.
     pub control: Vec<Deps>,
 }
+/// 3: a value the driver typed into a tool is not evidence that the tool found it.
 /// 2: a turn's fingerprint covers the tools on offer, and an action's record covers what the tool really does.
-pub const KERNEL: u64 = 2;
+pub const KERNEL: u64 = 3;
 const SMALL: usize = 200;
 const PAGE: usize = 80;
 const HITS: usize = 25;
@@ -56,7 +59,7 @@ pub fn grep(t: &str, pat: &str) -> Vec<String> {
 
 impl<'a> Rt<'a> {
     pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, world: World, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
-        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), #[cfg(test)] shown: vec![], kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
+        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), #[cfg(test)] shown: vec![], looked: BTreeMap::new(), given: BTreeMap::new(), kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
             now: Mark::default(), marks: BTreeMap::new(), asks: 0, after, tainted: BTreeMap::new(), control: vec![] };
         for f in &p.contexts.iter().find(|c| c.name == agent.ctx).ok_or("no such context")?.fields {
             let name = format!("{}.{}", agent.param, f.name);
@@ -77,13 +80,46 @@ impl<'a> Rt<'a> {
         match self.secret_among(d).or_else(|| self.control.iter().find_map(|c| self.secret_among(c))) { Some(s) => Err(format!("KERNEL: `{s}` is secret and must not reach a model")), None => Ok(()) }
     }
     /// The checks that are false. With `told`, the model learns the result, so a check may not look at a secret.
-    pub fn failing(&self, checks: &[Check], told: bool) -> Result<Vec<String>, String> {
+    pub fn failing(&mut self, checks: &[Check], told: bool) -> Result<Vec<String>, String> {
         let mut out = vec![];
-        for c in checks { let (v, d) = self.eval(&c.expr)?; if told { self.may_tell(&d)? } if v != Val::B(true) { out.push(c.src.clone()) } }
+        for c in checks {
+            // A tool that failed has not shown anything, whatever it printed.
+            if let Some(said) = self.look(&c.expr)? { out.push(format!("{} (it failed: {})", c.src, clip(said.lines().last().unwrap_or(""), 160))); continue }
+            let (v, d) = self.eval(&c.expr)?;
+            if told { self.may_tell(&d)? }
+            if v != Val::B(true) { out.push(if self.echoed(&c.expr)? { format!("{} (a value you typed into the tool yourself does not count)", c.src) } else { c.src.clone() }) }
+        }
         Ok(out)
     }
+    /// Run the tools a check calls, before it is read. They may only look, and the answer is kept for as long as the files stay the same.
+    /// Returns what a tool said if one of them failed.
+    fn look(&mut self, e: &Expr) -> Result<Option<String>, String> {
+        let (f, a) = match e { Expr::Call(f, a) => (f, a), Expr::Bin(_, a, b) => { if let Some(s) = self.look(a)? { return Ok(Some(s)) } return self.look(b) } _ => return Ok(None) };
+        for x in a { if let Some(s) = self.look(x)? { return Ok(Some(s)) } }
+        let Some(t) = self.tools.iter().find(|t| t.name == *f && !BUILTIN.contains(&f.as_str())).cloned() else { return Ok(None) };
+        if !t.looks() { return Err(format!("KERNEL: `{f}` changes things, so it cannot be part of a check")) }
+        let (key, args, deps) = self.call(&t, a)?;
+        self.may_tell(&deps)?;
+        if !self.looked.contains_key(&key) { let d = self.world.act(&t, &args, false)?; self.log.push(d.event); self.looked.insert(key.clone(), (d.ok, d.output)); }
+        let (ok, said) = &self.looked[&key];
+        Ok(if *ok { None } else { Some(said.clone()) })
+    }
+    fn call(&self, t: &Tool, a: &[Expr]) -> Result<(String, BTreeMap<String, String>, Deps), String> {
+        if a.len() != t.params.len() { return Err(format!("`{}` takes {} argument(s), got {}", t.name, t.params.len(), a.len())) }
+        let (mut args, mut deps) = (BTreeMap::new(), Deps::new());
+        for ((n, _), x) in t.params.iter().zip(a) { let (v, d) = self.eval(x)?; args.insert(n.clone(), v.to_string()); deps.extend(d) }
+        Ok((hash(&json!([t.name, args, self.world.now])), args, deps))
+    }
+    /// Would this have counted if the driver had not put the value there itself?
+    fn echoed(&self, e: &Expr) -> Result<bool, String> {
+        let Expr::Call(f, a) = e else { return Ok(false) };
+        if f != "printed" || self.kernel < 3 { return Ok(false) }
+        let v: Vec<String> = a.iter().map(|x| Ok(self.eval(x)?.0.to_string())).collect::<Result<_, String>>()?;
+        let Some((want, by)) = v.split_last() else { return Ok(false) };
+        Ok(self.cells.iter().any(|c| by.iter().any(|t| c.name.starts_with(&format!("{t}#"))) && says(&c.val.to_string(), want)))
+    }
     /// The only thing that decides whether an answer is accepted or a waypoint reached.
-    pub fn verdict(&self, name: &str, checks: &[Check], told: bool) -> Result<Verdict, String> {
+    pub fn verdict(&mut self, name: &str, checks: &[Check], told: bool) -> Result<Verdict, String> {
         let mut stale = vec![];
         self.stale(name, &mut stale);
         Ok(Verdict { failed: self.failing(checks, told)?, stale, on: self.refused_basis(name, checks) })
@@ -127,6 +163,11 @@ impl<'a> Rt<'a> {
                 let o = match (&x, &y) { (Val::I(a), Val::I(b)) => a.cmp(b), _ => x.to_string().cmp(&y.to_string()) };
                 (Val::B(match op.as_str() { "==" => o.is_eq(), "!=" => o.is_ne(), "<" => o.is_lt(), ">" => o.is_gt(), "<=" => o.is_le(), _ => o.is_ge() }), d)
             }
+            Expr::Call(f, a) if !BUILTIN.contains(&f.as_str()) && self.tools.iter().any(|t| t.name == *f) => {
+                let t = self.tools.iter().find(|t| t.name == *f).unwrap();
+                let (key, _, deps) = self.call(t, a)?;
+                (Val::S(self.looked.get(&key).ok_or(format!("KERNEL: `{f}` was used before it was run"))?.1.clone()), deps)
+            }
             Expr::Call(f, a) if f == "asked" && a.is_empty() => (Val::I(self.asks as i64), Deps::new()),
             Expr::Call(f, a) if ["committed", "attempts", "settled", "commits"].contains(&f.as_str()) => {
                 let Some(Expr::Ref(n)) = a.first() else { return Err(format!("`{f}` takes a belief name")) };
@@ -151,7 +192,7 @@ impl<'a> Rt<'a> {
                     "mentions" => Val::B(!v[1].is_empty() && v[0].split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_')).any(|w| w == v[1])),
                     "like" => Val::B(like(&v[0], &v[1])),
                     // Did that tool, in this run, really print this?
-                    "printed" => { let (want, by) = v.split_last().ok_or("printed needs a value")?; let want = want.trim(); Val::B(!want.is_empty() && self.cells.iter().any(|c| by.iter().any(|t| c.name.starts_with(&format!("{t}#"))) && { let t = c.val.to_string(); t.lines().any(|l| l.trim() == want) || t.split(|c: char| c.is_whitespace() || "()[]{},;:=\"'|".contains(c)).any(|w| w.trim_end_matches('.') == want) })) }
+                    "printed" => { let (want, by) = v.split_last().ok_or("printed needs a value")?; let want = want.trim(); Val::B(!want.is_empty() && self.cells.iter().any(|c| by.iter().any(|t| c.name.starts_with(&format!("{t}#"))) && says(&c.val.to_string(), want) && !(self.kernel >= 3 && self.given.get(&c.name).is_some_and(|g| says(g, want))))) }
                     "words" => Val::L(words(&v[0])),
                     "rows" => Val::L(v[0].lines().filter(|l| !l.trim().is_empty()).map(String::from).collect()),
                     "first" => Val::S(v[0].lines().next().unwrap_or("").into()),
@@ -521,6 +562,11 @@ pub fn words(t: &str) -> Vec<String> {
     t.split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_')).filter(|w| !w.is_empty() && seen.insert(*w)).map(String::from).collect()
 }
 /// Shape of a word: `#` is a run of digits, `*` is a run of letters, `-` and `_`; anything else is itself.
+/// Is this, by itself, a word or a line of the text?
+fn says(t: &str, want: &str) -> bool {
+    let want = want.trim();
+    t.lines().any(|l| l.trim() == want) || t.split(|c: char| c.is_whitespace() || "()[]{},;:=\"'|".contains(c)).any(|w| w.trim_end_matches('.') == want)
+}
 pub fn like(s: &str, shape: &str) -> bool {
     fn go(s: &[char], p: &[char]) -> bool {
         match p.first() {

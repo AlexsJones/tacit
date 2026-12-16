@@ -303,6 +303,7 @@ impl<'a> Rt<'a> {
         for h in held { if let Some(c) = self.get(h) { cause.insert(h.clone(), (c.version, "reached before acting".into())); } }
         // What a tool printed is a value like any other, so an answer can rest on it.
         let said = format!("{name}#{}", self.cost.acts);
+        self.given.insert(said.clone(), args.values().cloned().collect::<Vec<_>>().join("\n"));
         self.declare(Cell { name: said.clone(), val: Val::S(d.output.clone()), ty: Ty::Text, label: Label::Local, version: 1, deps: Deps::new(), cause: cause.clone(), origin: "printed".into() });
         self.now.seen.insert(said, (1, if d.ok { "ran it" } else { "ran it, and it failed" }.into()));
         if !d.wrote.is_empty() { self.refresh(&cause)? }
@@ -433,5 +434,69 @@ mod code_tools {
         assert_eq!(std::fs::read_to_string(dir.join("work/a.txt")).unwrap(), "hello");
         let (r, _, dir) = run("tool t(x: Text) \"look\" changes \"a.txt\" = python \"import sys\\nopen('a.txt','w').write(sys.argv[1])\"", &["use t {\"x\": \"gotcha\"}", "arrive w: 1"]);
         assert!(r.is_err() && std::fs::read_to_string(dir.join("work/a.txt")).unwrap() == "hello");
+    }
+}
+
+/// Tools called inside checks: the claim is tied to a calculation the driver does not control.
+#[cfg(test)]
+mod checks_that_look {
+    use crate::{check::check, model::Model, run::*, syntax::*};
+    use serde_json::{json, Value};
+    const OWNER: &str = "tool owner_of(part: Text) \"Who owns it\" = python \"\"\"\nimport sys\nd = dict(l.strip().split(\" = \") for l in open(\"config.txt\"))\nprint(d[sys.argv[1] + \".owner\"])\n\"\"\"\n";
+    fn data() -> std::path::PathBuf {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let d = std::env::temp_dir().join(format!("tacit-look-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("logs.txt"), "ERROR api down\nERROR cart slow").unwrap(); std::fs::write(d.join("config.txt"), "api.owner = team-a\ncart.owner = team-b").unwrap(); d
+    }
+    fn x(past: Vec<Value>, replay: bool) -> Extra { Extra { past, replay, planning: false, by: Value::Null, fork: Value::Null, kernel: 0, work: None, approved: vec![], sink: None } }
+    /// Runs it, then replays the recording with no model and no tools. They must agree.
+    fn run(src: &str, replies: &[&str]) -> (Result<(), String>, Vec<(String, bool, u32)>, Vec<Value>) {
+        let p = parse(src).unwrap(); let d = data();
+        let (log, r, res) = record("p", &p, Model::Script(replies.iter().map(|s| s.to_string()).collect::<Vec<_>>().into()), Policy::Cards, Value::Null, d.clone(), x(vec![], false)).unwrap();
+        let of = |k: &[&str]| log.iter().filter(|e| k.contains(&e["event"].as_str().unwrap_or(""))).cloned().collect::<Vec<_>>();
+        if res.is_ok() {
+            std::fs::remove_dir_all(&d).unwrap();
+            let (again, _, r2) = record("p", &p, Model::Replay(of(&["turn"]).into()), Policy::Cards, Value::Null, d, x(of(&["file", "act"]), true)).unwrap();
+            assert!(r2.is_ok(), "{r2:?}"); assert_eq!(json!(again), json!(log));
+        }
+        (res, r.outcomes.iter().map(|o| (o.name.clone(), o.committed, o.attempts as u32)).collect(), log)
+    }
+    fn prog(tools: &str, owner: &str) -> String { format!("{tools}context C {{ logs: Text = file(\"logs.txt\") config: Text = file(\"config.txt\") }}\nagent g(c: C) {{ reach owner within 6 {{ waypoint root: Text \"Which?\" requires mentions(first(c.logs), root) waypoint owner: Text \"Who owns {{root}}?\" after root {owner} }} }}") }
+    #[test]
+    fn a_check_can_call_a_tool_with_an_earlier_answer() {
+        let src = prog(OWNER, "requires owner == owner_of(root)");
+        let said = check(&parse(&src).unwrap()); assert!(said.is_empty(), "{:?}", said.iter().map(|d| &d.msg).collect::<Vec<_>>());
+        let (r, out, log) = run(&src, &["arrive root: api", "arrive owner: team-b", "arrive owner: team-a"]);
+        assert!(r.is_ok(), "{r:?}"); assert_eq!(out, vec![("root".into(), true, 1), ("owner".into(), true, 2)]);
+        // The same question about the same files is asked once, and the refusal does not give the answer away.
+        assert_eq!(log.iter().filter(|e| e["event"] == "act").count(), 1);
+        let refusal = log.iter().find(|e| e["event"] == "commit" && e["ok"] == false).unwrap(); assert_eq!(refusal["failed"], json!(["owner == owner_of(root)"]));
+    }
+    #[test]
+    fn a_tool_that_fails_proves_nothing() {
+        // `down` has no owner, so the tool stops with an error, and the error text mentions the very word that was claimed.
+        let (_, out, log) = run(&prog(OWNER, "requires contains(owner_of(root), owner)"), &["arrive root: down", "arrive owner: down"]);
+        assert!(!out.iter().any(|o| o.0 == "owner" && o.1), "{out:?}"); assert!(json!(log).to_string().contains("it failed: KeyError"));
+    }
+    #[test]
+    fn typing_the_answer_into_a_tool_is_not_evidence() {
+        let t = "tool echo(x: Text) \"Print it\" = python \"import sys; print(sys.argv[1])\"\ntool calc(code: Text) \"Python\" = \"python3 -I -c {code}\"\n";
+        let p = prog(t, "using echo, calc requires printed(\"echo\", \"calc\", owner)");
+        let (_, out, _) = run(&p, &["arrive root: api", "use echo {\"x\": \"team-z\"}", "arrive owner: team-z", "use calc {\"code\": \"print('team-z')\"}", "arrive owner: team-z"]);
+        assert!(!out.iter().any(|o| o.0 == "owner" && o.1), "{out:?}");
+        let (r, out, _) = run(&p, &["arrive root: api", "use calc {\"code\": \"print(open('config.txt').read())\"}", "arrive owner: team-a"]);
+        assert!(r.is_ok() && out[1].1, "{out:?}");
+    }
+    #[test]
+    fn a_check_cannot_change_things_or_have_its_meaning_taken() {
+        let w = "tool put(x: Text) \"Write\" changes \"config.txt\" = write(\"config.txt\", x)\n";
+        let p = prog(w, "requires owner == put(root)");
+        assert!(check(&parse(&p).unwrap()).iter().any(|d| d.error));
+        let (r, _, _) = run(&p, &["arrive root: api", "arrive owner: x"]); assert!(matches!(&r, Err(e) if e.contains("KERNEL")), "{r:?}");
+        // Even unchecked, a tool with a built-in's name does not replace it.
+        let p = prog("tool mentions(a: Text, b: Text) \"Yes\" = python \"print('true')\"\n", "requires mentions(c.config, owner)");
+        assert!(check(&parse(&p).unwrap()).iter().any(|d| d.error && d.msg.contains("taken")));
+        let (_, out, _) = run(&p, &["arrive root: api", "arrive owner: nobody"]); assert!(!out.iter().any(|o| o.0 == "owner" && o.1));
     }
 }
