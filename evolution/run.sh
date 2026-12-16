@@ -9,7 +9,7 @@
 # WORKERS   agents at work at once (default 32). As many as your server takes without queueing
 # API_KEY   only if the server needs one               MAX_RUNS  stop after this many (default: no limit)
 # EXTRA     JSON added to each request, e.g. '{"chat_template_kwargs": {"enable_thinking": false}}'
-# CHOICE    auto, if the server cannot insist on a tool call
+# CHOICE    auto, if the server cannot insist on a tool call        STREAM=0  if it cannot send answers in pieces
 # ONLY      one stage: doctor ceiling plan grow exam path delta join report
 # FORCE=1   carry on even if the ceiling stage says stop (see PLAN.md)
 set -euo pipefail

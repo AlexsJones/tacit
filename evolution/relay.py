@@ -3,28 +3,53 @@ BASE_URL  the server, up to and including /v1         MODEL  the model's name th
 API_KEY   if it needs one. Read from the environment only, and never written down or shown
 EXTRA     JSON added to every request, such as {"chat_template_kwargs": {"enable_thinking": false}}
 CHOICE    "required" (default), or "auto" for servers that cannot insist on a tool call
-MAX_TOKENS  the least room to leave for a reply (default 8000)"""
+MAX_TOKENS  the least room to leave for a reply, thinking included (default 24000)
+STREAM    1 (default): answers come in pieces, so a connection is never silent while the model thinks. 0: in one piece.
+          On 16 December 2026 every author call on one server was cut after about 60 seconds. A limit on silent connections would
+          do that, and pieces get past it. If the requests never reached the model, they do not help."""
 import http.server, json, os, random, sys, time, urllib.error, urllib.request
 BASE, MODEL, KEY = os.environ["BASE_URL"].rstrip("/"), os.environ["MODEL"], os.environ.get("API_KEY", "").strip()
-EXTRA, CHOICE, ROOM = json.loads(os.environ.get("EXTRA") or "{}"), os.environ.get("CHOICE", "required"), int(os.environ.get("MAX_TOKENS", "8000"))
+EXTRA, CHOICE, ROOM = json.loads(os.environ.get("EXTRA") or "{}"), os.environ.get("CHOICE", "required"), int(os.environ.get("MAX_TOKENS", "24000"))
+STREAM = os.environ.get("STREAM", "1") != "0"
+def gather(r):
+    """One whole reply from the pieces of a stream."""
+    out, calls, usage, why, done = [], {}, {}, None, False
+    for line in r:
+        if not line.startswith(b"data:"): continue
+        s = line[5:].strip()
+        if s == b"[DONE]": done = True; break
+        d = json.loads(s)
+        if d.get("error"): raise ConnectionError(f"the stream said: {json.dumps(d['error'])[:300]}")
+        usage = d.get("usage") or usage
+        for c in d.get("choices") or []:
+            m = c.get("delta") or {}; why = c.get("finish_reason") or why; out.append(m.get("content") or "")
+            for t in m.get("tool_calls") or []:
+                x = calls.setdefault(t.get("index", 0), {"id": "", "type": "function", "function": {"name": "", "arguments": ""}}); f = t.get("function") or {}
+                x["id"] = t.get("id") or x["id"]; x["function"]["name"] = x["function"]["name"] or f.get("name") or ""; x["function"]["arguments"] += f.get("arguments") or ""
+    if not why and not done: raise ConnectionError("the stream was cut off")
+    return {"choices": [{"index": 0, "finish_reason": why, "message": {"role": "assistant", "content": "".join(out), **({"tool_calls": [calls[i] for i in sorted(calls)]} if calls else {})}}], "usage": usage}
 def ask(q, tries=9):
     """One reply, or {"error": ...}. A busy or broken server is waited for. A refusal is reported at once."""
     body = {"model": MODEL, "messages": q["messages"], "tools": q["tools"], "tool_choice": CHOICE, "temperature": q.get("temperature", 0.6), "max_tokens": max(q.get("max_tokens", 0), ROOM), **EXTRA}
-    said, nudged = "", 0
+    said, nudged, stream = [], 0, STREAM     # what went wrong, try by try, with how long each one lasted: equal times point to a time limit somewhere
     for i in range(tries):
+        began = time.time()
         try:
             h = {"Content-Type": "application/json", **({"Authorization": "Bearer " + KEY} if KEY else {})}
-            d = json.load(urllib.request.urlopen(urllib.request.Request(BASE + "/chat/completions", json.dumps(body).encode(), h), timeout=900))
+            r = urllib.request.urlopen(urllib.request.Request(BASE + "/chat/completions", json.dumps({**body, **({"stream": True, "stream_options": {"include_usage": True}} if stream else {})}).encode(), h), timeout=900)
+            d = gather(r) if "event-stream" in (r.headers.get("Content-Type") or "") else json.load(r)
             m = (d.get("choices") or [{}])[0].get("message") or {}
             if m.get("tool_calls") or nudged == 2: return d
             # It talked and did not act. Ask again, and say so.
             nudged += 1; body["messages"] = q["messages"] + [{"role": "assistant", "content": (m.get("content") or "(nothing)")[:2000]}, {"role": "user", "content": "Call exactly one of the tools now. Plain text does nothing here."}]; continue
         except urllib.error.HTTPError as e:
-            said = f"{e.code} {e.read().decode(errors='replace')[:400]}"
-            if e.code < 500 and e.code not in (408, 409, 425, 429): return {"error": said}
-        except Exception as e: said = type(e).__name__
+            text = f"{e.code} {e.read().decode(errors='replace')[:400]}"
+            if stream and e.code in (400, 422) and "stream" in text.lower(): stream = False; continue     # a server that cannot stream
+            if e.code < 500 and e.code not in (408, 409, 425, 429): return {"error": text}
+            said.append(f"{time.time() - began:.0f}s {text[:120]}")
+        except Exception as e: said.append(f"{time.time() - began:.0f}s {type(e).__name__}" + (f" ({e})" if type(e) is ConnectionError else ""))
         time.sleep(min(60, 2 ** i) * (0.5 + random.random()))
-    return {"error": f"no answer after {tries} tries: {said}"}
+    return {"error": f"no answer after {tries} tries: " + "; ".join(said)}
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send(self, d):

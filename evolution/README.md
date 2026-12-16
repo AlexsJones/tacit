@@ -15,7 +15,7 @@ It needs Rust, Python 3.11, curl and bubblewrap on Linux. The server must speak 
 ## What happens
 | Stage | What it does | Runs in `small` | Runs in `full` |
 |---|---|---|---|
-| `doctor` | Checks the server, the sandbox and one whole run | 1 | 1 |
+| `doctor` | Checks the server, the sandbox, one whole run and one whole author | 1 | 1 |
 | `ceiling` | How much is perfect knowledge worth, as Tacit and as notes? **Stops here if the test itself is broken** | 300 | 1,000 |
 | `plan` | Works out time and tokens from your own server's speed | | |
 | `grow` | Separate swarms: `tacit`, `trails` and `notes`. Authors study past months and change the language, fresh agents try it, the best go on | about 2,600 | about 19,500 |

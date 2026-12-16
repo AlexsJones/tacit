@@ -112,4 +112,26 @@ M = e.change(e.BASE, CLOSE, "tacit", d); assert M["by"] == "close(missing)" and 
 refused([{"op": "goal", "by": "nothing()"}], "does not exist"); refused([CLOSE[0], {"op": "goal", "by": "close(7)"}], "does not compile"); refused([ROWS, {"op": "goal", "by": "ours()"}], "does not compile"); refused([{"op": "goal", "by": "x"}], "only edit", "notes")
 # What was found is judged on the customers a rule touches, and against the template.
 Q = lambda a, b: [{"rules": {"kind 30": [a, 10, 0], "rate": [b, 10, 0]}}]; assert e.found(Q(9, 5), Q(0, 0)) == ["kind 30"] and e.found(Q(9, 5), Q(6, 0)) == [] and e.learnt(Q(1, 2) + Q(3, 4))["rate"] == [6, 20, 0]
+# The relay, against a gateway like the real one that closed every connection silent for too long. In pieces the same slow answer gets through.
+import http.server, socket, threading, time
+class Gate(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        q = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); asked.append(bool(q.get("stream")))
+        if mode == "cannot" and q.get("stream"): self.send_response(400); self.end_headers(); self.wfile.write(b'{"error":"stream is not supported"}'); return
+        if mode == "gate" and not q.get("stream"): time.sleep(.3); self.connection.shutdown(socket.SHUT_RDWR); return
+        call = lambda a, **k: {"index": 0, "function": {"arguments": a, **k}}
+        if not q.get("stream"): b = json.dumps({"choices": [{"message": {"tool_calls": [{"id": "c", "function": {"name": "go", "arguments": "{}"}}]}}]}).encode(); self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream; charset=utf-8"); self.end_headers()
+        for x in [{"reasoning_content": "hm"}] * 5 + [{"content": "so"}, {"tool_calls": [{**call("", name="go"), "id": "c7"}]}, {"tool_calls": [call('{"a":')]}, {"tool_calls": [call(' "\u00e9"}')]}]: time.sleep(.1); self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": x}]}).encode() + b"\n\n")
+        if mode == "cut" and len(asked) < 2: return
+        self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":4}}\n\ndata: [DONE]\n\n')
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Gate); threading.Thread(target=srv.serve_forever, daemon=True).start(); os.environ.update(BASE_URL=f"http://127.0.0.1:{srv.server_port}/v1", MODEL="m"); os.environ.pop("STREAM", None); import relay
+nap = time.sleep; relay.time = type("T", (), {"sleep": staticmethod(lambda s: None), "time": staticmethod(time.time)}); q = {"messages": [{"role": "user", "content": "x"}], "tools": []}
+for mode, tries in (("gate", [True]), ("cut", [True, True]), ("cannot", [True, False])):
+    asked = []; z = relay.ask(q); f1 = z["choices"][0]["message"]["tool_calls"][0]; assert asked == tries and f1["function"]["name"] == "go" and (mode == "cannot" or json.loads(f1["function"]["arguments"]) == {"a": "é"} and f1["id"] == "c7" and z["usage"]["prompt_tokens"] == 9), (mode, asked, z)
+mode, relay.STREAM, asked = "gate", False, []; z = relay.ask(q, 3); assert len(asked) == 3 and z["error"].count("0s RemoteDisconnected") == 3, z
+# A swarm whose authors never got an answer is not a verdict on Tacit.
+import report
+H = lambda m: [{"generation": 0}, {"generation": 1, "made": m}]; X = {"swarms": {"tacit1": {"gap closed": 0, "found": []}}}; assert "No answer yet" in report.verdict(X, None, [{"tag": "tacit1", "arm": "tacit", "history": H(0)}]) and "Rethink" in report.verdict(X, None, [{"tag": "tacit1", "arm": "tacit", "history": H(3)}])
 print("all checks passed")

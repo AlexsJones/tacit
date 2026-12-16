@@ -15,9 +15,11 @@ def refused_right(e, logs):
             a = (x.get("args") or {}).get("value"); a = a if isinstance(a, str) else json.dumps(a); got = next((y for y in v[i + 1:] if y["event"] in ("commit", "turn")), {})
             if e.pence(a) == want and not (got.get("event") == "commit" and got["ok"]): out.append((os.path.relpath(l, e.OUT), r["result"])); break
     return out
-def verdict(ex, ce):
+def verdict(ex, ce, G=()):
     """PLAN.md, applied."""
+    dead = [g["tag"] for g in G if g["arm"] != "notes" and not sum(h.get("made", 0) for h in g["history"])]
     if ce and ce["stop"]: return "**Stopped at the ceiling.** " + " ".join(x[0].upper() + x[1:] + "." for x in ce["stop"])
+    if dead and len(dead) >= sum(g["arm"] != "notes" for g in G) / 2: return f"**No answer yet.** No author finished in {', '.join(dead)}, so nothing could evolve there. Those swarms are still the template, and the numbers below say nothing about Tacit. Look at the lines with `!! author` in `numbers/evolve.log`."
     if not ex: return "The exam has not been run yet."
     T = {t: x for t, x in ex["swarms"].items() if not t.startswith("notes")}; go = [t for t, x in T.items() if x["gap closed"] >= .5 and len(x["found"]) >= 2]; low = [t for t, x in T.items() if x["gap closed"] < .2]; half = len(T) / 2
     return f"**{'Go on' if len(go) > half else 'Rethink' if len(low) > half else 'Partly'}.** {len(go)} of {len(T)} language swarms closed at least half of the gap and found at least two house rules. {len(low)} closed less than a fifth."
@@ -28,7 +30,7 @@ def against(x, o):
 def write(e):
     OUT, get = e.OUT, e.get; F = f"{OUT}/feedback"; kept = open(f"{F}/NOTES.md").read() if os.path.exists(f"{F}/NOTES.md") else NOTES; shutil.rmtree(F, ignore_errors=True); os.makedirs(F); load = lambda n: get(f"{OUT}/{n}.json") if os.path.exists(f"{OUT}/{n}.json") else None
     ce, ex, pa, de, jo = (load(n) for n in ("ceiling", "exam", "path", "delta", "join")); G = [x for x in (load(f"grown/{t}") for t, _ in e.swarms()) if x]; rules = list(e.RULES); s = []; add = s.append
-    add(f"# Can a swarm find out what nobody wrote down?\n\nMade {time.strftime('%F %T')}. Size `{e.SIZE}`. Model `{os.environ.get('MODEL', 'not given')}`. Step limit {e.STEPS}. The rules for reading this were written beforehand, in `PLAN.md`.\n\n## The short answer\n\n{verdict(ex, ce)}\n")
+    add(f"# Can a swarm find out what nobody wrote down?\n\nMade {time.strftime('%F %T')}. Size `{e.SIZE}`. Model `{os.environ.get('MODEL', 'not given')}`. Step limit {e.STEPS}. The rules for reading this were written beforehand, in `PLAN.md`.\n\n## The short answer\n\n{verdict(ex, ce, G)}\n")
     if e.SIZE in ("smoke", "trial"): add(f"*This was a `{e.SIZE}` run. It shows whether everything works. Its numbers are too small to mean anything.*\n")
     if ex:
         W = ex["swarms"]; L = {t: x for t, x in W.items() if not t.startswith("notes")}; base = ex["languages"]["base"]; n = base["n"]; row = lambda name, x, more="| | ": f"| {name} | {pct(x['right'])} | {pct(x['near'])} {more}| {num(x['each'])} | {x['steps']:.0f} |"
@@ -62,9 +64,10 @@ def write(e):
             if Tr: add(f"\n**Trails in `{g['tag']}`**" + ("" if g["arm"] == "trails" else ", which its authors never saw") + ". A clue, and not a proof.\n\n| Part | Strength | Balances right with it | Without it |\n|---|---|---|---|"); [add(f"| {x['kind']} `{x['name']}` from `{x['node']}` | {x['strength']:+.0%} | {x['with'][0] / max(1, x['with'][1]):.0%} of {x['with'][1]} runs | {x['without'][0] / max(1, x['without'][1]):.0%} of {x['without'][1]} |") for x in Tr]
     # Can it be trusted?
     logs = sorted(os.path.join(a, f) for a, _, fs in os.walk(f"{OUT}/runs") for f in fs if f.endswith(".jsonl")); done = [l for l in logs if os.path.exists(l[:-6] + ".json")]; sam = e.dice("replay").sample(done, min(300, len(done))); ok = sum(e.pool(lambda l: e.tacit("replay", l).returncode == 0, [(l,) for l in sam])); res = [get(l[:-6] + ".json") for l in done]
-    made = [n for n in (get(os.path.join(f"{OUT}/nodes", f)) for f in os.listdir(f"{OUT}/nodes") if f.endswith(".json") and not f.endswith(".author.json")) if "why not" in n]; miss = refused_right(e, done); lost = [l for l, r in miss if r != "right"]; hand = [r for r in res if "/perfect-tacit/" in r["log"]]; plain = [sum(r["plain"][i] for r in res) for i in (0, 1)]
+    made = [n for n in (get(os.path.join(f"{OUT}/nodes", f)) for f in os.listdir(f"{OUT}/nodes") if f.endswith(".json") and not f.endswith(".author.json")) if "why not" in n and "-g" in n["node"]]; gone = sum(f.endswith(".lost") and not os.path.exists(f"{OUT}/nodes/{f[:-5]}.json") for f in os.listdir(f"{OUT}/nodes")); miss = refused_right(e, done); lost = [l for l, r in miss if r != "right"]; hand = [r for r in res if "/perfect-tacit/" in r["log"]]; plain = [sum(r["plain"][i] for r in res) for i in (0, 1)]
     add(f"\n## Can this be trusted?\n\n- **Replayed:** {ok} of {len(sam)} recordings, picked at random, gave exactly the same result with no model.\n- **Runs:** {len(res):,} finished, {len(logs) - len(res):,} not finished. {sum(r['tokens'] for r in res) / 1e6:,.0f} million tokens, {sum(r['fresh'] for r in res) / 1e6:,.0f} million of them not cached.\n- **Ran out of steps:** {sum(r['result'] == 'stopped' for r in res):,} runs.\n- **Right answers refused by the language:** {len(miss)} runs, and {len(lost)} of them never recovered." + (" **Look at these first: the language is getting in the way.** " + ", ".join(f"`{l}`" for l in lost[:6]) if lost else ""))
     add(f"- **Customers that no house rule touches:** {pct(plain[0] / max(1, plain[1]))} right, over all runs. What is missing here is slips, and not knowledge.\n- **Authors:** {len(made):,} asked, {sum(bool(n['language']) for n in made):,} gave a usable version.\n- **Frozen first:** the winners' fingerprints were taken before the exam months were made." if made else f"- **Customers that no house rule touches:** {pct(plain[0] / max(1, plain[1]))} right, over all runs.")
+    if gone: add(f"- **Authors who never got an answer from the server:** {gone}. They were not counted above.")
     saw = [n for n in made if n["node"].startswith("trails") and n["language"]]; why = {}
     for n in made:
         if not n["language"]: why[n["why not"]] = why.get(n["why not"], 0) + 1

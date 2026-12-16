@@ -12,7 +12,7 @@ Authors       See past months with their signed-off balances, and how agents did
 The control   The same loop with the same money, where authors may only write plain notes. If notes do as well for the same cost, it is the practice that helps and not the language.
 The trails    The same loop, where every balance that agents got exactly right strengthens the trail of the parts they had. One author in four never sees trails.
 The path      Every ancestor of a winner, on the same months, rule by rule: what each change taught the swarm. The delta: what is lost when a part is taken out."""
-import ast, concurrent.futures as cf, csv, gzip, hashlib, json, math, os, random, re, secrets, shutil, subprocess, sys, threading, time, urllib.request
+import ast, concurrent.futures as cf, csv, fcntl, gzip, hashlib, json, math, os, random, re, secrets, shutil, subprocess, sys, threading, time, urllib.request
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, f"{here}/../bench/house"); import books, perfect, solve
 if len(sys.argv) < 3: raise SystemExit(__doc__)
 OUT, DO = os.path.abspath(sys.argv[1]), sys.argv[2]; URL = os.environ.get("MODEL_URL", "http://127.0.0.1:8140"); T = f"{OUT}/tacit"
@@ -411,7 +411,7 @@ def steady(node, *a):
     try: return author(node, *a)
     except Exception as e:
         with lock: count["authors lost"] = count.get("authors lost", 0) + 1
-        import traceback; at = traceback.extract_tb(e.__traceback__)[-1]; say(f"!! author {node} was lost: {type(e).__name__}: {str(e)[:200]} (line {at.lineno})"); return None
+        import traceback; at = traceback.extract_tb(e.__traceback__)[-1]; why = f"{type(e).__name__}: {str(e)[:200]} (line {at.lineno})"; say(f"!! author {node} was lost: {why}"); put(f"{OUT}/nodes/{node}.lost", why); return None
 def author(node, parent, runs, arm, past, trail=()):
     """One author, one parent, one child. Everything said is kept. Returns the child, or None if nothing usable came of it."""
     f = f"{OUT}/nodes/{node}.json"
@@ -429,7 +429,7 @@ def author(node, parent, runs, arm, past, trail=()):
         last = step >= AUTHOR - SEND; left = AUTHOR - 1 - step
         try: m = talk(msgs, tools[1:] if last else tools)
         except Exception as e: m = {"error": type(e).__name__}
-        if m.get("error"): say("!! author", node, str(m["error"])[:200]); return None   # not saved, so it is tried again next time
+        if m.get("error"): say("!! author", node, str(m["error"])[:600]); put(f"{OUT}/nodes/{node}.lost", str(m["error"])); return None   # not saved, so it is tried again next time
         u = m.get("usage") or {}; tokens += (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0); m = m["choices"][0]["message"]; c = (m.get("tool_calls") or [None])[0]
         if not c: msgs += [{"role": "assistant", "content": m.get("content") or "(nothing)"}, {"role": "user", "content": "Call `send` or `done` now." if last else "Call `try`, `send` or `done`."}]; continue
         msgs.append({"role": "assistant", "content": m.get("content") or "", "tool_calls": [c]}); name = c["function"]["name"]
@@ -474,7 +474,10 @@ def evolve(tag, arm, start, gens, trail=None):
         for i in range(pop):
             p = elite[min(len(elite) - 1, int(dice(tag, g, i).expovariate(0.7)))]      # the better it did, the more often it is forked
             jobs.append((f"{tag}-g{g}-{i:02}", p, runs[p], arm, [effect[x["node"]] for x in lineage(p) if x["node"] in effect], strongest(trail) if arm == "trails" else ()))
-        kids = [k for k in pool(steady, jobs) if k]; alive = list(dict.fromkeys([start, *elite, *kids])); rs = {n: [] for n in alive}; done = 0
+        kids = [k for k in pool(steady, jobs) if k]; gone = [j[0] for j in jobs if not os.path.exists(f"{OUT}/nodes/{j[0]}.json")]
+        if len(gone) > pop / 2:     # a swarm without authors cannot learn, and its report would say that Tacit failed
+            say(f"!! STOP: {len(gone)} of {pop} authors of {tag} generation {g} never got an answer. Nothing is lost. Put the server right, run `doctor`, and start again: they are asked again."); os._exit(7)
+        alive = list(dict.fromkeys([start, *elite, *kids])); rs = {n: [] for n in alive}; done = 0
         for n in Z["race"]:
             got = measure(list(dict.fromkeys([start, *alive])), f"{tag}-{g}", done, done + n); done += n; [rs[k].extend(v) for k, v in got.items()]
             alive = sorted(alive, key=lambda k: rank(rs[k]), reverse=True)[:max(Z["keep"], math.ceil(len(alive) / 2))]
@@ -516,6 +519,8 @@ def doctor():
     if a[0]: print(f"        a one-line answer took {a[3]} tokens." + (" It seems to be reasoning first. That is fine, but slower: see EXTRA in relay.py." if a[3] > 150 else ""))
     t = time.time(); many = pool(one, [(i,) for i in range(WORKERS * 2)]) if a[0] else []; good = sum(bool(x[0]) for x in many); line(a[0] and good >= min(len(many) * .97, len(many) - 1), f"{good} of {len(many)} calls came back right with {WORKERS} at once ({time.time() - t:.0f}s)", "Lower WORKERS, or look at the server's log. " + next((x[2] for x in many if not x[0]), ""))
     if a[0] and ok: once(f"{OUT}/nodes/base.json", lambda: {"node": "base", "parent": None, "edits": [], "language": BASE}); r = run("base", d); line(r, f"one whole run finished: {r and r['result']}, {r and r['turns']} steps, {r and r['tokens']:,} tokens"); x = r and tacit("replay", r["log"]); line(r and x.returncode == 0, "and it replays exactly with no model", x and x.stdout + x.stderr)
+    if a[0] and ok:     # authors think longest and send most, so a limit that workers never meet can stop every one of them
+        t = time.time(); n = steady("doctor-author", "base", [r], "tacit", []); x = f"{OUT}/nodes/doctor-author.json"; x = get(x) if os.path.exists(x) else None; line(x, f"one whole author finished: {(x or {}).get('steps', 0)} steps, {(x or {}).get('tokens', 0):,} tokens, {time.time() - t:.0f}s" + (", and left " + ", ".join(str(e.get("name") or e.get("op")) for e in x["edits"]) if n else ", and left nothing that works. That can happen"), "See the line above. If every try lasted equally long, something between here and the server closes long or silent connections.")
     print("ready" if ok else "not ready", flush=True); return ok
 def hand():
     for n, L in perfect.LANGUAGES.items(): made(n, L, "written by hand, to see how far any swarm could get")
@@ -594,6 +599,9 @@ if not os.path.exists(T):
     if not os.path.exists(freeze_binary): raise SystemExit("build Tacit first: cargo build --release")
     os.makedirs(OUT, exist_ok=True); shutil.copy(freeze_binary, T)
 if __name__ == "__main__":
+    only = open(f"{OUT}/lock", "w")
+    try: fcntl.flock(only, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: raise SystemExit(f"another run is already at work in {OUT}")
     sys.modules["evolve"] = sys.modules[__name__]; S = {f.__name__: f for f in (doctor, ceiling, plan, grow, exam, path, delta, join, report)}
     if DO == "all":
         if not doctor(): sys.exit(1)

@@ -62,3 +62,10 @@ Authors now see the signed-off balances of past months. In earlier trials they w
 
 ## What it cannot show
 One made-up job and one model. Seven rules that we chose. Whether this carries over to other work is the next question, and only worth asking after a yes here.
+
+## Added after the first smoke run on GLM (16 December 2026)
+All 14 authors of that run failed: the server never answered them. The report still said "Rethink", as if the swarms had tried and learnt nothing.
+- If no author finished in at least half of the language swarms, the report says **No answer yet**. Every other mark is unchanged.
+- If more than half of a generation's authors get no answer, the run stops. Starting it again asks them again.
+- `doctor` runs one whole author, so this shows before the long part.
+- Answers now come in pieces, and a reply may be up to 24,000 tokens long, thinking included. It was 8,000 for a worker and 12,000 for an author. This is the same for every arm.
