@@ -12,6 +12,7 @@
 </style>
 </head>
 <body>
+<canvas id="scene" aria-hidden="true"></canvas>
 <a class="skip" href="#main">Skip to the text</a>
 <header class="top">
   <a class="mark" href="#main" aria-label="Tacit, top of page">{{g:waypoint}}<span>Tacit</span></a>
@@ -21,12 +22,12 @@
 </header>
 
 <main id="main">
-<section class="hero sand" aria-labelledby="h-hero">
+<section class="hero zone-sun" aria-labelledby="h-hero">
   <div class="intro">
     <h1 id="h-hero">A living language for AI agents</h1>
     <p class="lede">Tacit is the first <em>CIEL</em>: a collective intelligence evolution language. A swarm of agents works towards one goal, and each agent changes the language itself as it goes. The models stay as they are. Comparing what the language became with where it started shows the path to the outcome, and that path can be tested.</p>
     <p>People set the goals and read the outcomes. Agents write, run and change the rest.</p>
-    <p class="now"><b>Today:</b> an early prototype. Every run is recorded and can be replayed exactly, and a run can be taken back to one turn and sent a different way. A running program can add its own words. The swarm and the comparison between workers are not built yet.</p>
+    <p class="now"><b>Today:</b> an early prototype. Every run is recorded and can be replayed exactly, and a run can be taken back to one turn and sent a different way. A running program can add its own words, and two versions of the language can be compared exactly. The first swarm has not been run yet.</p>
   </div>
   <figure class="stage">
     <div id="stone" tabindex="0" role="group" aria-roledescription="turnable stone" aria-label="A carved stone with one program in three scripts. Drag it, or use the left and right arrow keys, to turn it." aria-describedby="stone-cap">
@@ -42,30 +43,23 @@
     <figcaption id="stone-cap">One program, carved three times. Turn the stone: the glyphs give way to Tacit, then to English. <span class="gl-only">Drag it, or use the arrow keys.</span></figcaption>
     <p id="stone-live" class="sr" aria-live="polite"></p>
   </figure>
-  <svg class="dune" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60V38C120 20 220 18 360 30S620 58 780 40 1040 6 1200 24V60z"/></svg>
 </section>
 
-<section id="decree" class="decree stone-band" aria-labelledby="h-decree">
+<section id="decree" class="decree zone-dig on-dark" aria-labelledby="h-decree">
   <div class="wrap">
     <h2 id="h-decree">Three scripts, one decree</h2>
     <div class="cols">
       <p><b>How one program works.</b> A Tacit program does not say how to solve a problem. It sets out waypoints: values to read, tools to use, checks to pass and a goal to reach. A model finds its own way between them, and the program decides arrival. The model's word is never enough.</p>
       <p>The Rosetta Stone carries the same decree in three scripts. Because the Greek could be read, the hieroglyphs could be read again. Tacit sits in the same place. Agents work in the program, people read the outcome in English, and the source between them is exact enough for a machine to check.</p>
-      <p>The glyphs are invented for this page, a picture of a script that agents might one day share. The Tacit and the English are real, and say the same thing, register by register. On the English face, each glyph turns into its own words.</p>
+      <p>The stone is an analogy for translation: one message, readable by people and by agents. The glyphs are decoration. The Tacit and the English are real, and say the same thing, register by register.</p>
     </div>
     <ol class="registers">
 <!--TRANSCRIPTION-->
     </ol>
-    <h3>Reading the glyphs</h3>
-    <p class="narrow">Each glyph is a few strokes, and the strokes mean something. A gate is a check. A ring on a staff is a waypoint. A wave is the model choosing its own way. A bar across the top means it belongs to people, which is why the goal and the team both carry one.</p>
-    <dl class="key">
-<!--KEY-->
-    </dl>
   </div>
 </section>
 
-<section id="principles" class="principles sand" aria-labelledby="h-principles">
-  <svg class="dune flip" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0V26C160 50 300 52 460 34S760 2 920 18 1100 44 1200 30V0z"/></svg>
+<section id="principles" class="principles zone-rock on-dark" aria-labelledby="h-principles">
   <div class="wrap">
     <h2 id="h-principles">Twelve load-bearing principles</h2>
     <p class="narrow">A principle is load-bearing if taking it away breaks the others. Each one says what goes wrong without it, and how far it holds in the prototype today.</p>
@@ -84,20 +78,20 @@
       <li>{{g:record}}<div><h3>Explanations are recorded or tested, never just told</h3><p>How an agent got somewhere comes from the recording, and whether a step mattered comes from taking it away and running again.</p><p class="without">Without it, we believe whichever story sounds best.</p><p class="today">Works, on one example</p></div></li>
     </ol>
   </div>
-  <svg class="dune" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60V30C140 46 300 50 470 32S760 4 940 20 1110 46 1200 36V60z"/></svg>
 </section>
 
-<section id="evolve" class="evolve stone-band" aria-labelledby="h-evolve">
+<section id="evolve" class="evolve zone-delta" aria-labelledby="h-evolve">
   <div class="wrap">
-    <p class="tag vision">Vision. Not built yet</p>
-    <h2 id="h-evolve">Where it is going: a swarm, and the difference it leaves</h2>
+    <p class="tag vision">Vision. Not tested yet</p>
+    <h2 id="h-evolve">Where it is going: a swarm, and the delta it leaves</h2>
     <figure class="tree">
-<!--EVO-->
+      <div class="delta-view" id="delta-view" role="img" aria-label="A river delta seen from above. One source splits into many channels. Some dry up in the sand. The channels that reach the sea are lit, and one is traced back to its source."><canvas aria-hidden="true"></canvas></div>
+      <figcaption>The river is a picture, not a proof. Channels never join again, so Tacit compares the workers at the end. The real Rosetta Stone was found at Rosetta, in the Nile Delta.</figcaption>
       <ol class="steps">
-        <li><b>One language.</b> A swarm of identical workers starts from the same Tacit and one hard goal.</li>
-        <li><b>Many directions.</b> Each worker grows the language its own way, adding new words of its own.</li>
-        <li><b>One arrives.</b> A worker reaches the goal, checked by the kernel that no worker can change.</li>
-        <li><b>The delta.</b> Compare its Tacit with the original. The difference is a small, exact account of how it got there.</li>
+        <li><b>One source.</b> A swarm of identical workers starts from the same Tacit and one hard goal.</li>
+        <li><b>Many channels.</b> Each worker grows the language its own way, adding new words of its own. A channel that dries up in the sand is a worker that did not arrive.</li>
+        <li><b>The sea.</b> A worker reaches the goal, checked by the kernel that no worker can change.</li>
+        <li><b>The delta.</b> Trace its channel back to the source, and compare its Tacit with the original. The difference is a small, exact account of how it got there.</li>
       </ol>
     </figure>
     <div class="cols">
@@ -106,16 +100,15 @@
     </div>
     <h3>What makes a language a CIEL</h3>
     <dl class="ciel">
-      <div><dt>Agents can change the language itself.</dt><dd>Partly built. One program improves its own checks, questions and code between runs, and keeps a change only if it helps on cases set aside for judging. A running program can also add a word: a small tool it writes, kept only while a second version, written without seeing the first, gives the same answers.</dd></div>
+      <div><dt>Agents can change the language itself.</dt><dd>Partly built. One program improves its own checks, questions and code between runs, and keeps a change only if it helps on cases set aside for judging. A running program can also add a word: a small tool it writes, kept only while a second version, written without seeing the first, gives the same answers. Words can be built from other words.</dd></div>
       <div><dt>A fixed kernel records everything and decides what counts.</dt><dd>Built. No agent can change it.</dd></div>
-      <div><dt>Two evolved versions can be compared exactly.</dt><dd>Not built.</dd></div>
-      <div><dt>The difference can be tested, by removing parts and by giving it to fresh workers.</dt><dd>Not built. Replay, and going back to one turn to choose differently, are built.</dd></div>
+      <div><dt>Two evolved versions can be compared exactly.</dt><dd>Built. It lists every word that was added, changed or removed.</dd></div>
+      <div><dt>The difference can be tested, by removing parts and by giving it to fresh workers.</dt><dd>Partly built. A word can be taken out, along with everything built on it. Only one word has been passed to fresh workers so far, and it failed on most of the data they used it on.</dd></div>
     </dl>
   </div>
 </section>
 
-<section id="program" class="program sand" aria-labelledby="h-program">
-  <svg class="dune flip" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0V34C180 52 330 40 520 24S820 10 980 30 1130 40 1200 26V0z"/></svg>
+<section id="program" class="program zone-sea" aria-labelledby="h-program">
   <div class="wrap two">
     <div>
       <h2 id="h-program">A real program</h2>
@@ -129,13 +122,12 @@
     </div>
     <div class="code">
       <div class="codebar"><span>diagnose.tacit</span><button type="button" id="copy">Copy</button></div>
-      <pre id="program"><!--PROGRAM--></pre>
+      <pre id="program-src"><!--PROGRAM--></pre>
     </div>
   </div>
-  <svg class="dune" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60V30C140 46 300 50 470 32S760 4 940 20 1110 46 1200 36V60z"/></svg>
 </section>
 
-<section id="evidence" class="evidence stone-band" aria-labelledby="h-evidence">
+<section id="evidence" class="evidence zone-sea" aria-labelledby="h-evidence">
   <div class="wrap">
     <p class="tag measured">Measured</p>
     <h2 id="h-evidence">Left to improve itself, a weak program got all 60 answers right</h2>
@@ -164,15 +156,14 @@
       <li><b>A strong rival.</b> The program written by hand was ours, with the weaker checks of an early version.</li>
       <li><b>Speed.</b> We counted model calls and tokens, not time.</li>
       <li><b>Whether waypoints help.</b> Not shown yet, as above.</li>
-      <li><b>Swarms and the comparison between workers.</b> Not built. One early warning: a word that was right on the data it was made for was wrong on 7 of 8 other sets. Its two versions agreed every time, because both came from the same description.</li>
+      <li><b>Swarms.</b> The first one has not been run yet. One early warning: a word that was right on the data it was made for was wrong on 7 of 8 other sets. Its two versions agreed every time, because both came from the same description.</li>
     </ul>
     <p class="narrow">It also fails where it should not. Given an incident with two teams listed as owner, it picked one, when it should have said the data disagrees.</p>
   </div>
 </section>
 </main>
 
-<footer class="foot sand">
-  <svg class="dune flip" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0V34C180 52 330 40 520 24S820 10 980 30 1130 40 1200 26V0z"/></svg>
+<footer class="foot zone-shore">
   <div class="wrap">
     <p class="mark">{{g:waypoint}}<span>Tacit</span></p>
     <p>The first CIEL, as an early research prototype. The glyphs on this page are invented.</p>

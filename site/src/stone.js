@@ -1,8 +1,8 @@
 // The turnable stone: one broken, three-sided block of dark rock carrying one program in three scripts.
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, BufferGeometry, Float32BufferAttribute,
-  ShaderMaterial, Vector3, Vector2, Color, LinearMipmapLinearFilter, LinearFilter,
-  RepeatWrapping, Points, NormalBlending, SRGBColorSpace, DataTexture, RGBAFormat, ClampToEdgeWrapping,
+  Scene, PerspectiveCamera, Group, Mesh, BufferGeometry, Float32BufferAttribute,
+  ShaderMaterial, Vector3, Vector2, Vector4, Color, LinearMipmapLinearFilter, LinearFilter,
+  RepeatWrapping, Points, DataTexture, RGBAFormat, ClampToEdgeWrapping,
 } from 'three';
 import { DECREE, drawGlyph } from './glyphs.js';
 
@@ -609,6 +609,7 @@ void main(){
   vec3 Hh = normalize(Ld + V);
   col += vec3(1.0,0.93,0.8)*pow(max(dot(Np,Hh),0.0), 36.0)*(0.05 + 0.22*polish*nzA);
   col += vec3(0.9,0.75,0.5)*pow(max(dot(Np,Hh),0.0), 12.0)*length(g)*0.35; // cut edges catch the light
+  col += vec3(1.0,0.72,0.42)*0.5*pow(1.0 - max(dot(N,V),0.0), 2.5)*max(dot(N, normalize(vec3(-1.0,0.35,-0.5))), 0.0); // sun on the edge
   // where glyph turns to word, a faint glow
   float front = 1.0 - smoothstep(0.0, wid*2.2, abs(r - thr));
   col += uAccent*front*smoothstep(0.2,0.6,max(tx.r,tx.g))*0.85*step(0.02, rv)*step(rv, 0.985);
@@ -634,7 +635,7 @@ void main(){
 }`;
 
 const groundFrag = /* glsl */ `
-uniform sampler2D uNoise; uniform vec3 uSand; uniform vec3 uLight; uniform float uRot; uniform vec2 uRes;
+uniform sampler2D uNoise; uniform vec3 uSand; uniform vec3 uLight; uniform float uRot; uniform vec4 uRect; uniform float uFeather;
 varying vec2 vP; varying float vH;
 float stoneD(vec2 p){
   float c = cos(uRot), s = sin(uRot);
@@ -658,32 +659,17 @@ void main(){
   float d0 = stoneD(vP);
   float sh = 1.0 - smoothstep(0.0, 0.35, d0);
   vec2 away = normalize(vec2(-Ld.x, -Ld.z));
-  for (int k = 1; k <= 3; k++){
-    float t = float(k)*0.45;
-    sh = max(sh, (1.0 - smoothstep(0.0, 0.25 + t*0.25, stoneD(vP - away*t)))*(1.0 - t*0.22));
+  for (int k = 1; k <= 5; k++){
+    float t = float(k)*0.55;
+    sh = max(sh, (1.0 - smoothstep(0.0, 0.2 + t*0.18, stoneD(vP - away*t)))*(1.0 - t*0.15));
   }
   col *= 1.0 - 0.3*sh;
-  float a = 1.0 - smoothstep(1.7, 3.3, r + texture2D(uNoise, vP*0.4).r*0.7);
-  vec2 sc = gl_FragCoord.xy / uRes;
-  a *= smoothstep(0.0, 0.1, min(min(sc.x, 1.0-sc.x), min(sc.y, 1.0-sc.y)));
+  float a = 1.0 - smoothstep(1.2, 2.9, r + texture2D(uNoise, vP*0.4).r*0.7);
+  // fade out softly before the edges of the stone's own box, so the sand never runs under the text
+  vec2 f = min(gl_FragCoord.xy - uRect.xy, uRect.zw - gl_FragCoord.xy);
+  a *= smoothstep(0.0, uFeather, min(f.x, f.y));
   gl_FragColor = vec4(col, a);
   #include <colorspace_fragment>
-}`;
-
-const sandVert = /* glsl */ `
-uniform float uTime; uniform float uWind; uniform float uScale; attribute float aSeed;
-varying float vA; varying float vT;
-void main(){
-  vec3 p = position;
-  float t = uTime*(0.25+aSeed*0.35) + uWind;
-  p.x = mod(p.x + t*1.6 + 6.0, 12.0) - 6.0;
-  p.y += sin(t*1.3 + aSeed*20.0)*0.08;
-  p.z += cos(t*0.9 + aSeed*12.0)*0.12;
-  vec4 mv = modelViewMatrix * vec4(p,1.0);
-  gl_PointSize = uScale*(0.6+aSeed*1.1) / -mv.z;
-  vT = fract(aSeed*7.13);
-  vA = (0.35 + aSeed*0.5) * smoothstep(6.0, 4.0, abs(p.x));
-  gl_Position = projectionMatrix * mv;
 }`;
 
 // grains shaken loose from the stone when it is turned quickly
@@ -759,22 +745,11 @@ export function drawStatic(canvas) {
   });
 }
 
-// ---------- the scene ----------
+// ---------- the stone, as one part of the shared scene ----------
 
-export function startStone({ host, canvas, onFace, onReady }) {
-  let renderer;
-  try {
-    renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
-  } catch (e) {
-    return null;
-  }
-  if (!renderer.getContext() || !renderer.capabilities.isWebGL2) {
-    renderer.dispose();
-    return null;
-  }
-  renderer.outputColorSpace = SRGBColorSpace;
-  renderer.setClearColor(0x000000, 0);
+export const GROUND_COLOR = '#d9a76a'; // lit sand where the stone stands; the backdrop uses the same colour
 
+export function createStone({ renderer, host, onFace }) {
   const scene = new Scene();
   const camera = new PerspectiveCamera(30, 1, 0.1, 50);
   const stone = new Group();
@@ -784,10 +759,11 @@ export function startStone({ host, canvas, onFace, onReady }) {
   const { map, blur } = buildAtlas(B);
   map.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const noise = noiseTexture();
-  const light = new Vector3(-0.85, 0.62, 0.55);
-  const sandCol = new Color(css('--sand-fill') || '#d9bd8c');
-  const groundCol = new Color(css('--ground') || '#d6b682');
-  const accent = new Color(css('--glow') || '#5fd3c4');
+  // a low sun from the left: long shadow, lit edge
+  const light = new Vector3(-0.9, 0.4, 0.5);
+  const sandCol = new Color(css('--sand-fill') || '#e6cc98');
+  const groundCol = new Color(GROUND_COLOR);
+  const accent = new Color('#58d3c3');
 
   const rockMat = new ShaderMaterial({
     vertexShader: rockVert,
@@ -800,32 +776,14 @@ export function startStone({ host, canvas, onFace, onReady }) {
   });
   stone.add(new Mesh(rockGeometry(), rockMat));
 
-  const ground = new Mesh(denseDisc(4.8, 64, 140), new ShaderMaterial({
+  const ground = new Mesh(denseDisc(5.6, 64, 140), new ShaderMaterial({
     vertexShader: groundVert, fragmentShader: groundFrag, transparent: true, depthWrite: true,
-    uniforms: { uNoise: { value: noise }, uSand: { value: groundCol }, uLight: { value: light }, uRot: { value: 0 }, uRes: { value: new Vector2(1, 1) } },
+    uniforms: { uNoise: { value: noise }, uSand: { value: groundCol }, uLight: { value: light }, uRot: { value: 0 }, uRect: { value: new Vector4() }, uFeather: { value: 60 } },
   }));
   scene.add(ground);
 
-  // drifting sand
-  const small = Math.min(innerWidth, innerHeight) < 600;
-  const COUNT = small ? 380 : 900;
-  const pp = new Float32Array(COUNT * 3), ps = new Float32Array(COUNT);
-  for (let i = 0; i < COUNT; i++) {
-    pp[i * 3] = Math.random() * 12 - 6;
-    pp[i * 3 + 1] = Math.pow(Math.random(), 2.2) * 3.4;
-    pp[i * 3 + 2] = Math.random() * 4 - 1.2;
-    ps[i] = Math.random();
-  }
-  const pg = new BufferGeometry();
-  pg.setAttribute('position', new Float32BufferAttribute(pp, 3));
-  pg.setAttribute('aSeed', new Float32BufferAttribute(ps, 1));
-  const sandMat = new ShaderMaterial({
-    vertexShader: sandVert, fragmentShader: sandFrag, transparent: true, depthWrite: false, blending: NormalBlending,
-    uniforms: { uTime: { value: 0 }, uWind: { value: 0 }, uScale: { value: 30 }, uSand: { value: sandCol } },
-  });
-  scene.add(new Points(pg, sandMat));
-
   // grains that fall when the stone is spun
+  const small = Math.min(innerWidth, innerHeight) < 600;
   const FALL = small ? 160 : 320;
   const fr = new Float32Array(FALL * 3);
   for (let i = 0; i < fr.length; i++) fr[i] = Math.random();
@@ -845,36 +803,41 @@ export function startStone({ host, canvas, onFace, onReady }) {
   const REST = -0.74;
   let rot = reduce.matches ? REST : 0.55;
   let vel = 0, target = null, dragging = false, touched = false, lastX = 0, lastT = 0;
-  let time = 0, wind = 0, shake = 0, dustT = reduce.matches ? 1 : 0, visible = true, running = false, lastFace = -1;
+  let time = 0, shake = 0, dustT = reduce.matches ? 1 : 0, lastFace = -1, debugView = null;
+  let changed = true;
   const t0 = performance.now();
 
   function faceAt(r) {
     return ((Math.round(-r / STEP) % 3) + 3) % 3;
   }
 
-  function resize() {
-    if (!host.clientWidth) return;
-    const w = host.clientWidth, h = host.clientHeight;
-    const pr = Math.min(devicePixelRatio || 1, w > 900 ? 1.25 : 1.5);
-    renderer.setPixelRatio(pr);
-    renderer.setSize(w, h, false);
-    ground.material.uniforms.uRes.value.set(w * pr, h * pr);
-    camera.aspect = w / h;
-    // keep the whole stone in frame at any aspect
-    const fit = Math.max(1, 0.6 / camera.aspect);
-    camera.position.set(0, 2.1, 8.3 * fit);
-    camera.lookAt(0, 1.66, 0);
-    camera.updateProjectionMatrix();
-    sandMat.uniforms.uScale.value = 26 * pr * (h / 700);
-    fallMat.uniforms.uScale.value = 44 * pr * (h / 700);
-    kick();
+  // place the stone's camera so it frames the host element inside the full-page canvas
+  function frame(rect, vw, vh, pr) {
+    const fit = Math.max(1, 0.6 / (rect.width / rect.height));
+    if (debugView) {
+      camera.position.set(...debugView[0]);
+      camera.lookAt(...debugView[1]);
+    } else {
+      camera.position.set(0, 2.05, 8.3 * fit);
+      camera.lookAt(0, 1.66, 0);
+    }
+    camera.setViewOffset(rect.width, rect.height, -rect.left, -rect.top, vw, vh);
+    fallMat.uniforms.uScale.value = 44 * pr * (rect.height / 700);
+    // the host box in device pixels, origin at the bottom left
+    ground.material.uniforms.uRect.value.set(rect.left * pr, (vh - rect.bottom) * pr, rect.right * pr, (vh - rect.top) * pr);
+    ground.material.uniforms.uFeather.value = Math.min(rect.width, rect.height) * 0.16 * pr;
+  }
+
+  // true while something on the stone is moving and wants full frame rate
+  function busy() {
+    return dragging || target !== null || Math.abs(vel) > 0.002 || shake > 0.01 || (!reduce.matches && (dustT < 1 || !touched));
   }
 
   function update(dt) {
     time += dt;
-    if (!reduce.matches) dustT = Math.min(1, dustT + dt * 0.55);
+    // the wind clears the stone in about a second and a half of real time, however slow the frames are
+    dustT = reduce.matches ? 1 : Math.max(dustT, Math.min(1, (performance.now() - t0) / 1600));
     rockMat.uniforms.uDust.value = 0.78 - dustT * 1.05;
-
     if (!dragging) {
       if (target !== null) {
         const d = target - rot;
@@ -895,7 +858,6 @@ export function startStone({ host, canvas, onFace, onReady }) {
         vel *= Math.pow(0.9, dt * 60);
         if (Math.abs(vel) < 0.01) target = Math.round(rot / STEP) * STEP;
       } else if (!touched && !reduce.matches) {
-        // the stone settles out of its turn, then sways a little, inviting a hand
         const t = (performance.now() - t0) / 1000;
         const settle = Math.max(0, 1 - t / 2.4);
         const ease = settle * settle * (3 - 2 * settle);
@@ -904,51 +866,24 @@ export function startStone({ host, canvas, onFace, onReady }) {
     }
     stone.rotation.y = rot;
     ground.material.uniforms.uRot.value = rot;
-    const rv = rockMat.uniforms.uReveal.value;
-    rv.set(1, smooth(0.55, 0.985, Math.cos(STEP + rot)), smooth(0.55, 0.985, Math.cos(2 * STEP + rot)));
-    // a quick turn shakes sand loose
+    rockMat.uniforms.uReveal.value.set(1, smooth(0.55, 0.985, Math.cos(STEP + rot)), smooth(0.55, 0.985, Math.cos(2 * STEP + rot)));
     const spin = Math.abs(vel);
     if (!reduce.matches) shake = Math.max(shake * Math.pow(0.25, dt), Math.min(1, Math.max(0, spin - 0.03) * 9));
     fallMat.uniforms.uShake.value = shake;
     fallMat.uniforms.uTime.value = time;
     if (spin > 0.01) fallMat.uniforms.uSpin.value = Math.sign(vel);
     falling.visible = shake > 0.01;
-    wind += dt * (reduce.matches ? 0 : 1) + spin * dt * 4;
-    sandMat.uniforms.uTime.value = reduce.matches ? 0 : time;
-    sandMat.uniforms.uWind.value = wind * 0.6;
     const f = faceAt(rot);
     if (f !== lastFace) {
       lastFace = f;
       onFace && onFace(f);
     }
-  }
-
-  let prev = 0;
-  function frame(now) {
-    if (!visible) {
-      running = false;
-      return;
-    }
-    const idle = !dragging && target === null && Math.abs(vel) < 0.002 && touched && shake < 0.01;
-    if (idle && prev && now - prev < 30) {
-      requestAnimationFrame(frame);
-      return;
-    }
-    const dt = Math.min(0.05, prev ? (now - prev) / 1000 : 0.016);
-    prev = now;
-    update(dt);
-    renderer.render(scene, camera);
-    if (!reduce.matches || dragging || target !== null || Math.abs(vel) > 0.002) requestAnimationFrame(frame);
-    else running = false;
-  }
-  function kick() {
-    if (running || !visible) return;
-    running = true;
-    prev = 0;
-    requestAnimationFrame(frame);
+    changed = false;
+    return spin;
   }
 
   // ----- input -----
+  const wake = () => { changed = true; window.dispatchEvent(new Event('scene-wake')); };
   host.addEventListener('pointerdown', (e) => {
     dragging = true;
     touched = true;
@@ -958,7 +893,7 @@ export function startStone({ host, canvas, onFace, onReady }) {
     vel = 0;
     host.setPointerCapture(e.pointerId);
     host.classList.add('grabbing');
-    kick();
+    wake();
   });
   host.addEventListener('pointermove', (e) => {
     if (!dragging) return;
@@ -969,13 +904,14 @@ export function startStone({ host, canvas, onFace, onReady }) {
     vel = vel * 0.6 + ((dx * k) / Math.max(1, now - lastT)) * 16.7 * 0.4;
     lastX = e.clientX;
     lastT = now;
+    wake();
   });
   const end = () => {
     if (!dragging) return;
     dragging = false;
     host.classList.remove('grabbing');
     if (Math.abs(vel) < 0.01) target = Math.round(rot / STEP) * STEP;
-    kick();
+    wake();
   };
   host.addEventListener('pointerup', end);
   host.addEventListener('pointercancel', end);
@@ -994,7 +930,7 @@ export function startStone({ host, canvas, onFace, onReady }) {
     touched = true;
     const base = target !== null ? target : Math.round(rot / STEP) * STEP;
     target = base - dir * STEP;
-    kick();
+    wake();
   }
   function show(face) {
     touched = true;
@@ -1002,31 +938,16 @@ export function startStone({ host, canvas, onFace, onReady }) {
     let d = (face - faceAt(cur) + 3) % 3;
     if (d === 2) d = -1;
     target = cur - d * STEP;
-    kick();
+    wake();
   }
 
-  // ----- pause when hidden or off screen -----
-  const io = new IntersectionObserver((es) => {
-    visible = es[0].isIntersecting && !document.hidden;
-    if (visible) kick();
-  });
-  io.observe(host);
-  document.addEventListener('visibilitychange', () => {
-    visible = !document.hidden && host.getBoundingClientRect().bottom > 0;
-    if (visible) kick();
-  });
-  const ro = new ResizeObserver(resize);
-  ro.observe(host);
-  reduce.addEventListener('change', kick);
-
-  resize();
-  onReady && onReady();
   return {
+    scene, camera, frame, update, busy,
+    needsDraw: () => changed || busy(),
     turn, show, scripts: SCRIPTS,
-    // for screenshots and tests: set an exact angle in degrees, optionally with spin
-    set(deg, spin = 0) { touched = true; target = null; vel = 0; rot = (-deg * Math.PI) / 180; dustT = 1; shake = spin; kick(); },
-    // for close-up checks: move the camera; call with no arguments to restore it
-    view(p, look) { if (!p) { resize(); return; } camera.position.set(...p); camera.lookAt(...look); kick(); },
+    // for screenshots and tests
+    set(deg, spin = 0) { touched = true; target = null; vel = 0; rot = (-deg * Math.PI) / 180; dustT = 1; shake = spin; wake(); },
+    view(p, look) { debugView = p ? [p, look] : null; wake(); },
   };
 }
 

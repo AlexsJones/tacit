@@ -1,4 +1,6 @@
-import { startStone, drawStatic } from './stone.js';
+import { createStone, drawStatic } from './stone.js';
+import { startScene } from './scene.js';
+import { paintDeltaStatic } from './delta.js';
 
 const host = document.getElementById('stone');
 const canvas = document.getElementById('stone-canvas');
@@ -27,14 +29,23 @@ function fallback() {
   host.setAttribute('role', 'img');
   host.setAttribute('aria-label', 'The three faces of the stone, unfolded: glyphs, Tacit source and plain English. The same text follows below.');
   drawStatic(canvas);
+  const dv = document.querySelector('#delta-view canvas');
+  if (dv) {
+    paintDeltaStatic(dv);
+    addEventListener('resize', () => paintDeltaStatic(dv));
+  }
 }
 
 function boot() {
   let api = null;
   if (hasGL()) {
     try {
-      api = startStone({ host, canvas, onFace: mark });
+      const scene = startScene({ canvas: document.getElementById('scene') });
+      api = createStone({ renderer: scene.renderer, host, onFace: mark });
+      scene.attach(host, api);
+      window.__scene = scene; // used by the screenshot script
     } catch (e) {
+      console.warn(e);
       api = null;
     }
   }
@@ -60,7 +71,7 @@ const copy = document.getElementById('copy');
 if (copy) {
   copy.addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText(document.getElementById('program').textContent);
+      await navigator.clipboard.writeText(document.getElementById('program-src').textContent);
       copy.textContent = 'Copied';
     } catch (e) {
       copy.textContent = 'Select the text to copy';
