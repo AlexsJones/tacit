@@ -38,7 +38,11 @@ pub fn rests_on(tools: &[Tool], name: &str) -> Vec<String> {
     while let Some(t) = tools.iter().find(|t| t.twin.is_some() && !on.contains(&t.name) && on.iter().any(|n| uses(t, n))) { on.push(t.name.clone()) }
     on
 }
-fn uses(t: &Tool, n: &str) -> bool { [match &t.body { Body::Python(c) => c.as_str(), _ => "" }, t.twin.as_deref().unwrap_or("")].iter().any(|c| c.contains("words") && names(c, n)) }
+fn uses(t: &Tool, n: &str) -> bool { [match &t.body { Body::Python(c) => c.as_str(), _ => "" }, t.twin.as_deref().unwrap_or("")].iter().any(|c| calls(c, n)) }
+/// `words.NAME`, or a line that imports it by name. A variable that happens to share the name does not count.
+fn calls(code: &str, n: &str) -> bool {
+    code.match_indices("words.").any(|(i, _)| code[i + 6..].split(|c: char| !c.is_ascii_alphanumeric() && c != '_').next() == Some(n)) || code.lines().any(|l| l.contains("from words import") && names(l, n))
+}
 fn names(text: &str, n: &str) -> bool { text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w == n) }
 
 #[derive(Default)]
@@ -149,7 +153,7 @@ impl<'a> Rt<'a> {
             else if r.tool == "start" && self.planning { break }
             else if r.tool == "search" || r.tool == "open" { self.read(&r.tool, &r.args, goal, false) }
             else { format!("There is no tool {:?} here. Use one of: {}", r.tool, offered.as_array().unwrap().iter().filter_map(|x| x["function"]["name"].as_str()).collect::<Vec<_>>().join(", ")) };
-            let reply = if self.kernel >= 5 && !self.planning { format!("{reply}\n\n[{} steps left]", (within - step).saturating_sub(1)) } else { reply };
+            let reply = if self.kernel >= 5 && !self.planning { format!("{reply}\n\n[{} steps left{}]", (within - step).saturating_sub(1), if coins == 0 { String::new() } else if self.coined.is_empty() { format!("; you may add {coins} words, and have added none") } else { format!("; words added: {}", self.coined.join(", ")) }) } else { reply };
             let id = self.msgs.last().unwrap()["tool_calls"][0]["id"].clone();
             self.msgs.push(json!({"role": "tool", "tool_call_id": id, "content": reply}));
         }
@@ -213,9 +217,10 @@ impl<'a> Rt<'a> {
         let (twin, second) = match done { Ok(x) => x, Err(e) => no!("someone else tried three times to write this from `says` alone, and their script kept failing. Say more exactly what it is given and what it prints. Their last error:\n{e}") };
         for (((given, prints), x), y) in examples.iter().zip(&first).zip(&second) {
             if x != y { no!("given {given:?}, your version printed\n{}\nand a version written from `says` alone, without seeing yours, printed\n{}\nThe two versions do not agree. Go back to the rules and the data to see which is right, then correct your code or say more exactly what it should print", clip(x, 700), clip(y, 700)) }
-            if x.is_empty() { no!("given {given:?}, both versions print nothing") }
             if let Some(p) = prints.as_ref().filter(|p| x != *p) { no!("given {given:?}, both versions print {:?}, but you were sure it should print {p:?}. Either `says` is not what you meant, or you were wrong. Leave `prints` out where you do not know", clip(x, 300)) }
         }
+        // Nothing can be the right answer for some input, but a word that never printed anything has not been tried.
+        if first.iter().all(|x| x.is_empty()) { no!("on every example both versions print nothing. Add one that should print something") }
         Ok(Ok(Tool { twin: Some(twin), ..t }))
     }
     /// What one version prints for every example, or where it fails. The end of an error says what went wrong.
@@ -244,7 +249,7 @@ impl<'a> Rt<'a> {
     /// What a word printed, and what was worked out with it, no longer counts for anything.
     fn forget(&mut self, word: &str, why: &str) {
         let on = if self.kernel >= 5 { rests_on(&self.tools, word) } else { vec![word.to_string()] };
-        let old: Vec<Cell> = self.cells.iter().filter(|c| c.name.split_once('#').is_some_and(|(t, _)| on.iter().any(|w| w == t) || self.kernel >= 5 && self.given.get(&c.name).is_some_and(|g| g.contains("words") && on.iter().any(|w| names(g, w))))).cloned().collect();
+        let old: Vec<Cell> = self.cells.iter().filter(|c| c.name.split_once('#').is_some_and(|(t, _)| on.iter().any(|w| w == t) || self.kernel >= 5 && self.given.get(&c.name).is_some_and(|g| on.iter().any(|w| calls(g, w))))).cloned().collect();
         for c in old { self.flops.push(c.name.clone()); self.declare(Cell { val: Val::S(String::new()), origin: why.into(), ..c }) }
     }
     /// The program adds a word to the language. The driver writes it and says what it should do on some examples. A second version is

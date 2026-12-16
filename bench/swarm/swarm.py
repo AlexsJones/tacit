@@ -12,7 +12,7 @@ exec(compile(sys.argv[1], "code", "exec"))
 '''
 FILES = "".join(f'    {n}: Text = file("{f}")\n' for n, f in (("period", "period.txt"), ("customers", "customers.csv"), ("invoices", "invoices.csv"), ("credits", "credits.csv"), ("bank", "bank.csv"), ("rates", "rates.csv")))
 GROW = 'context Books {\n' + FILES + '    note: Text = file("note.txt")\n}\nagent solve(b: Books) {\n    reach balances within 30 coins 10 {\n        waypoint balances: Text """' + RULES + '''
-You are also growing a language that other workers will use, on books that may be messy in ways these are not. So your words must follow the rules above, not only the data in front of you. Read each file once, then start making words: a word can be improved later, but a run that ends without words leaves nothing behind. Make small words that each do one job and build on them. The last word must be called month_end, take nothing, and print the whole answer.""" requires printed("month_end", balances)
+You are also growing a language that other workers will use, on books that may be messy in ways these are not. So your words must follow the rules above, not only the data in front of you. You can see every file already, so start making words at once: a word can be improved later, but a run that ends without words leaves nothing behind. Make small words that each do one job and build on them. The last word must be called month_end, take nothing, and print the whole answer.""" requires printed("month_end", balances)
     }
 }
 '''
@@ -25,6 +25,11 @@ GROW = GROW.replace('printed("month_end", balances)', 'printed("word", balances)
 def put(f, s): os.makedirs(os.path.dirname(f), exist_ok=True); open(f + ".new", "w").write(s); os.replace(f + ".new", f)
 def tacit(*a, **k): return subprocess.run([T, *a], capture_output=True, text=True, **k)
 def events(f): return [json.loads(l) for l in open(f)] if os.path.exists(f) else []
+def cut(f):
+    """The service refused or could not be reached. That is no fault of the worker, so the run is wound back to just before it."""
+    e = events(f); i = next((i for i, x in enumerate(e) if x["event"] == "turn" and x["tool"] == "!error"), None); why = str(e[i]["args"]) if i is not None else ""
+    if not re.search(r"\b402\b|Insufficient Balance|no answer after|Too many requests|rate_limit", why): return ""
+    put(f, "".join(json.dumps(x, ensure_ascii=False, separators=(",", ":")) + "\n" for x in e[:i])); return why
 def done(f): e = events(f); return bool(e) and e[-1]["event"] == "end"
 def read(s): return {re.sub(r"\s+", " ", n).strip(" ;,"): int(v.replace(",", "").replace(".", "")) for n, v in re.findall(r"([^;]+?)[\s:£]+(-?[\d,]+\.\d\d)\s*(?:;|$)", s or "")}
 def answer(log): v = [e["value"] for e in events(log) if e["event"] == "commit" and e["name"] == "balances" and e["ok"]]; return str(v[-1]) if v else None
@@ -36,16 +41,22 @@ def book(d, seed, kinds):
     if not os.path.exists(f"{d}.want"): put(f"{d}.want", books.make(d, seed, kinds) + "\n"); put(f"{d}.kinds", " | ".join(kinds))
     return open(f"{d}.want").read().strip()
 def run(prog, data, log, temp=0.0):
+    cut(log)
     if done(log): return
     os.makedirs(os.path.dirname(log), exist_ok=True)
     for _ in range(3):
-        p = tacit("run", prog, "--data", data, "--model", URL, "--out", log, "--temp", str(temp), *(["--resume", log] if events(log) else []))
+        p = tacit("run", prog, "--data", data, "--model", URL, "--out", log, "--temp", str(temp), "--policy", "eager", *(["--resume", log] if events(log) else []))
+        why = cut(log)
+        if "Insufficient" in why or "402" in why: print("!! the model service is out of credit. Everything so far is kept: run the same command again to carry on.", flush=True); os._exit(4)
         if done(log): return
-        time.sleep(3)
+        time.sleep(20 if why else 3)
     print("!! unfinished", log, p.stderr[-300:], flush=True)
 def month_end(lang, data):
     """What the language's own last word says about some books. No model."""
-    p = tacit("call", lang, "month_end", "--data", data); return p.stdout.strip() if p.returncode == 0 else None
+    assert os.path.exists(lang) and os.path.exists(f"{data}/bank.csv"), f"missing: {lang} or {data}"
+    p = tacit("call", lang, "month_end", "--data", data)
+    if p.returncode == 2 and "no such word" not in p.stderr: raise SystemExit(f"{lang}: {p.stderr[:400]}")
+    return p.stdout.strip() if p.returncode == 0 else None
 def worker(name, jobs):
     """One worker goes through its books in order, keeping its language. It is only ever told whether its total was right."""
     lang = f"{OUT}/grow/{name}/0.tac"; put(lang, GROW) if not os.path.exists(lang) else None; rows = []
@@ -71,9 +82,9 @@ def freeze():
     for n, s in (("grow.tac", GROW), ("plain.tac", PLAIN)):
         if not os.path.exists(f"{OUT}/{n}"): put(f"{OUT}/{n}", s); c = tacit("check", f"{OUT}/{n}"); print(n, c.stdout.strip(), c.stderr.strip())
 freeze()
-EVERY = '''tool on_every_book(word: Text) "Run a word that takes nothing on every set of books in the folder `books`, and print what it says for each." = python """
+EVERY = '''tool on_books(word: Text, which: Text) "Run a word that takes nothing on sets of books in the folder `books`, and print what it says for each. `which` lists the sets, like \\"w3-0 w3-1\\"." = python """
 import os, sys, words
-for b in sorted(os.listdir("books")):
+for b in sys.argv[2].replace(",", " ").split():
     os.chdir("/work/books/" + b)
     try: print(b + ": " + getattr(words, sys.argv[1])())
     except Exception as e: print(b + ": FAILED " + str(e)[:150])
@@ -85,7 +96,7 @@ JOIN = 'context Books {\n' + FILES + '''    differences: Text = file("difference
 agent solve(b: Books) {
     reach balances within 40 coins 12 {
         waypoint balances: Text """''' + RULES + '''
-You are improving a language that other workers will use on new books. Its words are offered to you as tools. The folder `books` holds 32 sets of books, and `note` says where month_end is still wrong. `differences` says where other versions of the language gave different answers, when there are any. Many versions agreeing proves nothing: go back to the rules and the data. Put every improvement into words, and keep month_end as the word that takes nothing and prints the whole answer. When it is as good as you can make it, give its answer for the books in the main folder.""" using on_every_book requires printed("word", balances)
+You are improving a language that other workers will use on new books. Its words are offered to you as tools. The folder `books` holds 32 sets of books, and `note` says where month_end is still wrong. `differences` says where other versions of the language gave different answers, when there are any. Many versions agreeing proves nothing: go back to the rules and the data. Put every improvement into words, and keep month_end as the word that takes nothing and prints the whole answer. When it is as good as you can make it, give its answer for the books in the main folder.""" using on_books requires printed("word", balances)
     }
 }
 '''
@@ -144,6 +155,7 @@ def improve(name, start, differences):
 def started():
     """The combined language starts from the worker that does best on everyone's practice books."""
     out, t = together(); n = [sum(mark(o, open(f"{d}.want").read()) == "right" for o, d in zip(x, BOOKS)) for x in out]; return n, t
+if DO in ("together", "merge"): train()
 if DO == "together": n, t = started(); put(f"{OUT}/differences.txt", t); print("right on the 32 practice sets, by worker:", n); print(t[:3000])
 if DO == "merge":
     n, t = started(); w = max(range(8), key=lambda k: n[k]); print("starting from", f"w{w}", n)
@@ -151,7 +163,7 @@ if DO == "merge":
 def arms():
     a = json.load(open(f"{OUT}/frozen.json")); assert all(hashlib.sha256(open(f"{OUT}/{f}", "rb").read()).hexdigest() == h for f, h in a["files"].items()), "something changed after the freeze"; return a
 if DO == "choose":
-    z = train(); r = random.Random(z["choose"]); ds = [f"{OUT}/choose/{i:02}" for i in range(40)]; [book(d, f"{z['choose']}/{i}", r.sample(K, 5)) for i, d in enumerate(ds)]
+    z = train(); r = random.Random(z["choose"]); ds = [f"{OUT}/choose/{i:02}" for i in range(40)]; [book(d, f"{z['choose']}/{i}", r.sample(K, 4)) for i, d in enumerate(ds)]
     L = {**{f"w{w}": f"{OUT}/grow/w{w}/final.tac" for w in range(8)}, "lone before improving": f"{OUT}/grow/lone/final.tac", "lone": f"{OUT}/join/lone.tac", "combined": f"{OUT}/join/combined.tac"}
     res = dict(zip(L, pool(lambda f: judge(f, ds), [(f,) for f in L.values()]))); [print(f"{k:22} {v.count('right'):2} of 40") for k, v in res.items()]
     best = max((f"w{w}" for w in range(8)), key=lambda k: res[k].count("right")); P = {"plain": PLAIN, "single": with_words(PLAIN, words_of(L[best])), "lone": open(L["lone"]).read(), "combined": open(L["combined"]).read()}
@@ -161,7 +173,7 @@ if DO == "choose":
 def exam_books():
     f = f"{OUT}/exam/seed.json"
     if not os.path.exists(f): put(f, json.dumps({"made": time.strftime("%F %T"), "seed": secrets.randbelow(10**9)}))
-    z = json.load(open(f))["seed"]; r = random.Random(z); ds = [f"{OUT}/exam/books/{i:03}" for i in range(224)]; [book(d, f"{z}/{i}", r.sample(K, 5)) for i, d in enumerate(ds)]; return ds[:24], ds[24:]
+    z = json.load(open(f))["seed"]; r = random.Random(z); ds = [f"{OUT}/exam/books/{i:03}" for i in range(224)]; [book(d, f"{z}/{i}", r.sample(K, 4)) for i, d in enumerate(ds)]; return ds[:24], ds[24:]
 def sit(arm, ds, prog=None):
     prog = prog or f"{OUT}/exam/{arm}.tac"; logs = [f"{OUT}/exam/runs/{arm}.{os.path.basename(d)}.jsonl" for d in ds]; pool(run, [(prog, d, l) for d, l in zip(ds, logs)], 6)
     return [mark(answer(l), open(f"{d}.want").read()) for d, l in zip(ds, logs)], logs
