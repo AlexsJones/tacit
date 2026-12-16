@@ -92,7 +92,7 @@ fn main() {
     while i < a.len() { if let Some(k) = a[i].strip_prefix("--") { if k == "json" { opt.insert("json".to_string(), "1".to_string()); } else { i += 1; opt.insert(k.into(), a.get(i).cloned().unwrap_or_else(|| die(&format!("--{k} needs a value")))); } } else { pos.push(a[i].clone()) } i += 1 }
     let o = |k: &str| opt.get(k).map(|s| s.as_str());
     let pol = policy(o("policy").unwrap_or("cards"));
-    let dir = |f: &str| o("data").map(PathBuf::from).unwrap_or_else(|| Path::new(f).parent().unwrap_or(Path::new(".")).into());
+    let dir = |f: &str| o("data").map(PathBuf::from).unwrap_or_else(|| Path::new(f).parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")).into());
     if pos.len() < 2 { println!("{HELP}"); exit(if pos.is_empty() { 0 } else { 2 }) }
     let f = &pos[1];
     match pos[0].as_str() {
