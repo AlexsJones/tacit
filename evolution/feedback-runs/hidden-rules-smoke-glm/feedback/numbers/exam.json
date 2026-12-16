@@ -1,0 +1,386 @@
+{
+ "languages": {
+  "base": {
+   "n": 2,
+   "right": 0.0,
+   "near": 0.5833333333333333,
+   "each": null,
+   "tokens": 8284.0,
+   "steps": 2.5
+  },
+  "perfect-tacit": {
+   "n": 2,
+   "right": 1.0,
+   "near": 1.0,
+   "each": 2215.0,
+   "tokens": 2215.0,
+   "steps": 1.0
+  },
+  "perfect-word": {
+   "n": 2,
+   "right": 1.0,
+   "near": 1.0,
+   "each": 13406.0,
+   "tokens": 13406.0,
+   "steps": 3.5
+  },
+  "perfect-notes": {
+   "n": 2,
+   "right": 1.0,
+   "near": 1.0,
+   "each": 11550.5,
+   "tokens": 11550.5,
+   "steps": 2.5
+  },
+  "perfect-notes-code": {
+   "n": 2,
+   "right": 1.0,
+   "near": 1.0,
+   "each": 12286.5,
+   "tokens": 12286.5,
+   "steps": 2.5
+  }
+ },
+ "rules": {
+  "base": {
+   "kind 30": [
+    0,
+    2,
+    2
+   ],
+   "kind 40": [
+    0,
+    0,
+    0
+   ],
+   "early": [
+    0,
+    1,
+    1
+   ],
+   "carried": [
+    0,
+    0,
+    0
+   ],
+   "small": [
+    0,
+    2,
+    2
+   ],
+   "rate": [
+    0,
+    0,
+    0
+   ],
+   "missing": [
+    0,
+    0,
+    0
+   ]
+  },
+  "perfect-tacit": {
+   "kind 30": [
+    2,
+    2,
+    0
+   ],
+   "kind 40": [
+    0,
+    0,
+    0
+   ],
+   "early": [
+    1,
+    1,
+    0
+   ],
+   "carried": [
+    0,
+    0,
+    0
+   ],
+   "small": [
+    2,
+    2,
+    0
+   ],
+   "rate": [
+    0,
+    0,
+    0
+   ],
+   "missing": [
+    0,
+    0,
+    0
+   ]
+  },
+  "perfect-word": {
+   "kind 30": [
+    2,
+    2,
+    0
+   ],
+   "kind 40": [
+    0,
+    0,
+    0
+   ],
+   "early": [
+    1,
+    1,
+    0
+   ],
+   "carried": [
+    0,
+    0,
+    0
+   ],
+   "small": [
+    2,
+    2,
+    0
+   ],
+   "rate": [
+    0,
+    0,
+    0
+   ],
+   "missing": [
+    0,
+    0,
+    0
+   ]
+  },
+  "perfect-notes": {
+   "kind 30": [
+    2,
+    2,
+    0
+   ],
+   "kind 40": [
+    0,
+    0,
+    0
+   ],
+   "early": [
+    1,
+    1,
+    0
+   ],
+   "carried": [
+    0,
+    0,
+    0
+   ],
+   "small": [
+    2,
+    2,
+    0
+   ],
+   "rate": [
+    0,
+    0,
+    0
+   ],
+   "missing": [
+    0,
+    0,
+    0
+   ]
+  },
+  "perfect-notes-code": {
+   "kind 30": [
+    2,
+    2,
+    0
+   ],
+   "kind 40": [
+    0,
+    0,
+    0
+   ],
+   "early": [
+    1,
+    1,
+    0
+   ],
+   "carried": [
+    0,
+    0,
+    0
+   ],
+   "small": [
+    2,
+    2,
+    0
+   ],
+   "rate": [
+    0,
+    0,
+    0
+   ],
+   "missing": [
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "swarms": {
+  "tacit1": {
+   "winner": "base",
+   "score": {
+    "n": 2,
+    "right": 0.0,
+    "near": 0.5833333333333333,
+    "each": null,
+    "tokens": 8284.0,
+    "steps": 2.5
+   },
+   "gap closed": 0.0,
+   "found": [],
+   "against template": {
+    "n": 2,
+    "gain": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "only first": 0,
+    "only second": 0,
+    "p": 1
+   },
+   "near against template": {
+    "n": 2,
+    "gain": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "only first": 0,
+    "only second": 0,
+    "p": 1
+   },
+   "against notes": {
+    "right": {
+     "n": 2,
+     "gain": 0.0,
+     "low": 0.0,
+     "high": 0.0,
+     "only first": 0,
+     "only second": 0,
+     "p": 1
+    },
+    "near": {
+     "n": 2,
+     "gain": 0.0,
+     "low": 0.0,
+     "high": 0.0,
+     "only first": 0,
+     "only second": 0,
+     "p": 1
+    }
+   }
+  },
+  "trails1": {
+   "winner": "base",
+   "score": {
+    "n": 2,
+    "right": 0.0,
+    "near": 0.5833333333333333,
+    "each": null,
+    "tokens": 8284.0,
+    "steps": 2.5
+   },
+   "gap closed": 0.0,
+   "found": [],
+   "against template": {
+    "n": 2,
+    "gain": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "only first": 0,
+    "only second": 0,
+    "p": 1
+   },
+   "near against template": {
+    "n": 2,
+    "gain": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "only first": 0,
+    "only second": 0,
+    "p": 1
+   },
+   "against notes": {
+    "right": {
+     "n": 2,
+     "gain": 0.0,
+     "low": 0.0,
+     "high": 0.0,
+     "only first": 0,
+     "only second": 0,
+     "p": 1
+    },
+    "near": {
+     "n": 2,
+     "gain": 0.0,
+     "low": 0.0,
+     "high": 0.0,
+     "only first": 0,
+     "only second": 0,
+     "p": 1
+    }
+   },
+   "against tacit": {
+    "right": {
+     "n": 2,
+     "gain": 0.0,
+     "low": 0.0,
+     "high": 0.0,
+     "only first": 0,
+     "only second": 0,
+     "p": 1
+    },
+    "near": {
+     "n": 2,
+     "gain": 0.0,
+     "low": 0.0,
+     "high": 0.0,
+     "only first": 0,
+     "only second": 0,
+     "p": 1
+    }
+   }
+  },
+  "notes1": {
+   "winner": "base",
+   "score": {
+    "n": 2,
+    "right": 0.0,
+    "near": 0.5833333333333333,
+    "each": null,
+    "tokens": 8284.0,
+    "steps": 2.5
+   },
+   "gap closed": 0.0,
+   "found": [],
+   "against template": {
+    "n": 2,
+    "gain": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "only first": 0,
+    "only second": 0,
+    "p": 1
+   },
+   "near against template": {
+    "n": 2,
+    "gain": 0.0,
+    "low": 0.0,
+    "high": 0.0,
+    "only first": 0,
+    "only second": 0,
+    "p": 1
+   }
+  }
+ }
+}
