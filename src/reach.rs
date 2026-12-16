@@ -1,5 +1,5 @@
 //! Free movement between waypoints. Inference picks the way; this decides arrival.
-use crate::{run::*, syntax::*};
+use crate::{check::check_reach, run::*, syntax::*};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -8,6 +8,13 @@ read values, use tools, and call `arrive_NAME` when you know the answer a waypoi
 A waypoint that is reached by itself needs no call: use tools until it is true. Short values are shown. Long values are only listed: read them with `search` or `open` \
 before relying on them, and never guess what an unread value contains. If you are asked a plain question, call `answer`. Always call exactly one tool.";
 const SHOWN: usize = 1500;
+const LAY: &str = "Add a waypoint on the way to another, to break a hard step into smaller verified ones. Write it on one line:\n\
+waypoint NAME: TYPE \"QUESTION\" using TOOL within STEPS requires CHECK, CHECK\n\
+TYPE is Text, Int, Bool or \"a\" | \"b\". Leave out `: TYPE` for a state of the world, which is reached by itself once its checks become true. `using` and `within` are optional.\n\
+CHECK is one of: contains(VALUE, NAME); mentions(VALUE, NAME) for a whole word; mentions(grep(VALUE, \"word\"), NAME); like(NAME, \"d-#\") where # is digits and * is letters; \
+printed(\"TOOL\", NAME) when that tool must really have printed it; A == B; A < B.\n\
+VALUE is a value in scope or an earlier waypoint. {NAME} inside quotes inserts an earlier answer. A wrong answer must be able to fail the check.\n\
+Example: waypoint culprit: Text \"Which function is wrong?\" requires contains(r.source, \"def {culprit}(\")";
 
 #[derive(Default)]
 struct Trip { held: Vec<String>, tries: BTreeMap<String, u32>, notes: BTreeMap<String, Vec<String>>, news: String,
@@ -51,13 +58,13 @@ impl<'a> Rt<'a> {
     }
     fn hide(&mut self, n: &str) { if let Some(c) = self.cells.iter_mut().find(|c| c.name == n) { c.label = Label::Local } }
 
-    pub fn reach(&mut self, goal: &str, within: u32, points: &[Point]) -> Result<(), String> {
-        let points = points.to_vec();
+    pub fn reach(&mut self, goal: &str, within: u32, grafts: u32, points: &[Point]) -> Result<(), String> {
+        let (mut points, mut grafts) = (points.to_vec(), grafts);
         let (msgs, now) = (self.msgs.len(), self.now.clone());
         let mut t = Trip::default();
         let (mut setting_out, mut before): (bool, Vec<(String, String)>) = (true, vec![]);
         for step in 0..=within {
-            if self.measure(&points, &mut t)? { setting_out = true }
+            if !self.planning && self.measure(&points, &mut t)? { setting_out = true }
             if t.held.iter().any(|h| h == goal) || step == within { break }
             for p in points.iter().filter(|p| !t.held.contains(&p.name)) {
                 if !p.after.iter().all(|a| t.held.contains(a)) { t.spent.remove(&p.name); t.at.remove(&p.name); continue }
@@ -70,15 +77,17 @@ impl<'a> Rt<'a> {
                 t.did.clear();
                 self.msgs.truncate(msgs); self.now = now.clone(); before.clear();
                 let news = self.publish();
-                let m = format!("{news}{}{}Steps left: {}", std::mem::take(&mut t.news), self.signpost(&points, &t, goal)?, within - step);
+                let mut m = format!("{news}{}{}Steps left: {}", std::mem::take(&mut t.news), self.signpost(&points, &t, goal)?, within - step);
+                if self.planning { m += &format!("\n\nDo not set out yet. First plan the way to {goal}: read what you need, then call `lay` for each waypoint that would break the work into smaller steps that can be checked. You may lay {grafts} more. Call `start` when the plan is ready. Tools that will be available on the way: {}.", self.tools.iter().map(|t| format!("{} ({})", t.name, t.says)).collect::<Vec<_>>().join("; ")) }
                 self.msgs.push(json!({"role": "user", "content": m}));
                 setting_out = false;
             }
             let open = |p: &&Point| p.after.iter().all(|a| t.held.contains(a));
-            let claims: Vec<Point> = points.iter().filter(open).filter(|p| p.ty.is_some()).cloned().collect();
+            let claims: Vec<Point> = points.iter().filter(open).filter(|p| p.ty.is_some() && !self.planning).cloned().collect();
             let mut usable: Vec<String> = vec![];
-            for p in points.iter().filter(open).filter(|p| !t.held.contains(&p.name)) { for u in &p.using { if !usable.contains(u) { usable.push(u.clone()) } } }
-            let offered = self.offer(&claims, &usable, &t.held);
+            for p in points.iter().filter(open).filter(|p| !t.held.contains(&p.name) && !self.planning) { for u in &p.using { if !usable.contains(u) { usable.push(u.clone()) } } }
+            let ahead: Vec<String> = points.iter().filter(|p| !t.held.contains(&p.name)).map(|p| p.name.clone()).collect();
+            let offered = self.offer(&claims, &usable, &t.held, if grafts > 0 { &ahead } else { &[] });
             let r = self.turn(&offered, goal, 600)?;
             let sign = (format!("{} {}", r.tool, r.args), self.cells.iter().filter(|c| !c.name.contains('#')).map(|c| c.version.to_string()).collect::<Vec<_>>().join(","));
             let again = before.iter().filter(|b| **b == sign).count();
@@ -96,12 +105,20 @@ impl<'a> Rt<'a> {
                 t.did.push(format!("{} {}\n    gave: {}", r.tool, clip(&r.args.to_string(), 200), clip(out.lines().find(|l| !l.trim().is_empty()).unwrap_or(""), 100)));
                 out
             }
+            else if r.tool == "lay" && grafts > 0 {
+                match self.graft(&points, &ahead, goal, within, &r.args) {
+                    Ok(next) => { points = next; grafts -= 1; setting_out = true; "laid".into() }
+                    Err(e) => format!("Not laid: {e}"),
+                }
+            }
+            else if r.tool == "start" && self.planning { break }
             else if r.tool == "search" || r.tool == "open" { self.read(&r.tool, &r.args, goal, false) }
             else { format!("There is no tool {:?} here. Use one of: {}", r.tool, offered.as_array().unwrap().iter().filter_map(|x| x["function"]["name"].as_str()).collect::<Vec<_>>().join(", ")) };
             let id = self.msgs.last().unwrap()["tool_calls"][0]["id"].clone();
             self.msgs.push(json!({"role": "tool", "tool_call_id": id, "content": reply}));
         }
         self.msgs.truncate(msgs); self.now = now;
+        if self.planning { return Ok(()) }
         for p in &points {
             let held = t.held.contains(&p.name);
             if self.get(&p.name).is_none() { self.declare(Cell { name: p.name.clone(), val: Val::S(String::new()), ty: p.ty.clone().unwrap_or(Ty::Bool), label: Label::Local, version: 1, deps: Deps::new(), cause: Deps::new(), origin: "never reached".into() }) }
@@ -112,6 +129,22 @@ impl<'a> Rt<'a> {
         }
         Ok(())
     }
+    /// The program adds a waypoint to itself. It must compile, be able to fail, and still lie ahead; the goal's own checks are out of reach.
+    fn graft(&mut self, points: &[Point], ahead: &[String], goal: &str, within: u32, a: &Value) -> Result<Vec<Point>, String> {
+        let before = a["before"].as_str().unwrap_or(goal).to_string();
+        if !ahead.contains(&before) { return Err(format!("`before` must be one of: {}", ahead.join(", "))) }
+        let src = a["waypoint"].as_str().ok_or("`waypoint` is missing")?.trim().to_string();
+        let p = parse_point(&src)?;
+        let (name, state, checks) = (p.name.clone(), p.ty.is_none(), p.checks.clone());
+        let mut next = points.to_vec();
+        lay(&mut next, &before, p)?;
+        let vals = self.cells.iter().filter(|c| !c.name.contains('#') && !points.iter().any(|p| p.name == c.name)).map(|c| (c.name.clone(), c.ty.clone(), c.label == Label::Secret));
+        let bad: Vec<String> = check_reach(&self.tools, vals, goal, within, &next).into_iter().filter(|d| d.error || d.code == "W-VACUOUS").map(|d| if d.fix.is_empty() { d.msg } else { format!("{} ({})", d.msg, d.fix) }).collect();
+        if !bad.is_empty() { return Err(bad.join("; ")) }
+        if state { let mut all = true; for c in &checks { all &= self.eval(&c.expr).is_ok_and(|v| v.0 == Val::B(true)) } if all { return Err("that is already true, so reaching it would prove nothing".into()) } }
+        self.log.push(json!({"event": "graft", "goal": goal, "name": name, "before": before, "waypoint": src}));
+        Ok(next)
+    }
     /// What is reached, what is open, and what would count.
     fn signpost(&mut self, points: &[Point], t: &Trip, goal: &str) -> Result<String, String> {
         let mut s = String::new();
@@ -121,14 +154,14 @@ impl<'a> Rt<'a> {
             let (q, quoted) = self.text(&p.says)?;
             self.now.seen.extend(quoted);
             let needs = p.checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join("; ");
-            s += &match &p.ty { Some(ty) => format!("- {}: {q}\n  Call arrive_{} with the answer ({ty}). Accepted only if: {needs}\n", p.name, p.name), None => format!("- {}: {q}\n  Reached by itself once: {needs}\n", p.name) };
+            s += &match &p.ty { Some(ty) => format!("- {}: {q}\n  Call arrive_{} with the answer{}. Accepted only if: {needs}\n", p.name, p.name, match ty { Ty::Text => String::new(), Ty::Int => ", a whole number".into(), Ty::Bool => ", true or false".into(), Ty::List => ", a list".into(), Ty::OneOf(v) => format!(", one of: {}", v.join(", ")) }), None => format!("- {}: {q}\n  Reached by itself once: {needs}\n", p.name) };
             if !p.using.is_empty() { s += &format!("  Tools that help: {}\n", p.using.join(", ")) }
         }
         if !s.contains(&format!("- {goal}:")) { if let Some(p) = points.iter().find(|p| p.name == goal) { let (q, _) = self.text_lenient(&p.says); s += &format!("Final waypoint, not open yet: {q}\n") } }
         Ok(s)
     }
     fn text_lenient(&self, p: &[Part]) -> (String, ()) { (p.iter().map(|x| match x { Part::Lit(l) => l.clone(), Part::Ref(r) => self.get(r).filter(|c| c.label == Label::Public).map_or(format!("({r})"), |c| c.val.to_string()) }).collect(), ()) }
-    fn offer(&self, claims: &[Point], usable: &[String], held: &[String]) -> Value {
+    fn offer(&self, claims: &[Point], usable: &[String], held: &[String], ahead: &[String]) -> Value {
         let schema = |ty: &Ty| match ty { Ty::Int => json!({"type": "integer"}), Ty::Bool => json!({"type": "boolean"}), Ty::Text => json!({"type": "string"}), Ty::List => json!({"type": "array", "items": {"type": "string"}}), Ty::OneOf(v) => json!({"type": "string", "enum": v}) };
         let f = |n: &str, d: &str, p: Value, r: Value| json!({"type": "function", "function": {"name": n, "description": d, "parameters": {"type": "object", "properties": p, "required": r}}});
         let mut v = vec![];
@@ -142,6 +175,8 @@ impl<'a> Rt<'a> {
         }
         v.push(f("search", "Find lines of a named value containing some text. Separate alternatives with |.", json!({"name": {"type": "string"}, "pattern": {"type": "string"}}), json!(["name", "pattern"])));
         v.push(f("open", "Show 80 lines of a named value.", json!({"name": {"type": "string"}, "line": {"type": "integer", "description": "first line to show"}}), json!(["name"])));
+        if !ahead.is_empty() { v.push(f("lay", LAY, json!({"before": {"type": "string", "enum": ahead, "description": "the waypoint it has to be reached before"}, "waypoint": {"type": "string"}}), json!(["before", "waypoint"]))) }
+        if self.planning { v.push(f("start", "The plan is ready.", json!({}), json!([]))) }
         json!(v)
     }
     /// States are measured again every time. An answer is reopened only if what it rests on was moved by something other than itself.
@@ -278,4 +313,24 @@ fn ends(s: &str, n: usize) -> String {
     let c: Vec<char> = s.chars().collect();
     if c.len() <= n { return s.into() }
     format!("{}\n... {} characters left out ...\n{}", c[..n / 2].iter().collect::<String>(), c.len() - n, c[c.len() - n / 2..].iter().collect::<String>())
+}
+/// The program as it was when a run ended, with every waypoint it gave itself.
+pub fn grown(p: &Program, log: &[Value]) -> Result<Program, String> {
+    let mut p = p.clone();
+    fn find<'a>(b: &'a mut [Stmt], g: &str) -> Option<&'a mut Vec<Point>> {
+        for s in b { match &mut s.kind {
+            Kind::Reach { goal, points, .. } if goal == g => return Some(points),
+            Kind::For { body, .. } => if let Some(x) = find(body, g) { return Some(x) },
+            Kind::If { then, other, .. } => if let Some(x) = find(then, g).or(find(other, g)) { return Some(x) },
+            _ => {}
+        } }
+        None
+    }
+    for e in log.iter().filter(|e| e["event"] == "graft") {
+        let s = |k: &str| e[k].as_str().unwrap_or("");
+        let points = find(&mut p.agents[0].body, s("goal")).ok_or("the recording is of another program")?;
+        // Inside a loop the same graft may be made on every pass.
+        if !points.iter().any(|q| q.name == s("name")) { lay(points, s("before"), parse_point(s("waypoint"))?)? }
+    }
+    Ok(p)
 }

@@ -29,7 +29,7 @@ for kind in kinds:
             log = f"{base}/{name}/{kind}.{style}.{c}.jsonl"; os.makedirs(os.path.dirname(log), exist_ok=True)
             if not (os.path.exists(log) and '"event":"end"' in open(log).read().splitlines()[-1]):
                 again = ["--resume", log] if os.path.exists(log) else []
-                t = time.time(); p = subprocess.run([tacit, "run", f"{here}/{kind}.{style}.tac", "--data", f"{base}/cases/{kind}/{c}", "--model", url, "--out", log, *again], capture_output=True, text=True); secs += time.time() - t
+                t = time.time(); p = subprocess.run(["setpriv", "--pdeathsig", "KILL", tacit, "run", f"{here}/{kind}.{style}.tac", "--data", f"{base}/cases/{kind}/{c}", "--model", url, "--out", log, *again], capture_output=True, text=True); secs += time.time() - t
                 if p.returncode: print(kind, style, c, p.stderr.strip()[:300], file=sys.stderr)
             r, k = score(kind, c, log); tally[r] += 1; each.append(r[0])
             for x in cost: cost[x] += k[x]

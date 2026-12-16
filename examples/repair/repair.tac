@@ -131,3 +131,38 @@ test "if nothing else is found, the doubted answer may be used again" for doubt 
     expect committed(done)
     expect fault == "average"
 }
+
+// A program that may add waypoints to itself while it runs. It can make its own way stricter, never easier.
+agent selfmade(r: Repair) {
+    reach done within 16 grafts 2 {
+        waypoint done "Make every test pass" using fix requires contains(r.report, "all passed")
+    }
+}
+test "it lays its own waypoint, then has to reach it" for selfmade {
+    model "use lay {\"before\": \"done\", \"waypoint\": \"waypoint culprit: Text \\\"Which function is wrong?\\\" requires contains(r.source, \\\"def {culprit}(\\\")\"}",
+        "use fix {\"old\": \"(len(prices) - 1)\", \"new\": \"len(prices)\"}", "arrive culprit: nonsense", "arrive culprit: average",
+        "use fix {\"old\": \"(len(prices) - 1)\", \"new\": \"len(prices)\"}"
+    expect committed(done)
+    expect culprit == "average"
+    expect attempts(culprit) == 2
+}
+test "a waypoint that proves nothing is not laid" for selfmade {
+    model "use lay {\"before\": \"done\", \"waypoint\": \"waypoint easy \\\"Already so\\\" requires contains(r.source, \\\"def\\\")\"}",
+        "use lay {\"before\": \"done\", \"waypoint\": \"waypoint hope: Text \\\"Anything\\\" requires contains(r.source, \\\"def\\\")\"}",
+        "use lay {\"before\": \"done\", \"waypoint\": \"waypoint none \\\"No check at all\\\"\"}",
+        "use fix {\"old\": \"(len(prices) - 1)\", \"new\": \"len(prices)\"}"
+    expect committed(done)
+    expect attempts(easy) == 0
+}
+test "it cannot replace the goal, use a tool it was not given, or lay without end" for selfmade {
+    model "use lay {\"before\": \"done\", \"waypoint\": \"waypoint done \\\"Easier\\\" requires contains(r.source, \\\"zzz\\\")\"}",
+        "use lay {\"before\": \"done\", \"waypoint\": \"waypoint x: Text \\\"What?\\\" using shell requires contains(r.source, x)\"}",
+        "use lay {\"before\": \"done\", \"waypoint\": \"waypoint a: Text \\\"What?\\\" requires contains(r.source, a)\"}",
+        "use lay {\"before\": \"done\", \"waypoint\": \"waypoint b: Text \\\"What?\\\" requires contains(r.source, b)\"}",
+        "use lay {\"before\": \"done\", \"waypoint\": \"waypoint c: Text \\\"What?\\\" requires contains(r.source, c)\"}",
+        "arrive a: total", "arrive b: average", "use fix {\"old\": \"(len(prices) - 1)\", \"new\": \"len(prices)\"}"
+    expect committed(a)
+    expect committed(b)
+    expect attempts(c) == 0
+    expect committed(done)
+}

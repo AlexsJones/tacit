@@ -27,7 +27,7 @@ pub struct Rt<'a> {
     pub cells: Vec<Cell>, pub outcomes: Vec<Outcome>, pub cost: Cost, pub log: Vec<Value>,
     pub tools: Vec<Tool>, pub world: World, pub approved: Vec<String>,
     /** fields to look at again when the world changes */ pub watched: Vec<(String, Expr)>,
-    pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
+    /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
     agent: &'a Agent, model: Model, policy: Policy, plan: Value,
     pub msgs: Vec<Value>, pub now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
     /// Outer values that rest on a refused belief whose scope has ended.
@@ -49,7 +49,7 @@ pub fn grep(t: &str, pat: &str) -> Vec<String> {
 
 impl<'a> Rt<'a> {
     pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, world: World, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
-        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
+        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
             now: Mark::default(), marks: BTreeMap::new(), asks: 0, after, tainted: BTreeMap::new(), control: vec![] };
         for f in &p.contexts.iter().find(|c| c.name == agent.ctx).ok_or("no such context")?.fields {
             let name = format!("{}.{}", agent.param, f.name);
@@ -145,7 +145,8 @@ impl<'a> Rt<'a> {
                 out.push(format!("{}: {} = {}{changed}", c.name, c.ty, if s.contains('\n') { format!("\n<<<\n{s}\n>>>") } else { format!("{s:?}") }));
                 self.now.seen.insert(c.name.clone(), (c.version, "shown".into()));
             } else {
-                out.push(format!("{}: {}, {} lines, NOT SHOWN, read it with search or open{changed}. Begins: {:?}", c.name, c.ty, s.lines().count(), clip(s.lines().next().unwrap_or(""), 90)));
+                let from = match self.watched.iter().find(|w| w.0 == c.name) { Some((_, Expr::Call(f, a))) if f == "file" => format!(" (the file {})", show_expr(&a[0])), Some((_, e)) => format!(" (what {} prints)", show_expr(e)), _ => String::new() };
+                out.push(format!("{}{from}: {}, {} lines, NOT SHOWN, read it with search or open{changed}. Begins: {:?}", c.name, c.ty, s.lines().count(), clip(s.lines().next().unwrap_or(""), 90)));
             }
             self.now.told.insert(c.name.clone(), c.version);
         }
@@ -429,7 +430,7 @@ impl<'a> Rt<'a> {
                     self.decided(&deps, &[then, other]);
                     if stopped { return Ok(true) }
                 }
-                Kind::Reach { goal, within, points } => self.reach(goal, *within, points)?,
+                Kind::Reach { goal, within, grafts, points } => self.reach(goal, *within, *grafts, points)?,
                 Kind::Stop => return Ok(true),
                 Kind::Yield(_) => return Err("`yield` outside `settle`".into()),
             }
@@ -500,15 +501,17 @@ pub fn like(s: &str, shape: &str) -> bool {
 }
 /// What a run may be given beyond its program and data.
 #[derive(Default)]
-pub struct Extra { /** what an earlier recording says happened outside the model */ pub past: Vec<Value>, /** repeat only, never act */ pub replay: bool, pub work: Option<PathBuf>, pub approved: Vec<String>, pub sink: Option<PathBuf> }
+pub struct Extra { /** what an earlier recording says happened outside the model */ pub past: Vec<Value>, /** repeat only, never act */ pub replay: bool, pub planning: bool, pub work: Option<PathBuf>, pub approved: Vec<String>, pub sink: Option<PathBuf> }
 /// Run an agent and return its full recording: a header, then every event in order.
 pub fn record<'a>(file: &str, p: &'a Program, model: Model, policy: Policy, plan: Value, data: PathBuf, x: Extra) -> Result<(Vec<Value>, Rt<'a>, Result<(), String>), String> {
     let ag = p.agents.first().ok_or("no agent")?;
     let mut head = json!({"event": "run", "program": file, "policy": format!("{policy:?}").to_lowercase(), "data": data, "plan": plan});
     if !p.tools.is_empty() { head["approved"] = json!(x.approved) }
+    if x.planning { head["planning"] = json!(true) }
     let world = if p.tools.is_empty() { World::plain(data) } else { World::open(&data, x.work, x.past, !x.replay)? };
     let mut r = Rt::new(p, ag, model, policy, plan, world, &[], vec![])?;
     r.approved = x.approved;
+    r.planning = x.planning;
     r.head = Some(head.clone());
     r.sink = x.sink.map(|s| (s, 0));
     let res = r.exec();

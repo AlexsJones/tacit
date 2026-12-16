@@ -36,7 +36,8 @@ pub enum Kind {
     Yield(Expr),
     Stop,
     /// Free movement: inference picks the way, the harness decides arrival.
-    Reach { goal: String, within: u32, points: Vec<Point> },
+    /// `grafts` is how many waypoints the program may add to itself while it runs.
+    Reach { goal: String, within: u32, grafts: u32, points: Vec<Point> },
 }
 /// Somewhere a run can verifiably get to. With a type it holds an answer; without one it is a state of the world.
 #[derive(Clone, Debug)]
@@ -201,10 +202,10 @@ impl P<'_> {
         } else if self.eat("yield") { Kind::Yield(self.expr()?) }
         else if self.eat("stop") { Kind::Stop }
         else if self.eat("reach") {
-            let goal = self.id()?; self.want("within")?; let within = self.int()? as u32; self.want("{")?;
+            let goal = self.id()?; self.want("within")?; let within = self.int()? as u32; let grafts = if self.eat("grafts") { self.int()? as u32 } else { 0 }; self.want("{")?;
             let mut points = vec![];
             while !self.eat("}") { points.push(self.point()?) }
-            Kind::Reach { goal, within, points }
+            Kind::Reach { goal, within, grafts, points }
         }
         else { let cell = self.id()?; self.want("=")?; Kind::Set { cell, expr: self.expr()? } };
         Ok(Stmt { line, kind })
@@ -245,6 +246,14 @@ impl P<'_> {
         };
         Ok(Tool { name, params, says, changes, approval, body, line })
     }
+}
+/// Add a waypoint that has to be reached before another. Nothing already there is removed or weakened.
+pub fn lay(points: &mut Vec<Point>, before: &str, mut p: Point) -> Result<(), String> {
+    let at = points.iter().position(|q| q.name == before).ok_or(format!("no waypoint `{before}`"))?;
+    for a in points[at].after.clone() { if !p.after.contains(&a) { p.after.push(a) } }
+    points[at].after.push(p.name.clone());
+    points.insert(at, p);
+    Ok(())
 }
 /// One waypoint on its own, as a running program adds it.
 pub fn parse_point(s: &str) -> Result<Point, String> {
@@ -357,7 +366,7 @@ fn show_block(b: &[Stmt], depth: usize, o: &mut String) {
             }
             Kind::Yield(e) => *o += &format!("yield {}\n", show_expr(e)),
             Kind::Stop => *o += "stop\n",
-            Kind::Reach { goal, within, points } => { *o += &format!("reach {goal} within {within} {{\n"); for p in points { *o += &format!("{pad}    {}\n", show_point(p)) } *o += &format!("{pad}}}\n") }
+            Kind::Reach { goal, within, grafts, points } => { *o += &format!("reach {goal} within {within}{} {{\n", if *grafts > 0 { format!(" grafts {grafts}") } else { String::new() }); for p in points { *o += &format!("{pad}    {}\n", show_point(p)) } *o += &format!("{pad}}}\n") }
         }
     }
 }

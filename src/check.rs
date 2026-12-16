@@ -175,7 +175,7 @@ impl Checker<'_> {
                     if !at.settling { self.add("E-SETTLE", true, l, "`yield` only means something inside `settle`".into(), "") }
                     if let Err((k, m)) = s.infer(e, None) { self.add(k, true, l, m, "") }
                 }
-                Kind::Reach { goal, within, points } => self.reach(l, goal, *within, points, s, at),
+                Kind::Reach { goal, within, points, .. } => self.reach(l, goal, *within, points, s, at),
                 Kind::Stop => if !at.looping { self.add("E-LOOP", true, l, "`stop` is not inside a loop".into(), "") },
             }
         }

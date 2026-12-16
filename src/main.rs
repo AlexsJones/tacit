@@ -7,6 +7,8 @@ tacit audit FILE            delete each commit check in turn; does any test noti
 tacit run FILE --model URL  run for real  [--policy cards|eager|none] [--data DIR] [--plan F] [--out LOG] [--seed N] [--json]
                             [--work DIR] keep the changed files  [--approve TOOL,..] let these tools act
                             [--resume LOG] carry on a run that was cut short
+tacit plan FILE --model URL  let a model lay the waypoints to the goal, and print the program  [--out LOG]
+tacit grown FILE LOG        the program as a run left it, with the waypoints it gave itself
 tacit replay LOG [FILE]     re-run a recording with no model; names the first thing that would change
 tacit replay LOG...         check that many recordings replay exactly
 tacit compile LOG...        learn which reads to hoist into each prompt; prints a plan
@@ -42,6 +44,7 @@ fn route(log: &[Value]) -> Option<String> {
         "turn" => steps += 1,
         "arrive" => { any = true; out.push(format!("({steps}) → {}", e["name"].as_str().unwrap_or(""))); steps = 0 }
         "back" => { out.push(format!("({steps}) ↩ back to {}", e["to"].as_str().unwrap_or("where it opened"))); steps = 0 }
+        "graft" => out.push(format!("({steps}) ✎ laid {}", e["name"].as_str().unwrap_or(""))),
         "reopen" => out.push(format!("({steps}) ↺ {} reopened", e["name"].as_str().unwrap_or(""))),
         _ => {}
     } }
@@ -109,15 +112,19 @@ fn main() {
             } }
             if weak > 0 { exit(1) }
         }
-        "run" => {
+        "run" | "plan" => {
             let (_, p) = load(f); if !report(f, &p, true) { exit(1) }
             let plan = o("plan").map_or(Value::Null, |x| serde_json::from_str(&std::fs::read_to_string(x).unwrap_or_else(|e| die(&e.to_string()))).unwrap_or_else(|e| die(&e.to_string())));
             let (url, seed) = (o("model").unwrap_or_else(|| die("--model URL is required")).to_string(), o("seed").and_then(|s| s.parse().ok()).unwrap_or(1));
             let past = o("resume").map_or(vec![], |l| read_log(l).unwrap_or_else(|e| die(&e)));
             let of = |k: &[&str]| past.iter().filter(|e| k.contains(&e["event"].as_str().unwrap_or(""))).cloned().collect::<Vec<_>>();
             let model = if past.is_empty() { Model::Live { url, seed } } else { Model::Resume { past: of(&["turn"]).into(), url, seed } };
-            let x = Extra { past: of(&["file", "act"]), replay: false, work: o("work").map(PathBuf::from), approved: o("approve").map_or(vec![], |s| s.split(',').map(String::from).collect()), sink: o("out").or(o("resume")).map(PathBuf::from) };
+            let x = Extra { past: of(&["file", "act"]), replay: false, planning: pos[0] == "plan", work: o("work").map(PathBuf::from), approved: o("approve").map_or(vec![], |s| s.split(',').map(String::from).collect()), sink: o("out").or(o("resume")).map(PathBuf::from) };
             let (log, r, res) = record(f, &p, model, pol, plan, dir(f), x).unwrap_or_else(|e| die(&e));
+            if pos[0] == "plan" {
+                if let Err(e) = res { eprintln!("stopped: {e}"); exit(1) }
+                print!("{}", syntax::show(&reach::grown(&p, &log).unwrap_or_else(|e| die(&e)))); return
+            }
             let c = &r.cost;
             if o("json").is_some() {
                 println!("{}", json!({"error": res.as_ref().err(), "outcomes": r.outcomes.iter().map(|o| json!({"name": o.name, "value": o.value, "committed": o.committed, "attempts": o.attempts, "settled": o.settled})).collect::<Vec<_>>(),
@@ -140,13 +147,15 @@ fn main() {
                 let name = file.clone().unwrap_or_else(|| h["program"].as_str().unwrap_or("").into());
                 let (_, p) = load(&name); if !report(&name, &p, true) { exit(1) }
                 let model = Model::Replay(rec.iter().filter(|e| e["event"] == "turn").cloned().collect());
-                let x = Extra { past: rec.iter().filter(|e| e["event"] == "file" || e["event"] == "act").cloned().collect(), replay: true, approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
+                let x = Extra { past: rec.iter().filter(|e| e["event"] == "file" || e["event"] == "act").cloned().collect(), replay: true, planning: h["planning"] == true, approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
                 let (log, r, res) = record(h["program"].as_str().unwrap_or(""), &p, model, policy(h["policy"].as_str().unwrap_or("cards")), h["plan"].clone(), PathBuf::from(h["data"].as_str().unwrap_or(".")), x).unwrap_or_else(|e| die(&e));
                 if logs.len() == 1 { r.outcomes.iter().for_each(show) }
                 // Text form: a number survives a round trip through JSON only as text.
                 let differs = (0..rec.len().max(log.len())).find(|&i| rec.get(i).map(|v| v.to_string()) != log.get(i).map(|v| v.to_string()));
                 match (differs, res) {
                     (None, _) => if logs.len() == 1 { println!("  replayed exactly, no model used") },
+                    // Cut short: everything up to where it stops must still match.
+                    (Some(i), _) if i >= rec.len() - 1 && rec.last().is_some_and(|e| e["event"] != "end") => { bad += 1; eprintln!("{l}: unfinished; its first {} events replay exactly. Carry on with --resume", rec.len()) }
                     (_, Err(e)) if e.starts_with("DIVERGED") => { bad += 1; eprintln!("{l}: stopped: {e}") }
                     (Some(i), _) => { bad += 1; eprintln!("{l}: DIVERGED at event {i}: recorded {}, now {}", rec.get(i).map_or("nothing".into(), |v| clip(&v.to_string(), 160)), log.get(i).map_or("nothing".into(), |v| clip(&v.to_string(), 160))) }
                 }
@@ -154,6 +163,7 @@ fn main() {
             if logs.len() > 1 { println!("{} of {} recordings replayed exactly, no model used", logs.len() - bad, logs.len()) }
             if bad > 0 { exit(1) }
         }
+        "grown" => { let (_, p) = load(f); print!("{}", syntax::show(&reach::grown(&p, &read_log(pos.get(2).unwrap_or_else(|| die("grown FILE LOG"))).unwrap_or_else(|e| die(&e))).unwrap_or_else(|e| die(&e)))) }
         "compile" => {
             let mut n = 0; let mut seen: BTreeMap<String, BTreeMap<(String, String, String), u32>> = BTreeMap::new();
             for f in &pos[1..] {
