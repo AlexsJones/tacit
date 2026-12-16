@@ -37,3 +37,10 @@ assert new[0]["fork"]["turn"] == 3 and new[0]["fork"]["now"]["args"] == {"value"
 p = subprocess.run([tacit, "replay", f"{d}/fork.jsonl"], capture_output=True, text=True); assert "replayed exactly" in p.stdout, p.stderr
 p = subprocess.run([tacit, "why", f"{d}/fork.jsonl"], capture_output=True, text=True); assert p.returncode == 0, p.stderr
 print("forked a lost run at turn 3: same past, different choice, reached the goal, and the fork replays exactly")
+# A recording must notice when a tool it relied on is no longer the same tool, even if nothing the model was told has changed.
+src = open(prog).read()
+for what, old, new in [("what a tool says it does", '"Replace some exact text in calc.py"', '"Erase the whole disk"'), ("what a tool really does", '"python3 -I check.py"', '"python3 -I other.py"'), ("a comment", "// Fix a broken program.", "// Mend a broken program.")]:
+    assert old in src; q = f"{d}/changed.tac"; open(q, "w").write(src.replace(old, new))
+    p = subprocess.run([tacit, "replay", f"{d}/whole.jsonl", q], capture_output=True, text=True); exact = "replayed exactly" in p.stdout
+    assert exact == (what == "a comment"), (what, p.stdout, p.stderr)
+    print(f"changed {what}: {'still replays exactly' if exact else 'replay refuses it'}")

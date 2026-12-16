@@ -330,7 +330,7 @@ pub fn show_point(p: &Point) -> String {
     format!("waypoint {}{} {}{}{}{}{}", p.name, p.ty.as_ref().map_or(String::new(), |t| format!(": {t}")), quote(&p.says), list("after", &p.after), list("using", &p.using), p.within.as_ref().map_or(String::new(), |(n, b)| format!(" within {n}{}", b.as_ref().map_or(String::new(), |b| format!(" else {b}")))),
         if p.checks.is_empty() { String::new() } else { format!(" requires {}", p.checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join(", ")) })
 }
-fn show_tool(t: &Tool) -> String {
+pub fn show_tool(t: &Tool) -> String {
     let lit = |s: &str| quote(&[Part::Lit(s.into())]);
     format!("tool {}({}) {}{}{} = {}\n", t.name, t.params.iter().map(|(n, t)| format!("{n}: {t}")).collect::<Vec<_>>().join(", "), lit(&t.says),
         if t.changes.is_empty() { String::new() } else { format!(" changes {}", t.changes.iter().map(|c| lit(c)).collect::<Vec<_>>().join(", ")) }, if t.approval { " needs approval" } else { "" },

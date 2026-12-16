@@ -148,8 +148,10 @@ fn main() {
             let temp: f64 = o("temp").and_then(|t| t.parse().ok()).or(head.as_ref().and_then(|h| h["by"]["temp"].as_f64())).unwrap_or(0.0);
             let seed = head.as_ref().and_then(|h| h["by"]["seed"].as_u64()).unwrap_or(seed);
             let model = if past.is_empty() { Model::Live { url, seed, temp } } else { Model::Resume { past: of(&["turn"]).into(), url, seed, temp } };
+            // Carrying on from a recording means keeping the rules it was made under.
+            let kernel = past.first().map_or(0, |h| h["kernel"].as_u64().unwrap_or(1));
             let by = head.map_or_else(|| if reach::has_reach(&p.agents[0].body) { json!({"model": model::name(&at), "seed": seed, "temp": temp, "program": grow::id(&syntax::show(&p))}) } else { Value::Null }, |h| h["by"].clone());
-            let x = Extra { past: of(&["file", "act"]), by, fork, replay: false, planning: pos[0] == "plan", work: o("work").map(PathBuf::from), approved: o("approve").map_or(vec![], |s| s.split(',').map(String::from).collect()), sink: o("out").or(o("resume")).map(PathBuf::from) };
+            let x = Extra { past: of(&["file", "act"]), by, fork, kernel, replay: false, planning: pos[0] == "plan", work: o("work").map(PathBuf::from), approved: o("approve").map_or(vec![], |s| s.split(',').map(String::from).collect()), sink: o("out").or(o("resume")).map(PathBuf::from) };
             let (log, r, res) = record(f, &p, model, pol, plan, data.unwrap_or_else(|| dir(f)), x).unwrap_or_else(|e| die(&e));
             if pos[0] == "plan" {
                 if let Err(e) = res { eprintln!("stopped: {e}"); exit(1) }
@@ -177,7 +179,7 @@ fn main() {
                 let name = file.clone().unwrap_or_else(|| h["program"].as_str().unwrap_or("").into());
                 let (_, p) = load(&name); if !report(&name, &p, true) { exit(1) }
                 let model = Model::Replay(rec.iter().filter(|e| e["event"] == "turn").cloned().collect());
-                let x = Extra { past: rec.iter().filter(|e| e["event"] == "file" || e["event"] == "act").cloned().collect(), replay: true, by: h["by"].clone(), fork: h["fork"].clone(), planning: h["planning"] == true, approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
+                let x = Extra { past: rec.iter().filter(|e| e["event"] == "file" || e["event"] == "act").cloned().collect(), replay: true, by: h["by"].clone(), kernel: h["kernel"].as_u64().unwrap_or(1), fork: h["fork"].clone(), planning: h["planning"] == true, approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
                 let (log, r, res) = record(h["program"].as_str().unwrap_or(""), &p, model, policy(h["policy"].as_str().unwrap_or("cards")), h["plan"].clone(), PathBuf::from(h["data"].as_str().unwrap_or(".")), x).unwrap_or_else(|e| die(&e));
                 if logs.len() == 1 { r.outcomes.iter().for_each(show) }
                 // Text form: a number survives a round trip through JSON only as text.
@@ -201,7 +203,7 @@ fn main() {
             if h["by"]["program"].as_str().is_some_and(|i| i != grow::id(&syntax::show(&p))) { die("the program has changed since this was recorded") }
             // Replaying it fills in what each step rested on, and proves the recording is whole.
             let of = |k: &[&str]| rec.iter().filter(|e| k.contains(&e["event"].as_str().unwrap_or(""))).cloned().collect::<Vec<_>>();
-            let x = Extra { past: of(&["file", "act"]), replay: true, approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
+            let x = Extra { past: of(&["file", "act"]), replay: true, kernel: h["kernel"].as_u64().unwrap_or(1), approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
             let (log, _, res) = record("", &p, Model::Replay(of(&["turn"]).into()), policy(h["policy"].as_str().unwrap_or("cards")), h["plan"].clone(), PathBuf::from("."), x).unwrap_or_else(|e| die(&e));
             if let Err(e) = res { if rec.last().is_some_and(|e| e["event"] == "end") { die(&e) } }
             let s = why::why(&reach::grown(&p, &log).unwrap_or_else(|e| die(&e)), &log, pos.get(2).map(|s| s.as_str())).unwrap_or_else(|e| die(&e));

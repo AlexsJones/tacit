@@ -4,7 +4,7 @@ use crate::syntax::*;
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, VecDeque}, path::{Path, PathBuf}, process::{Command, Stdio}};
 
-pub struct World { pub dir: PathBuf, temp: bool, live: bool, past: VecDeque<Value>,
+pub struct World { pub kernel: u64, pub dir: PathBuf, temp: bool, live: bool, past: VecDeque<Value>,
     /** what each altered file now holds */ pub now: BTreeMap<String, String>, /** and what it held before the run touched it */ first: BTreeMap<String, String> }
 pub struct Did { /** it was not allowed, so nothing ran */ pub barred: bool, pub ok: bool, pub output: String, pub wrote: BTreeMap<String, String>, pub event: Value }
 const KEEP: usize = 20_000;
@@ -21,7 +21,7 @@ pub fn inside(p: &str) -> bool { !p.is_empty() && Path::new(p).components().all(
 
 impl World {
     /// No tools: values are read straight from the data directory, as they always were.
-    pub fn plain(dir: PathBuf) -> World { World { dir, temp: false, live: true, past: VecDeque::new(), now: BTreeMap::new(), first: BTreeMap::new() } }
+    pub fn plain(dir: PathBuf) -> World { World { kernel: 1, dir, temp: false, live: true, past: VecDeque::new(), now: BTreeMap::new(), first: BTreeMap::new() } }
     /// `past` is what an earlier recording says happened. With `live`, the run carries on for real once that is used up.
     pub fn open(data: &Path, work: Option<PathBuf>, past: Vec<Value>, live: bool) -> Result<World, String> {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -31,7 +31,7 @@ impl World {
             if !temp && dir.exists() { return Err(format!("{}: already exists; a run starts from a fresh copy of its data", dir.display())) }
             copy(data, &dir).map_err(|e| format!("{}: {e}", data.display()))?;
         }
-        Ok(World { dir, temp, live, past: past.into(), now: BTreeMap::new(), first: BTreeMap::new() })
+        Ok(World { kernel: crate::run::KERNEL, dir, temp, live, past: past.into(), now: BTreeMap::new(), first: BTreeMap::new() })
     }
     pub fn catching_up(&self) -> bool { self.live && !self.past.is_empty() }
     fn next(&mut self, kind: &str, key: &Value) -> Result<Option<Value>, String> {
@@ -49,7 +49,8 @@ impl World {
         Ok((s, Some(e)))
     }
     pub fn act(&mut self, t: &Tool, args: &BTreeMap<String, String>, approved: bool) -> Result<Did, String> {
-        let key = json!([t.name, args]);
+        // The same name and arguments mean nothing if the tool behind them has changed.
+        let key = if self.kernel >= 2 { json!([t.name, args, crate::grow::id(&show_tool(t))]) } else { json!([t.name, args]) };
         if let Some(e) = self.next("act", &key)? {
             let wrote: BTreeMap<String, String> = e["wrote"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").into())).collect();
             // Resuming: put the workspace back to where the recording left it.

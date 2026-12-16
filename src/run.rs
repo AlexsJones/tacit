@@ -27,7 +27,7 @@ pub struct Rt<'a> {
     pub cells: Vec<Cell>, pub outcomes: Vec<Outcome>, pub cost: Cost, pub log: Vec<Value>,
     pub tools: Vec<Tool>, pub world: World, pub approved: Vec<String>,
     /** fields to look at again when the world changes */ pub watched: Vec<(String, Expr)>,
-    traced: bool, /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
+    traced: bool, /** the rules this recording was made under; old ones keep theirs */ pub kernel: u64, /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
     agent: &'a Agent, model: Model, policy: Policy, plan: Value,
     pub msgs: Vec<Value>, pub now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
     /// Outer values that rest on a refused belief whose scope has ended.
@@ -35,6 +35,8 @@ pub struct Rt<'a> {
     /// What decided that the current code runs at all.
     pub control: Vec<Deps>,
 }
+/// 2: a turn's fingerprint covers the tools on offer, and an action's record covers what the tool really does.
+pub const KERNEL: u64 = 2;
 const SMALL: usize = 200;
 const PAGE: usize = 80;
 const HITS: usize = 25;
@@ -49,7 +51,7 @@ pub fn grep(t: &str, pat: &str) -> Vec<String> {
 
 impl<'a> Rt<'a> {
     pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, world: World, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
-        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
+        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
             now: Mark::default(), marks: BTreeMap::new(), asks: 0, after, tainted: BTreeMap::new(), control: vec![] };
         for f in &p.contexts.iter().find(|c| c.name == agent.ctx).ok_or("no such context")?.fields {
             let name = format!("{}.{}", agent.param, f.name);
@@ -192,8 +194,9 @@ impl<'a> Rt<'a> {
     /// One model turn, recorded before anything is done about it.
     pub fn turn(&mut self, tools: &Value, site: &str, max: u32) -> Result<Reply, String> {
         self.keep()?;
-        let req = hash(&json!(self.msgs));
-        let r = match self.model.turn(&self.msgs, tools, site, max) {
+        // Everything that could sway the choice: what was said, what was on offer, and how much it could say.
+        let req = if self.kernel >= 2 { hash(&json!([self.msgs, tools, max])) } else { hash(&json!(self.msgs)) };
+        let r = match self.model.turn(&self.msgs, tools, site, max, &req) {
             Ok(r) => r,
             // A refusal by the model server is part of what happened, so it is recorded too.
             Err(e) => { if e.starts_with("model error") { self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": "!error", "args": {"error": e}})) } return Err(e) }
@@ -505,7 +508,7 @@ pub fn like(s: &str, shape: &str) -> bool {
 }
 /// What a run may be given beyond its program and data.
 #[derive(Default)]
-pub struct Extra { /** what an earlier recording says happened outside the model */ pub past: Vec<Value>, /** repeat only, never act */ pub replay: bool, pub planning: bool, /** which model, seed and program this was */ pub by: Value, /** the recording this one left, and where */ pub fork: Value, pub work: Option<PathBuf>, pub approved: Vec<String>, pub sink: Option<PathBuf> }
+pub struct Extra { /** what an earlier recording says happened outside the model */ pub past: Vec<Value>, /** repeat only, never act */ pub replay: bool, pub planning: bool, /** which model, seed and program this was */ pub by: Value, /** 0 for a new run */ pub kernel: u64, /** the recording this one left, and where */ pub fork: Value, pub work: Option<PathBuf>, pub approved: Vec<String>, pub sink: Option<PathBuf> }
 /// Run an agent and return its full recording: a header, then every event in order.
 pub fn record<'a>(file: &str, p: &'a Program, model: Model, policy: Policy, plan: Value, data: PathBuf, x: Extra) -> Result<(Vec<Value>, Rt<'a>, Result<(), String>), String> {
     let ag = p.agents.first().ok_or("no agent")?;
@@ -515,7 +518,12 @@ pub fn record<'a>(file: &str, p: &'a Program, model: Model, policy: Policy, plan
     if !x.fork.is_null() { head["fork"] = x.fork }
     if x.planning { head["planning"] = json!(true) }
     let world = if p.tools.is_empty() { World::plain(data) } else { World::open(&data, x.work, x.past, !x.replay)? };
+    let mut world = world;
+    let kernel = if x.kernel > 0 { x.kernel } else if reach::has_reach(&ag.body) { KERNEL } else { 1 };
+    if kernel >= 2 { head["kernel"] = json!(kernel) }
+    world.kernel = kernel;
     let mut r = Rt::new(p, ag, model, policy, plan, world, &[], vec![])?;
+    r.kernel = kernel;
     r.approved = x.approved;
     r.planning = x.planning;
     r.head = Some(head.clone());

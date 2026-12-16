@@ -18,7 +18,7 @@ pub fn hash(v: &Value) -> String {
 
 impl Model {
     pub fn catching_up(&self) -> bool { matches!(self, Model::Resume { past, .. } if !past.is_empty()) }
-    pub fn turn(&mut self, msgs: &[Value], tools: &Value, ask: &str, max: u32) -> Result<Reply, String> {
+    pub fn turn(&mut self, msgs: &[Value], tools: &Value, ask: &str, max: u32, req: &str) -> Result<Reply, String> {
         let est = |m: &[Value]| m.iter().map(|x| x.to_string().len() as u64 / 4).sum();
         match self {
             // `open x`, `search x: pattern`, `arrive x: answer`, `use tool {json}`; anything else is the answer
@@ -31,11 +31,10 @@ impl Model {
                     else { ("answer", json!({"value": s})) };
                 Ok(Reply { tool: tool.into(), args, prompt: est(msgs), cached: 0, output: 0, forks: Value::Null, ms: 0, forced: false })
             }
-            Model::Resume { past, url, seed, temp } if past.is_empty() => Model::Live { url: url.clone(), seed: *seed, temp: *temp }.turn(msgs, tools, ask, max),
+            Model::Resume { past, url, seed, temp } if past.is_empty() => Model::Live { url: url.clone(), seed: *seed, temp: *temp }.turn(msgs, tools, ask, max, req),
             Model::Replay(q) | Model::Resume { past: q, .. } => {
                 let t = q.pop_front().ok_or(format!("DIVERGED at ask `{ask}`: the recording has no more model turns"))?;
-                let h = hash(&json!(msgs));
-                if t["request"] != json!(h) { return Err(format!("DIVERGED at ask `{ask}` (recorded as `{}`): the model would now see something different", t["ask"].as_str().unwrap_or("?"))) }
+                if t["request"] != json!(req) { return Err(format!("DIVERGED at ask `{ask}` (recorded as `{}`): the model would now see something different", t["ask"].as_str().unwrap_or("?"))) }
                 if t["tool"] == "!error" { return Err(t["args"]["error"].as_str().unwrap_or("").into()) }
                 Ok(Reply { tool: t["tool"].as_str().unwrap_or("").into(), args: t["args"].clone(), prompt: t["prompt"].as_u64().unwrap_or(0), cached: t["cached"].as_u64().unwrap_or(0), output: t["output"].as_u64().unwrap_or(0), forks: t["forks"].clone(), ms: t["ms"].as_u64().unwrap_or(0), forced: t["forced"] == true })
             }
