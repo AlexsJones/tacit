@@ -48,7 +48,7 @@ Between the question and `requires`, in this order, all optional:
 - `using tool, tool`: tools on offer while this waypoint is open. A tool named by no waypoint is never offered.
 - `within N`: at most N steps on this one. `within N else a`: after N steps without success, undo any file changes, reject the answer `a` and look for a different one. `a` must be an earlier waypoint with a type.
 
-`{name}` inside quotes inserts an earlier answer. Each waypoint starts as a fresh conversation, which knows the earlier answers but not how they were found.
+`{name}` inside quotes inserts an earlier answer. Write `\{` for an ordinary brace. Each waypoint starts as a fresh conversation, which knows the earlier answers but not how they were found.
 
 ## Checks
 All checks in a list must hold. `{name}` works inside quotes here too, as in `grep(c.config, "{root}.owner")`. There is no `and`, `or`, `not`, arithmetic, indexing or methods.
@@ -85,5 +85,6 @@ These also give text or numbers to use inside a check:
 - Someone else then writes a second version from `says` alone. Both must print the same, when the word is made and on every use. If they ever differ, the word is removed and whatever rested on it is open again.
 - **Both versions share whatever `says` gets wrong.** State the rule itself, not only the forms you have seen so far.
 - `requires printed("word", x)` accepts something printed by any word. Written out, a word is `tool NAME(p: Text) "says" = python """one""" agrees python """two"""`.
+- A word by one author is written `tool NAME(p: Text) "says" = python """code""" alone`. Nothing vouches for it, so it has to prove itself by the outcome: do agents reach the right answer more often with it? See `evolution/`.
 
 A secret is never shown to the model, and a check that would reveal one through its result is refused.
