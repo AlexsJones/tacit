@@ -3,7 +3,7 @@
   --ink:#1d1630; --ink-2:#433a53; --ink-3:#5a5168;
   --violet:#56298a; --violet-2:#7d55b5;
   --eosin:#a3245d; --eosin-2:#d9679a; --fuchsin:#c0307a;
-  --mould:#e2b31b; --ochre:#744f03; --blue:#2c5a9a; --green:#2f7a55;
+  --mould:#e2b31b; --ochre:#744f03; --blue:#2c5a9a; --green:#2f7a55; --green-ink:#256645;
   --serif:Piazzolla, "Iowan Old Style", Georgia, serif;
   --mono:Martian, ui-monospace, "SFMono-Regular", Menlo, monospace;
   --gut:22px;
@@ -70,7 +70,7 @@ code{font-size:.8em;color:var(--violet);font-weight:500;overflow-wrap:anywhere}
 .word-fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .word-now{display:none;margin:2px var(--gut) 0;font:500 10.5px/1.25 var(--mono);font-stretch:87.5%;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);min-height:14px;text-align:center}
 .word-steps{list-style:none;margin:0;padding:0 var(--gut);counter-reset:w}
-.word-steps li{min-height:56svh;padding:30px 0 40px;position:relative;color:var(--ink-2);transition:color .4s}
+.word-steps li{min-height:56svh;padding:6px 0 40px;position:relative;color:var(--ink-2);transition:color .4s}
 .word-steps li.on{color:var(--ink)}
 .word-steps li::before{counter-increment:w;content:counter(w);display:block;font:italic 500 30px/1 var(--serif);color:var(--ink-3);margin-bottom:8px;transition:color .4s}
 .word-steps li.on::before{color:var(--violet)}
@@ -79,17 +79,17 @@ code{font-size:.8em;color:var(--violet);font-weight:500;overflow-wrap:anywhere}
 .word-steps .real{font-size:17px}
 .word-steps .real i{font-style:normal;font:600 10.5px/1 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--ochre);margin-right:4px}
 .word-steps li:last-child{min-height:60svh}
-.lab.word{font-size:11px;text-transform:none;letter-spacing:0;font-weight:650;color:var(--violet)}
-.lab.big{font-size:14px}
-.lab.vals{font-size:13.5px;text-transform:none;letter-spacing:0}
+.lab.word{font-size:12.5px;text-transform:none;letter-spacing:0;font-weight:650;color:var(--violet)}
+.lab.big{font-size:15px}
+.lab.vals{font-size:14px;text-transform:none;letter-spacing:0}
 .lab.vals b{font-weight:650;color:var(--ink)}
 .lab.vals i{font-style:normal;color:var(--eosin);margin:0 .7em;font-weight:700}
 .lab.vals.ok i{color:var(--ochre)}
-.lab.mix .o{color:var(--eosin)}
-.lab.mix .k{color:var(--ochre);font-weight:700}
+.lab.mix .mo{color:var(--eosin)}
+.lab.mix .mk{color:var(--ochre);font-weight:700}
 
 .flabels{position:absolute;inset:0;pointer-events:none}
-.lab{position:absolute;font:500 10px/1.25 var(--mono);font-stretch:87.5%;letter-spacing:.05em;text-transform:uppercase;color:var(--ink);white-space:nowrap;
+.lab{position:absolute;font:500 12.5px/1.25 var(--mono);font-stretch:87.5%;letter-spacing:.05em;text-transform:uppercase;color:var(--ink);white-space:nowrap;
   transition:opacity .6s;transform:translate(-50%,-50%)}
 .lab.l{transform:translate(-100%,-50%)}
 .lab.r{transform:translate(0,-50%)}
@@ -98,7 +98,10 @@ code{font-size:.8em;color:var(--violet);font-weight:500;overflow-wrap:anywhere}
 .lab.val{font-size:12px;text-transform:none;letter-spacing:0;font-weight:600}
 .lab.pale{color:var(--ink-3)}
 .lab.glass{color:var(--blue)}
-.lab.hide{opacity:0}
+.lab.hide{opacity:0;transition:opacity .15s}
+.lab.row{transition:opacity .45s .18s}.lab.row.hide{transition:opacity .15s}
+.lab.row{white-space:normal;text-align:center;width:max-content}
+.lab.won{color:var(--green-ink);font-weight:700}
 
 /* scene 2 */
 .record-wrap{padding:0 var(--gut);margin-top:22px}
@@ -151,7 +154,7 @@ code{font-size:.8em;color:var(--violet);font-weight:500;overflow-wrap:anywhere}
 .n-right{color:var(--ochre)} .n-none{color:var(--ink-3)} .n-wrong{color:var(--eosin)}
 .caveat{color:var(--ink-2);font-size:17px}
 .pair{padding:0 var(--gut);margin-top:58px;max-width:720px}
-.pair-fig{margin:18px -12px 14px;max-width:600px}
+.pair-fig{margin:18px 0 14px;max-width:600px}
 .pair{display:flex;flex-direction:column}
 .pair-side{display:contents}
 .pair .unseen-counts{order:1}.pair-fig{order:2}.pair .claim{order:3}.pair .caveat{order:4}
@@ -290,11 +293,11 @@ pre .c{color:#4f5f4a}
   .word-steps li::after{left:-22px}
   .word-pin{grid-column:2;grid-row:1;top:5vh;height:90vh;background:none;padding:0;border:0}
   .word-pin::after{display:none}
-  .lab{font-size:11px}
-  .lab.word{font-size:14px}
-  .lab.big{font-size:16px}
+  .lab{font-size:13px}
+  .lab.word{font-size:15px}
+  .lab.big{font-size:17px}
   .lab.vals{font-size:16px}
-  .word-now{display:block;font-size:11.5px}
+  .word-now{display:block;font-size:13px}
   .record-wrap{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);column-gap:clamp(40px,5vw,90px)}
   .panel{display:block;position:sticky;top:8vh;align-self:start;border-top:1.5px solid var(--ink);margin-top:34px;max-height:84vh;overflow:auto}
   .panel:not(.open)::before{content:"Choose a try, or one of the four words, to read what it says and both versions of its code.";font:italic 400 17px/1.5 var(--serif);color:var(--ink-2)}

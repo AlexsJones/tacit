@@ -84,11 +84,11 @@ class Grew {
   // the four words that remain: the same picture, in the same material, as step 4 of the life of a word
   buildLang() {
     const W = this.d.words;
-    this.langPos = { norm_name: [21, 29, 'l'], parse_date: [79, 29, 'r'], parse_amount: [46.5, 46, 'l'], month_end: [50, 87.5, 'c'] };
+    this.langPos = W_NAMES;
     const me = W.find((w) => w.word === 'month_end');
     if (!me || ['norm_name', 'parse_amount', 'parse_date'].some((u) => !me.uses.includes(u)) || W.some((w) => !this.langPos[w.word])) console.warn('the four words in specimen.json no longer match the picture');
     const box = $('#lang');
-    box.innerHTML = '<canvas class="lang-cv" aria-hidden="true"></canvas><span class="lab lang-spore" aria-hidden="true">spore: the language</span><div class="lang-btns" id="lang-btns"></div>';
+    box.innerHTML = '<canvas class="lang-cv" aria-hidden="true"></canvas><span class="lab r w lang-spore" aria-hidden="true">spore: the language</span><div class="lang-btns" id="lang-btns"></div>';
     this.langP = wordPaths();
     const btns = $('#lang-btns');
     btns.innerHTML = W.map((w, i) => `<button type="button" aria-pressed="false" data-w="${i}" class="${(this.langPos[w.word] || [0, 0, 'c'])[2]}${w.uses.length ? ' big' : ''}"><span>${escH(w.word)}</span></button>`).join('');
@@ -108,7 +108,7 @@ class Grew {
     [P.vNN, P.vPD, P.vPA].forEach((path) => drawStrand(c, Object.assign({ path }, thick), T, 0, M));
     [[W_SP, 2.3], [NN, 2], [PD, 2], [PA, 2], [ME, 3.6]].forEach(([p, r]) => drawNode(c, { p, r, t0: -99 }, T, 0, M));
     const at = (x, y) => [(M.ox + x * sx).toFixed(1) + 'px', (M.oy + y * sy).toFixed(1) + 'px'];
-    const sp = box.querySelector('.lang-spore'); [sp.style.left, sp.style.top] = at(54, 4.6);
+    const sp = box.querySelector('.lang-spore'); [sp.style.left, sp.style.top] = at(54, 4.6); sp.style.width = (30 * sx).toFixed(0) + 'px';
     box.querySelectorAll('.lang-btns button').forEach((b) => { const p = this.langPos[this.d.words[+b.dataset.w].word]; if (p) [b.style.left, b.style.top] = at(p[0], p[1]); });
   }
   press(btn) {

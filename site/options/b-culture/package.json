@@ -2,10 +2,13 @@
   "name": "tacit-option-b-culture",
   "private": true,
   "type": "module",
-  "scripts": { "build": "node build.mjs" },
+  "scripts": {
+    "build": "node build.mjs"
+  },
   "devDependencies": {
+    "@fontsource-variable/martian-mono": "^5.0.0",
     "@fontsource-variable/piazzolla": "^5.0.0",
     "@fontsource-variable/schibsted-grotesk": "^5.0.0",
-    "@fontsource-variable/martian-mono": "^5.0.0"
+    "puppeteer-core": "^26.2.0"
   }
 }

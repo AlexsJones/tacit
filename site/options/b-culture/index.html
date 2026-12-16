@@ -14,7 +14,7 @@
   --ink:#1d1630; --ink-2:#433a53; --ink-3:#5a5168;
   --violet:#56298a; --violet-2:#7d55b5;
   --eosin:#a3245d; --eosin-2:#d9679a; --fuchsin:#c0307a;
-  --mould:#e2b31b; --ochre:#744f03; --blue:#2c5a9a; --green:#2f7a55;
+  --mould:#e2b31b; --ochre:#744f03; --blue:#2c5a9a; --green:#2f7a55; --green-ink:#256645;
   --serif:Piazzolla, "Iowan Old Style", Georgia, serif;
   --mono:Martian, ui-monospace, "SFMono-Regular", Menlo, monospace;
   --gut:22px;
@@ -81,7 +81,7 @@ code{font-size:.8em;color:var(--violet);font-weight:500;overflow-wrap:anywhere}
 .word-fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .word-now{display:none;margin:2px var(--gut) 0;font:500 10.5px/1.25 var(--mono);font-stretch:87.5%;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);min-height:14px;text-align:center}
 .word-steps{list-style:none;margin:0;padding:0 var(--gut);counter-reset:w}
-.word-steps li{min-height:56svh;padding:30px 0 40px;position:relative;color:var(--ink-2);transition:color .4s}
+.word-steps li{min-height:56svh;padding:6px 0 40px;position:relative;color:var(--ink-2);transition:color .4s}
 .word-steps li.on{color:var(--ink)}
 .word-steps li::before{counter-increment:w;content:counter(w);display:block;font:italic 500 30px/1 var(--serif);color:var(--ink-3);margin-bottom:8px;transition:color .4s}
 .word-steps li.on::before{color:var(--violet)}
@@ -90,17 +90,17 @@ code{font-size:.8em;color:var(--violet);font-weight:500;overflow-wrap:anywhere}
 .word-steps .real{font-size:17px}
 .word-steps .real i{font-style:normal;font:600 10.5px/1 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--ochre);margin-right:4px}
 .word-steps li:last-child{min-height:60svh}
-.lab.word{font-size:11px;text-transform:none;letter-spacing:0;font-weight:650;color:var(--violet)}
-.lab.big{font-size:14px}
-.lab.vals{font-size:13.5px;text-transform:none;letter-spacing:0}
+.lab.word{font-size:12.5px;text-transform:none;letter-spacing:0;font-weight:650;color:var(--violet)}
+.lab.big{font-size:15px}
+.lab.vals{font-size:14px;text-transform:none;letter-spacing:0}
 .lab.vals b{font-weight:650;color:var(--ink)}
 .lab.vals i{font-style:normal;color:var(--eosin);margin:0 .7em;font-weight:700}
 .lab.vals.ok i{color:var(--ochre)}
-.lab.mix .o{color:var(--eosin)}
-.lab.mix .k{color:var(--ochre);font-weight:700}
+.lab.mix .mo{color:var(--eosin)}
+.lab.mix .mk{color:var(--ochre);font-weight:700}
 
 .flabels{position:absolute;inset:0;pointer-events:none}
-.lab{position:absolute;font:500 10px/1.25 var(--mono);font-stretch:87.5%;letter-spacing:.05em;text-transform:uppercase;color:var(--ink);white-space:nowrap;
+.lab{position:absolute;font:500 12.5px/1.25 var(--mono);font-stretch:87.5%;letter-spacing:.05em;text-transform:uppercase;color:var(--ink);white-space:nowrap;
   transition:opacity .6s;transform:translate(-50%,-50%)}
 .lab.l{transform:translate(-100%,-50%)}
 .lab.r{transform:translate(0,-50%)}
@@ -109,7 +109,10 @@ code{font-size:.8em;color:var(--violet);font-weight:500;overflow-wrap:anywhere}
 .lab.val{font-size:12px;text-transform:none;letter-spacing:0;font-weight:600}
 .lab.pale{color:var(--ink-3)}
 .lab.glass{color:var(--blue)}
-.lab.hide{opacity:0}
+.lab.hide{opacity:0;transition:opacity .15s}
+.lab.row{transition:opacity .45s .18s}.lab.row.hide{transition:opacity .15s}
+.lab.row{white-space:normal;text-align:center;width:max-content}
+.lab.won{color:var(--green-ink);font-weight:700}
 
 /* scene 2 */
 .record-wrap{padding:0 var(--gut);margin-top:22px}
@@ -162,7 +165,7 @@ code{font-size:.8em;color:var(--violet);font-weight:500;overflow-wrap:anywhere}
 .n-right{color:var(--ochre)} .n-none{color:var(--ink-3)} .n-wrong{color:var(--eosin)}
 .caveat{color:var(--ink-2);font-size:17px}
 .pair{padding:0 var(--gut);margin-top:58px;max-width:720px}
-.pair-fig{margin:18px -12px 14px;max-width:600px}
+.pair-fig{margin:18px 0 14px;max-width:600px}
 .pair{display:flex;flex-direction:column}
 .pair-side{display:contents}
 .pair .unseen-counts{order:1}.pair-fig{order:2}.pair .claim{order:3}.pair .caveat{order:4}
@@ -301,11 +304,11 @@ pre .c{color:#4f5f4a}
   .word-steps li::after{left:-22px}
   .word-pin{grid-column:2;grid-row:1;top:5vh;height:90vh;background:none;padding:0;border:0}
   .word-pin::after{display:none}
-  .lab{font-size:11px}
-  .lab.word{font-size:14px}
-  .lab.big{font-size:16px}
+  .lab{font-size:13px}
+  .lab.word{font-size:15px}
+  .lab.big{font-size:17px}
   .lab.vals{font-size:16px}
-  .word-now{display:block;font-size:11.5px}
+  .word-now{display:block;font-size:13px}
   .record-wrap{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);column-gap:clamp(40px,5vw,90px)}
   .panel{display:block;position:sticky;top:8vh;align-self:start;border-top:1.5px solid var(--ink);margin-top:34px;max-height:84vh;overflow:auto}
   .panel:not(.open)::before{content:"Choose a try, or one of the four words, to read what it says and both versions of its code.";font:italic 400 17px/1.5 var(--serif);color:var(--ink-2)}
@@ -1059,7 +1062,8 @@ void main(){
   acc = vec4(vc * va, va) + acc * (1.0 - va);
   // on a phone the culture passes under the words: hide it there
   // fade over the blurred wall first, so veins thin out before the words instead of being cut off at a ruled line
-  float under = uHide * max(smoothstep(0.15, 0.7, texture(uM, uv).r), smoothstep(0.3, 0.85, wall));
+  // (on a desktop the walkers turn at the wall; the fade still tapers what reaches it, so no vein ends bluntly)
+  float under = max(uHide * smoothstep(0.15, 0.7, texture(uM, uv).r), smoothstep(0.3, 0.85, wall) * mix(0.9, 1.0, uHide));
   acc *= 1.0 - under;
   o = acc;
 }`;
@@ -1398,27 +1402,34 @@ function stillLoop(scenes) {
 
 const W_SP = [50, 5];
 const W_GLASS = [14, 64];
+const W_NODES = { NN: [31, 32], PA: [62.5, 50], PD: [69, 32], ME: [50, 75] };
+// where each word's name sits: beside its node, on the side with clear ground (shared with scene 2)
+const W_NAMES = { norm_name: [27.5, 32, 'l'], parse_date: [72.5, 32, 'r'], parse_amount: [59, 50, 'l'], month_end: [50, 81.5, 'c'] };
+const W_ROW = [87, 94.5]; // the two rows under the picture: values, then what happened
+const W_ROW2 = [86.5, 93.5]; // the same rows in step 3, where there is no name under the node
 function wordPaths() {
   const tryWay = (n) => {
     const d = [21, 28, 35][n];
-    const end = [[[35, 79], [45, 86.5]], [[39.5, 74.5], [46, 81]], [[44, 71], [50, 76]]][n];
+    const end = [[[36, 75.5], [44, 81]], [[40, 72.5], [46.5, 78.5]], [[44, 71], [50, 76]]][n];
     return [W_SP, [50 - (50 - d) * 0.32, 12], [d, 24], [d - 1, 43], [d + 3, 60], ...end];
   };
   const P = {};
   for (let n = 0; n < 3; n++) { P['A' + n] = lay(tryWay(n), 11 + n * 7, 0.9); P['B' + n] = lay(mirror(tryWay(n)), 41 + n * 5, 0.9); }
-  // month_end: three nodes, each fused from a pair, feed one thicker vein
-  // parse_amount sits lower, in the middle, so every name has clear ground beside its node
-  const NN = [22, 34], PA = [50, 46], PD = [78, 34], ME = [50, 80];
+  // month_end: three nodes, each fused from a pair, feed one thicker vein. The outer nodes sit
+  // in far enough that their names fit beside them on a 360px phone; parse_amount sits right of
+  // centre, so its name has clear ground on its left, well away from the outer vein
+  const { NN, PA, PD, ME } = W_NODES;
   P.nodes = { NN, PA, PD, ME };
-  P.nn = [lay([W_SP, [40, 9], [29, 18], NN], 3, 0.7), lay([W_SP, [44, 13], [32, 24], NN], 4, 0.7)];
-  P.pd = [lay(mirror([W_SP, [40, 9], [29, 18], NN]), 5, 0.7), lay(mirror([W_SP, [44, 13], [32, 24], NN]), 6, 0.7)];
-  P.pa = [lay([W_SP, [46.5, 15], [47, 32], PA], 7, 0.5), lay([W_SP, [53.5, 15], [53, 32], PA], 8, 0.5)];
-  P.pa2 = [lay([W_SP, [44.5, 14], [45.5, 33], PA], 17, 0.6), lay([W_SP, [55.5, 14], [54.5, 33], PA], 18, 0.6)];
-  P.vNN = lay([NN, [22.5, 52], [35, 71], ME], 21, 0.8);
-  P.vPD = lay(mirror([NN, [22.5, 52], [35, 71], ME]), 22, 0.8);
-  P.vPA = lay([PA, [49, 58], [51, 70], ME], 23, 0.5);
-  P.vPA2 = lay([PA, [52, 58], [49.5, 70], ME], 24, 0.5);
-  P.split = [lay([PA, [46.5, 50], [43, 54]], 31, 0.2), lay([PA, [53.5, 50], [57, 54]], 32, 0.2)];
+  const nn0 = [W_SP, [42, 10], [35, 19], NN], nn1 = [W_SP, [46, 14], [38.5, 24], NN], vn = [NN, [27.5, 50], [35, 66], ME];
+  P.nn = [lay(nn0, 3, 0.7), lay(nn1, 4, 0.7)];
+  P.pd = [lay(mirror(nn0), 5, 0.7), lay(mirror(nn1), 6, 0.7)];
+  P.pa = [lay([W_SP, [51.5, 18], [57, 36], PA], 7, 0.5), lay([W_SP, [53, 15], [61.5, 34], PA], 8, 0.5)];
+  P.pa2 = [lay([W_SP, [51, 19], [56, 37], PA], 17, 0.6), lay([W_SP, [54, 15], [62.5, 35], PA], 18, 0.6)];
+  P.vNN = lay(vn, 21, 0.8);
+  P.vPD = lay(mirror(vn), 22, 0.8);
+  P.vPA = lay([PA, [60, 59], [54.5, 67], ME], 23, 0.5);
+  P.vPA2 = lay([PA, [62.5, 59], [55.5, 67], ME], 24, 0.5);
+  P.split = [lay([PA, [60.5, 53], [58.5, 55.5]], 31, 0.2), lay([PA, [64.5, 53], [66.5, 55.5]], 32, 0.2)];
   return P;
 }
 
@@ -1440,7 +1451,13 @@ class WordScene {
   }
   place() {
     const M = this.M;
-    this.labEls.forEach((el, i) => { const l = this.L[i]; el.style.left = (M.ox + l.x * M.sx).toFixed(1) + 'px'; el.style.top = (M.oy + l.y * M.sy).toFixed(1) + 'px'; if (l.w) el.style.width = (l.w * M.sx).toFixed(0) + 'px'; });
+    // rows under the picture are centred on the figure and may wrap, keeping 16px clear each side
+    this.labEls.forEach((el, i) => {
+      const l = this.L[i], row = /\brow\b/.test(l.cls);
+      el.style.left = (row ? M.W / 2 : M.ox + l.x * M.sx).toFixed(1) + 'px'; el.style.top = (M.oy + l.y * M.sy).toFixed(1) + 'px';
+      if (row) el.style.maxWidth = Math.max(120, Math.min(M.W - 32, innerWidth - 32)) + 'px';
+      else if (l.w) el.style.width = (l.w * M.sx).toFixed(0) + 'px';
+    });
   }
   build(k) {
     const P = this.P, S = [], N = [], L = [];
@@ -1449,18 +1466,18 @@ class WordScene {
     const node = (p, r, t0, o) => N.push(Object.assign({ p, r, t0 }, o));
     const lab = (html, x, y, cls, t0 = -1, t1 = 1e9, o) => L.push(Object.assign({ html, x, y, cls, t0, t1 }, o));
     node(W_SP, 2.3, -99);
-    lab('spore: the language', 54, 4.6, 'r');
+    lab('spore: the language', 54, 4.6, 'r w', -1, 1e9, { w: 30 });
     this.glass = null; let cap, end;
     if (k <= 2) {
       const up = 0.55;
       if (k === 0) {
         strand(P.A0, 0.2, 2.6, { upto: up });
-        lab('first version: a description and its code', 24, 30, 'r w', 1.6, 1e9, { w: 23 });
+        lab('first version: a description and its code', 24, 30, 'r w', 1.6, 1e9, { w: 24 });
         cap = 'parse_amount: a first version'; end = 3.2;
       } else if (k === 1) {
         strand(P.A0, -9, 1, { upto: up }); strand(P.B0, 0.3, 2.6, { upto: up });
-        lab('first version', 24, 30, 'r w', -1, 1e9, { w: 23 });
-        lab('second version, written blind', 76, 30, 'l w', 1.8, 1e9, { w: 23 });
+        lab('first version', 24, 30, 'r w', -1, 1e9, { w: 24 });
+        lab('second version, written blind', 76, 30, 'l w', 1.8, 1e9, { w: 24 });
         lab('glass: the kernel', 50, 68.5, 'glass', 0.5);
         this.glass = 0.1; cap = 'a second version, written blind. Neither sees the other'; end = 3.2;
       } else {
@@ -1469,18 +1486,18 @@ class WordScene {
         const val = (a, b, ok) => `<b>${a}</b><i>${ok ? '=' : '≠'}</i><b>${b}</b>`;
         // try 1, turn 2
         strand(P.A0, 0, 1.5, { from: up, blunt: true, paleAt: 2.3 }); strand(P.B0, 0, 1.5, { from: up, blunt: true, paleAt: 2.3 });
-        lab(val('626.1', '626.10'), 50, 91, 'vals', 1.5, 3.3);
-        lab('turn 2 · turned away', 50, 96, 'out', 2.3, 3.3);
+        lab(val('626.1', '626.10'), 50, W_ROW2[0], 'vals row', 1.5, 3.3);
+        lab('turn 2 · turned away', 50, W_ROW2[1], 'out row', 2.3, 3.3);
         // try 2, turn 6
         strand(P.A1, 3.3, 2.4, { blunt: true, paleAt: 6.0 }); strand(P.B1, 3.3, 2.4, { blunt: true, paleAt: 6.0 });
-        lab(val('626.1', '626.10'), 50, 91, 'vals', 5.7, 7.1);
-        lab('turn 6 · turned away again', 50, 96, 'out', 6.0, 7.1);
+        lab(val('626.1', '626.10'), 50, W_ROW2[0], 'vals row', 5.7, 7.1);
+        lab('turn 6 · turned away again', 50, W_ROW2[1], 'out row', 6.0, 7.1);
         // try 3, turn 10: described more exactly
-        lab('turn 10 · described more exactly', 50, 96, 'pale', 7.1, 9.6);
+        lab('turn 10 · described more exactly', 50, W_ROW2[1], 'pale row', 7.1, 9.6);
         strand(P.A2, 7.2, 2.4, { w0: 1.05, w1: 0.95 }); strand(P.B2, 7.2, 2.4, { w0: 1.05, w1: 0.95 });
         node([50, 76], 2.6, 9.6, { flash: true });
-        lab(val('626.10', '626.10', true), 50, 91, 'vals ok', 9.6);
-        lab('<span class="o">turns 2, 6: turned away</span> · <span class="k">turn 10: kept</span>', 50, 96, 'mix', 9.6);
+        lab(val('626.10', '626.10', true), 50, W_ROW2[0], 'vals ok row', 9.6);
+        lab('<span class="mo">turns 2, 6: turned away</span><br><span class="mk">turn 10: kept</span>', 50, W_ROW2[1], 'mix row', 9.6);
         cap = 'both run on the same input: £626.10'; end = 11;
       }
     } else {
@@ -1488,28 +1505,27 @@ class WordScene {
       const pair = (two, t0, o) => two.forEach((p) => strand(p, pre + t0, 1.2, Object.assign({ w0: 0.8, w1: 0.7 }, o)));
       pair(P.nn, 0.1); pair(P.pd, 0.4); pair(P.pa, 0.25, b4 ? { paleAt: 0.3 } : {});
       node(NN, 2.0, pre + 1.3); node(PD, 2.0, pre + 1.6); node(PA, 2.0, pre + 1.45, b4 ? { paleAt: 0.3 } : {});
-      lab('norm_name', 21, 29, 'l word', pre + 1.4);
-      lab('parse_date', 79, 29, 'r word', pre + 1.7);
-      lab('parse_amount', 46.5, 46, 'l word', pre + 1.5);
+      const name = (w, t0) => { const [x, y, a] = W_NAMES[w]; lab(w, x, y, (a === 'c' ? '' : a + ' ') + 'word', t0); };
+      name('norm_name', pre + 1.4); name('parse_date', pre + 1.7); name('parse_amount', pre + 1.5);
       const thick = { w0: 1.9, w1: 2.5, root: 0.2 };
       strand(P.vNN, pre + 1.9, 2.0, thick); strand(P.vPD, pre + 1.9, 2.0, thick);
       strand(P.vPA, pre + 1.9, 2.0, Object.assign({}, thick, b4 ? { paleAt: 1.3 } : {}));
       node(ME, 3.6, pre + 3.9, Object.assign({ flash: true }, b4 ? { paleAt: 1.6 } : {}));
-      lab('month_end', 50, 86.5, 'word big', pre + 4.0);
-      if (!b4) { lab('built from three words', 50, 93.5, 'ok', 4.2); cap = 'month_end grows out of three words'; end = 5.2; }
+      lab('month_end', W_NAMES.month_end[0], W_NAMES.month_end[1], 'word big', pre + 4.0);
+      if (!b4) { lab('built from three words', 50, W_ROW[0] + 1, 'ok row', 4.2); cap = 'month_end grows out of three words'; end = 5.2; }
       else {
         // caught again: the two versions inside parse_amount part
         P.split.forEach((p) => strand(p, 0.3, 0.8, { w0: 0.8, w1: 0.6, blunt: true, goneAt: 3.0 }));
-        lab('626.1', 41.5, 56.5, 'val l', 0.9, 3.0); lab('626.10', 58.5, 56.5, 'val r', 0.9, 3.0);
-        lab('caught again, inside month_end', 50, 93.5, 'out', 0.4, 1.6);
-        lab('no answer: everything built on it is opened again', 50, 93.5, 'out', 1.6, 3.2);
+        lab('<b>626.1</b><i>≠</i><b>626.10</b>', 50, W_ROW[0], 'vals row', 0.9, 3.2);
+        lab('caught again, inside month_end', 50, W_ROW[1], 'out row', 0.4, 1.6);
+        lab('no answer: everything built on it is opened again', 50, W_ROW[1], 'out row', 1.6, 3.2);
         // replaced with a better version, and both recover
         P.pa2.forEach((p) => strand(p, 3.2, 1.8, { w0: 0.85, w1: 0.75 }));
         node(PA, 2.1, 5.0, { flash: true });
-        lab('replaced with a better version', 50, 93.5, 'ok', 3.2, 6.9);
+        lab('replaced with a better version', 50, W_ROW[1], 'ok row', 3.2, 6.9);
         strand(P.vPA2, 5.3, 1.6, thick);
         node(ME, 3.6, 6.9, { flash: true });
-        lab('month_end kept again', 50, 93.5, 'ok', 6.9);
+        lab('month_end kept again', 50, W_ROW[1], 'ok row', 6.9);
         cap = 'parse_amount, caught again inside month_end, then replaced'; end = 8.2;
       }
     }
@@ -1641,11 +1657,11 @@ class Grew {
   // the four words that remain: the same picture, in the same material, as step 4 of the life of a word
   buildLang() {
     const W = this.d.words;
-    this.langPos = { norm_name: [21, 29, 'l'], parse_date: [79, 29, 'r'], parse_amount: [46.5, 46, 'l'], month_end: [50, 87.5, 'c'] };
+    this.langPos = W_NAMES;
     const me = W.find((w) => w.word === 'month_end');
     if (!me || ['norm_name', 'parse_amount', 'parse_date'].some((u) => !me.uses.includes(u)) || W.some((w) => !this.langPos[w.word])) console.warn('the four words in specimen.json no longer match the picture');
     const box = $('#lang');
-    box.innerHTML = '<canvas class="lang-cv" aria-hidden="true"></canvas><span class="lab lang-spore" aria-hidden="true">spore: the language</span><div class="lang-btns" id="lang-btns"></div>';
+    box.innerHTML = '<canvas class="lang-cv" aria-hidden="true"></canvas><span class="lab r w lang-spore" aria-hidden="true">spore: the language</span><div class="lang-btns" id="lang-btns"></div>';
     this.langP = wordPaths();
     const btns = $('#lang-btns');
     btns.innerHTML = W.map((w, i) => `<button type="button" aria-pressed="false" data-w="${i}" class="${(this.langPos[w.word] || [0, 0, 'c'])[2]}${w.uses.length ? ' big' : ''}"><span>${escH(w.word)}</span></button>`).join('');
@@ -1665,7 +1681,7 @@ class Grew {
     [P.vNN, P.vPD, P.vPA].forEach((path) => drawStrand(c, Object.assign({ path }, thick), T, 0, M));
     [[W_SP, 2.3], [NN, 2], [PD, 2], [PA, 2], [ME, 3.6]].forEach(([p, r]) => drawNode(c, { p, r, t0: -99 }, T, 0, M));
     const at = (x, y) => [(M.ox + x * sx).toFixed(1) + 'px', (M.oy + y * sy).toFixed(1) + 'px'];
-    const sp = box.querySelector('.lang-spore'); [sp.style.left, sp.style.top] = at(54, 4.6);
+    const sp = box.querySelector('.lang-spore'); [sp.style.left, sp.style.top] = at(54, 4.6); sp.style.width = (30 * sx).toFixed(0) + 'px';
     box.querySelectorAll('.lang-btns button').forEach((b) => { const p = this.langPos[this.d.words[+b.dataset.w].word]; if (p) [b.style.left, b.style.top] = at(p[0], p[1]); });
   }
   press(btn) {
@@ -1837,7 +1853,7 @@ class DishScene {
       { p: [100 + 97.5 * Math.cos(ga), 100 + 97.5 * Math.sin(ga)], text: 'glass: the kernel', a: ga, cls: 'glass' + (narrow ? ' w2' : '') }];
     const badge = (i, cls) => `<b class="badge ${cls}" style="--c:${COLONIES[i].css}">${i + 1}</b>`;
     for (const e of this.ends) if (t >= e.at) items.push({ p: e.p, text: narrow ? badge(e.i, 'dead') : `colony ${e.i + 1}: withered`, cls: 'pale', badge: narrow });
-    if (t >= this.arrive) items.push({ p: [128, 128], text: narrow ? badge(this.win, 'won') : `colony ${this.win + 1}: arrived`, cls: 'ok', badge: narrow });
+    if (t >= this.arrive) items.push({ p: [128, 128], text: narrow ? badge(this.win, 'won') : `colony ${this.win + 1}: arrived`, cls: 'won', badge: narrow });
     if (t >= this.traceAt + this.traceDur * 0.6) items.push({ p: [108.5, 37], text: 'stained: the delta', cls: 'out' + (narrow ? ' w2' : ''), a: narrow ? -2.1 : -2.2 });
     const key = narrow + items.map((x) => x.text).join('|'); if (key === this.shown) return; this.shown = key;
     items.forEach((it) => { if (it.a == null) it.a = Math.atan2(it.p[1] - 100, it.p[0] - 100); });
@@ -1845,13 +1861,33 @@ class DishScene {
     for (let k = 1; k < order.length; k++) { const A = items[order[k - 1]], B = items[order[k]]; if (B.a - A.a < 0.3) B.a = A.a + 0.3; }
     let lines = '', labs = '';
     for (const it of items) {
-      const ca = Math.cos(it.a), sa = Math.sin(it.a), rim = [100 + ca * 101, 100 + sa * 101], out = [100 + ca * 110, 100 + sa * 110];
+      const ca = Math.cos(it.a), sa = Math.sin(it.a), rim = [100 + ca * 101, 100 + sa * 101], ro = Math.abs(ca) > 0.6 ? 106 : 110, out = [100 + ca * ro, 100 + sa * ro];
       lines += `<path class="leader" d="M${it.p[0].toFixed(1)} ${it.p[1].toFixed(1)}L${rim[0].toFixed(1)} ${rim[1].toFixed(1)}L${out[0].toFixed(1)} ${out[1].toFixed(1)}"/><circle class="leader-dot" cx="${it.p[0].toFixed(1)}" cy="${it.p[1].toFixed(1)}" r="1.3"/>`;
       if (it.badge) { out[0] = 100 + ca * 112; out[1] = 100 + sa * 112; }
       const side = it.badge ? '' : ca > 0.25 ? 'r' : ca < -0.25 ? 'l' : '', nudge = side || it.badge ? 0 : (sa > 0 ? 5 : -5);
       labs += `<span class="lab ${side} ${it.cls || ''}" style="left:${((out[0] + (side === 'r' ? 2 : side === 'l' ? -2 : 0) + 40) / 280 * 100).toFixed(2)}%;top:${((out[1] + nudge + 20) / 240 * 100).toFixed(2)}%">${it.text}</span>`;
     }
     this.leaders.innerHTML = lines; this.labels.innerHTML = labs;
+    this.keepInside();
+  }
+  // a label that would cross the page's text margin first wraps onto two lines, then slides inward
+  keepInside() {
+    const head = $('#h-swarm'), m = phone() ? 16 : Math.max(16, head ? head.getBoundingClientRect().left : 16), W = document.documentElement.clientWidth;
+    // when the words stand beside the dish, their column is the right-hand limit
+    const box = this.box.getBoundingClientRect(), txt = $('.swarm-text'), tr = txt && txt.getBoundingClientRect();
+    const lo = m, hi = tr && tr.left > box.left + box.width * 0.6 && tr.top < box.bottom ? Math.min(W - m, tr.left - 16) : W - m;
+    const paths = this.leaders.querySelectorAll('path');
+    Array.from(this.labels.children).forEach((el, i) => {
+      let r = el.getBoundingClientRect();
+      if (r.left >= lo && r.right <= hi) return;
+      el.classList.add('w2'); r = el.getBoundingClientRect();
+      const dx = r.left < lo ? lo - r.left : r.right > hi ? hi - r.right : 0;
+      if (!dx) return;
+      el.style.left = `calc(${el.style.left} + ${dx.toFixed(1)}px)`;
+      // the leader follows the label, so it never runs under the words
+      const p = paths[i], d = p && p.getAttribute('d'), m2 = d && d.match(/L(-?[\d.]+) (-?[\d.]+)$/);
+      if (m2) p.setAttribute('d', d.slice(0, m2.index) + `L${(+m2[1] + dx / this.M.sx).toFixed(1)} ${m2[2]}`);
+    });
   }
   draw(time) {
     const c = this.c, M = this.M; if (!M) return;
@@ -1906,7 +1942,8 @@ function measure() {
   const sb = $('.spore b').getBoundingClientRect(); walls.push(Object.assign(page(sb), { oval: true }));
   // scene 1 has its own organism: keep the page's network out of the whole column the figure is pinned in
   const pin = $('#word-pin').getBoundingClientRect(), stage = $('.word-stage').getBoundingClientRect();
-  walls.push({ x: pin.left, y: stage.top + sy, w: pin.width, h: stage.height });
+  // on a desktop the column runs on to the window's edge, so no strip of strong vein is left beside the story
+  walls.push({ x: pin.left, y: stage.top + sy, w: phone() ? pin.width : document.documentElement.clientWidth - pin.left + 40, h: stage.height });
   const ino = $('#spore i').getBoundingClientRect();
   const origin = { x: ino.left + ino.width / 2, y: ino.top + sy + ino.height / 2 };
   const d = $('#dish').getBoundingClientRect();
@@ -1990,13 +2027,15 @@ function boot() {
   const word = new WordScene($('#word-fig'), $('#word-canvas'), $('#word-labels'), $('#word-now'));
   const wordSteps = $$('#word-steps li');
   function wordAct() {
-    const vh = innerHeight, line = phone() ? vh * 0.62 : vh * 0.6;
+    // on a phone a step starts as soon as its words come out from under the picture, so the two are read together
+    const vh = innerHeight, line = phone() ? $('#word-pin').getBoundingClientRect().bottom + 0.1 * vh : vh * 0.6;
     let k = 0; wordSteps.forEach((li, i) => { if (li.getBoundingClientRect().top < line) k = i; });
     wordSteps.forEach((li, i) => li.classList.toggle('on', i === k));
     word.setAct(k, RM);
   }
   function wordVisible() { const r = $('#word-pin').getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }
   const dish = new DishScene();
+  window.__scenes = { word, dish }; // read by check.mjs, which steps through every state
   function dishVisible() { const r = $('#dish').getBoundingClientRect(); return r.bottom > -40 && r.top < innerHeight + 40; }
   function scenes(dt, now) {
     let busy = false;

@@ -78,7 +78,7 @@ class DishScene {
       { p: [100 + 97.5 * Math.cos(ga), 100 + 97.5 * Math.sin(ga)], text: 'glass: the kernel', a: ga, cls: 'glass' + (narrow ? ' w2' : '') }];
     const badge = (i, cls) => `<b class="badge ${cls}" style="--c:${COLONIES[i].css}">${i + 1}</b>`;
     for (const e of this.ends) if (t >= e.at) items.push({ p: e.p, text: narrow ? badge(e.i, 'dead') : `colony ${e.i + 1}: withered`, cls: 'pale', badge: narrow });
-    if (t >= this.arrive) items.push({ p: [128, 128], text: narrow ? badge(this.win, 'won') : `colony ${this.win + 1}: arrived`, cls: 'ok', badge: narrow });
+    if (t >= this.arrive) items.push({ p: [128, 128], text: narrow ? badge(this.win, 'won') : `colony ${this.win + 1}: arrived`, cls: 'won', badge: narrow });
     if (t >= this.traceAt + this.traceDur * 0.6) items.push({ p: [108.5, 37], text: 'stained: the delta', cls: 'out' + (narrow ? ' w2' : ''), a: narrow ? -2.1 : -2.2 });
     const key = narrow + items.map((x) => x.text).join('|'); if (key === this.shown) return; this.shown = key;
     items.forEach((it) => { if (it.a == null) it.a = Math.atan2(it.p[1] - 100, it.p[0] - 100); });
@@ -86,13 +86,33 @@ class DishScene {
     for (let k = 1; k < order.length; k++) { const A = items[order[k - 1]], B = items[order[k]]; if (B.a - A.a < 0.3) B.a = A.a + 0.3; }
     let lines = '', labs = '';
     for (const it of items) {
-      const ca = Math.cos(it.a), sa = Math.sin(it.a), rim = [100 + ca * 101, 100 + sa * 101], out = [100 + ca * 110, 100 + sa * 110];
+      const ca = Math.cos(it.a), sa = Math.sin(it.a), rim = [100 + ca * 101, 100 + sa * 101], ro = Math.abs(ca) > 0.6 ? 106 : 110, out = [100 + ca * ro, 100 + sa * ro];
       lines += `<path class="leader" d="M${it.p[0].toFixed(1)} ${it.p[1].toFixed(1)}L${rim[0].toFixed(1)} ${rim[1].toFixed(1)}L${out[0].toFixed(1)} ${out[1].toFixed(1)}"/><circle class="leader-dot" cx="${it.p[0].toFixed(1)}" cy="${it.p[1].toFixed(1)}" r="1.3"/>`;
       if (it.badge) { out[0] = 100 + ca * 112; out[1] = 100 + sa * 112; }
       const side = it.badge ? '' : ca > 0.25 ? 'r' : ca < -0.25 ? 'l' : '', nudge = side || it.badge ? 0 : (sa > 0 ? 5 : -5);
       labs += `<span class="lab ${side} ${it.cls || ''}" style="left:${((out[0] + (side === 'r' ? 2 : side === 'l' ? -2 : 0) + 40) / 280 * 100).toFixed(2)}%;top:${((out[1] + nudge + 20) / 240 * 100).toFixed(2)}%">${it.text}</span>`;
     }
     this.leaders.innerHTML = lines; this.labels.innerHTML = labs;
+    this.keepInside();
+  }
+  // a label that would cross the page's text margin first wraps onto two lines, then slides inward
+  keepInside() {
+    const head = $('#h-swarm'), m = phone() ? 16 : Math.max(16, head ? head.getBoundingClientRect().left : 16), W = document.documentElement.clientWidth;
+    // when the words stand beside the dish, their column is the right-hand limit
+    const box = this.box.getBoundingClientRect(), txt = $('.swarm-text'), tr = txt && txt.getBoundingClientRect();
+    const lo = m, hi = tr && tr.left > box.left + box.width * 0.6 && tr.top < box.bottom ? Math.min(W - m, tr.left - 16) : W - m;
+    const paths = this.leaders.querySelectorAll('path');
+    Array.from(this.labels.children).forEach((el, i) => {
+      let r = el.getBoundingClientRect();
+      if (r.left >= lo && r.right <= hi) return;
+      el.classList.add('w2'); r = el.getBoundingClientRect();
+      const dx = r.left < lo ? lo - r.left : r.right > hi ? hi - r.right : 0;
+      if (!dx) return;
+      el.style.left = `calc(${el.style.left} + ${dx.toFixed(1)}px)`;
+      // the leader follows the label, so it never runs under the words
+      const p = paths[i], d = p && p.getAttribute('d'), m2 = d && d.match(/L(-?[\d.]+) (-?[\d.]+)$/);
+      if (m2) p.setAttribute('d', d.slice(0, m2.index) + `L${(+m2[1] + dx / this.M.sx).toFixed(1)} ${m2[2]}`);
+    });
   }
   draw(time) {
     const c = this.c, M = this.M; if (!M) return;

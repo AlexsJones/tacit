@@ -21,7 +21,8 @@ function measure() {
   const sb = $('.spore b').getBoundingClientRect(); walls.push(Object.assign(page(sb), { oval: true }));
   // scene 1 has its own organism: keep the page's network out of the whole column the figure is pinned in
   const pin = $('#word-pin').getBoundingClientRect(), stage = $('.word-stage').getBoundingClientRect();
-  walls.push({ x: pin.left, y: stage.top + sy, w: pin.width, h: stage.height });
+  // on a desktop the column runs on to the window's edge, so no strip of strong vein is left beside the story
+  walls.push({ x: pin.left, y: stage.top + sy, w: phone() ? pin.width : document.documentElement.clientWidth - pin.left + 40, h: stage.height });
   const ino = $('#spore i').getBoundingClientRect();
   const origin = { x: ino.left + ino.width / 2, y: ino.top + sy + ino.height / 2 };
   const d = $('#dish').getBoundingClientRect();
@@ -105,13 +106,15 @@ function boot() {
   const word = new WordScene($('#word-fig'), $('#word-canvas'), $('#word-labels'), $('#word-now'));
   const wordSteps = $$('#word-steps li');
   function wordAct() {
-    const vh = innerHeight, line = phone() ? vh * 0.62 : vh * 0.6;
+    // on a phone a step starts as soon as its words come out from under the picture, so the two are read together
+    const vh = innerHeight, line = phone() ? $('#word-pin').getBoundingClientRect().bottom + 0.1 * vh : vh * 0.6;
     let k = 0; wordSteps.forEach((li, i) => { if (li.getBoundingClientRect().top < line) k = i; });
     wordSteps.forEach((li, i) => li.classList.toggle('on', i === k));
     word.setAct(k, RM);
   }
   function wordVisible() { const r = $('#word-pin').getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }
   const dish = new DishScene();
+  window.__scenes = { word, dish }; // read by check.mjs, which steps through every state
   function dishVisible() { const r = $('#dish').getBoundingClientRect(); return r.bottom > -40 && r.top < innerHeight + 40; }
   function scenes(dt, now) {
     let busy = false;

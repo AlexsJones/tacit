@@ -133,7 +133,8 @@ void main(){
   acc = vec4(vc * va, va) + acc * (1.0 - va);
   // on a phone the culture passes under the words: hide it there
   // fade over the blurred wall first, so veins thin out before the words instead of being cut off at a ruled line
-  float under = uHide * max(smoothstep(0.15, 0.7, texture(uM, uv).r), smoothstep(0.3, 0.85, wall));
+  // (on a desktop the walkers turn at the wall; the fade still tapers what reaches it, so no vein ends bluntly)
+  float under = max(uHide * smoothstep(0.15, 0.7, texture(uM, uv).r), smoothstep(0.3, 0.85, wall) * mix(0.9, 1.0, uHide));
   acc *= 1.0 - under;
   o = acc;
 }`;
