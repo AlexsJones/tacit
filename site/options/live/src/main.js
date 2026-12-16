@@ -106,7 +106,7 @@ function boot() {
   window.__culture = { engine };
 
   const Q = [{ agents: 1, steps: 2, res: 1 }, { agents: 1, steps: 1, res: .8 }, { agents: .5, steps: 1, res: .65 }, { agents: .25, steps: 1, res: .5 }];
-  let activeNow = 0, qi = phone() ? 1 : 0, L, s, W, H, aw, ah, front, target, lastInput = performance.now(), ptr = [0, 0, 0], last = 0, running = false, ema = 16, slowFor = 0, fastFor = 0, steps = 0, frames = [], lost = false, block = 1;
+  let redraw = false, activeNow = 0, qi = phone() ? 1 : 0, L, s, W, H, aw, ah, front, target, lastInput = performance.now(), ptr = [0, 0, 0], last = 0, running = false, ema = 16, slowFor = 0, fastFor = 0, steps = 0, frames = [], lost = false, block = 1;
 
   function setup(keep) {
     L = measure();
@@ -127,6 +127,8 @@ function boot() {
     canvas.width = Math.round(innerWidth * k); canvas.height = Math.round(innerHeight * k);
     canvas.style.width = innerWidth + 'px'; canvas.style.height = innerHeight + 'px';
     canvas._k = canvas.width / innerWidth;
+    // a resized canvas is blank: draw it again on the next frame, even if nothing else moves
+    redraw = true; kick();
   }
   function band(sy, vh) {
     let top, bot;
@@ -167,7 +169,7 @@ function boot() {
     if (!lost) {
       target = Math.max(target, Math.min(L.docH - 10, sy + vh * 1.1));
       growing = target - front > 1; awake = now - lastInput < 9000;
-      changed = sy !== lastSy;
+      changed = sy !== lastSy || redraw; redraw = false;
       if (growing || awake) { pageSteps(Q[qi].steps + (target - front > 0.3 * vh && ema < 24 ? 2 : 0), sy, vh); changed = true; }
       if (changed) render(sy, now);
     }

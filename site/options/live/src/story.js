@@ -5,7 +5,7 @@
 // of the opening's veins at every size.
 
 const ST_S = [50, 8], ST_G = [50, 86];
-const ACT_T = [0, 6, 16, 25, 33, 48]; // story seconds at which each act starts; the last is the end
+const ACT_T = [0, 6, 16, 25, 33, 50]; // story seconds at which each act starts; the last is the end
 const ST_RATE = 100;                    // simulation steps per story second
 
 function storyPaths() {
@@ -22,6 +22,12 @@ function storyPaths() {
   add('f1a', [[33, 51], [37, 57], [39, 64]], 12, [11.4, 2.4], { starve: [18.4, 3.0] });
   add('f2a', [[67, 59], [64, 65], [62, 71]], 13, [11.8, 2.4], { starve: [17.4, 3.0] });
   add('f3a', [[45, 61], [40, 66], [36, 71]], 14, [12.2, 2.4], { starve: [18.8, 3.0] });
+  // thin side veins that join forks to one another, making loops, and wither with them
+  add('x1', [[33, 51], [39, 57], [45, 61]], 16, [10.2, 1.8], { feed: [[0, 0.55]], starve: [17.0, 3.0] });
+  add('x2', [[64, 65], [57, 67], [49, 67]], 17, [10.8, 1.8], { feed: [[0, 0.55]], starve: [17.2, 3.0] });
+  add('x3', [[72, 42], [66, 46], [60, 51]], 18, [11.4, 1.6], { feed: [[0, 0.5]], starve: [17.6, 3.0] });
+  add('x4', [[25, 34], [33, 39], [41, 43]], 19, [12.0, 1.8], { feed: [[0, 0.5]], starve: [18.0, 3.0] });
+  add('x5', [[46, 29], [52, 31], [53, 36]], 20, [4.0, 1.4], { feed: [[0, 0.5]], starve: [17.8, 3.0] });
   // the one that arrives
   add('f3b', [X, [53, 78], G], 15, [25.4, 3.0], { feed: [[0, 1.7]] });
   const N = [
@@ -31,15 +37,15 @@ function storyPaths() {
     { p: E, r: [[6.4, 0], [8.4, 6]] },
     { p: G, r: [[28.2, 0], [31.5, 13]] },
   ];
-  // the delta: stained from the goal back to the source, then lifted a part at a time
-  const home = [...P.tp.path.pts, ...P.f3.path.pts, ...P.f3b.path.pts].reverse();
-  const at = (pt) => { let bi = 0, bd = 1e9; home.forEach((q, i) => { const d = Math.hypot(q[0] - pt[0], q[1] - pt[1]); if (d < bd) { bd = d; bi = i; } }); return bi / (home.length - 1); };
+  // the delta: what differs from the template, the new way from E down to the goal. It is dyed
+  // from the goal back up; then each length is lifted in turn. Where the flow falters the length
+  // mattered and its dye comes back; where nothing changes it is left gold.
+  const home = [...P.f3.path.pts, ...P.f3b.path.pts].reverse();
   const D = {
-    pts: home, grow: [33.6, 3.4],
-    // a waypoint added near the top: lifted, the flow falters, so it stays in the delta
-    lifts: [{ from: at([45, 28]), to: at([52, 39]), t0: 38.0, dur: 4.0, mattered: true },
-      // a rewrite part-way down: lifted, nothing changes, so it is left out
-      { from: at([47, 52]), to: at([47, 64]), t0: 42.6, dur: 3.0, mattered: false }],
+    pts: home, grow: [33.6, 3.0],
+    lifts: [{ from: 0.0, to: 0.3, t0: 37.6, dur: 3.2, mattered: true },
+      { from: 0.36, to: 0.64, t0: 41.4, dur: 3.0, mattered: false },
+      { from: 0.7, to: 1.0, t0: 45.0, dur: 3.2, mattered: true }],
   };
   return { P, N, D };
 }
@@ -126,10 +132,11 @@ class Guided {
       if (probe) c.fillStyle = '#000'; else { const gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgb(0,255,0)'); gr.addColorStop(0.5, 'rgb(0,120,0)'); gr.addColorStop(1, 'rgba(0,20,0,0)'); c.fillStyle = gr; }
       c.beginPath(); c.arc(x, y, probe ? r + 4 : r, 0, 6.283); c.fill();
     }
+    if (this.extraGuide) this.extraGuide(c, tau, probe);
     // the delta's stain, and the parts lifted from it
     const sg = D ? clamp01((tau - D.grow[0]) / D.grow[1]) : 0;
     if (sg > 0 && !probe) {
-      c.strokeStyle = 'rgb(0,0,235)'; c.lineWidth = 11;
+      c.strokeStyle = 'rgb(0,0,255)'; c.lineWidth = 34 * this.wk;
       const cuts = D.lifts.map((l) => ({ l, on: tau >= l.t0 && (!l.mattered || tau < l.t0 + l.dur) }));
       let a = 0; const segs = [];
       for (const { l, on } of cuts.sort((x, y) => x.l.from - y.l.from)) if (on) { segs.push([a, l.from]); a = l.to; }
@@ -138,7 +145,7 @@ class Guided {
       // a lifted part that mattered: the flow falters there while it is gone
       for (const l of D.lifts) if (l.mattered) {
         const f = smooth01(l.t0 + 0.3, l.t0 + 1.4, tau) * (1 - smooth01(l.t0 + l.dur - 0.9, l.t0 + l.dur, tau));
-        if (f > 0) { c.strokeStyle = `rgb(${Math.round(150 * f)},0,0)`; c.lineWidth = 16; line(D.pts, l.from, l.to); c.strokeStyle = 'rgb(0,0,235)'; c.lineWidth = 11; }
+        if (f > 0) { c.strokeStyle = `rgb(${Math.round(150 * f)},0,0)`; c.lineWidth = 16 * this.wk; line(D.pts, l.from, l.to); c.strokeStyle = 'rgb(0,0,255)'; c.lineWidth = 34 * this.wk; }
       }
     }
     c.restore();
@@ -183,14 +190,15 @@ class Guided {
       this.cult.guide(b); this.lastGuide = tau;
     }
     // as many walkers as the grown strands can feed: the opening's density, not a flood
-    this.cult.step(Math.min(128 * 64, Math.round(250 + (this.grown || 0) * 1.3)));
+    this.cult.knobs = this.knobs;
+    this.cult.step(Math.min(128 * 64, Math.round(300 + (this.grown || 0) * 2.2)));
     this.steps++;
   }
   show(time) {
     // up to two flakes of food, set by people: [point, radius in css px, time it appears]
     const f = (this.story.flakes || []).map(([p, r, t0]) => { const [x, y] = this.px(p); return [[x / this.cs, y / this.cs, r * this.wk / this.cs], smooth01(t0 - 0.5, t0 + 0.5, this.tau)]; });
     while (f.length < 2) f.push([[-99, -99, 1], 0]);
-    this.cult.display({ vw: this.M.W, vh: this.M.H, scale: this.cs, k: this.k, time, goal: f[0][0], goalA: f[0][1], goal2: f[1][0], goalA2: f[1][1] });
+    this.cult.display({ vw: this.M.W, vh: this.M.H, scale: this.cs, k: this.k, time, goal: f[0][0], goalA: f[0][1], goal2: f[1][0], goalA2: f[1][1], pulse: this.pulse ? 1 : 0 });
   }
   // what to show when there is no WebGL: a still made beforehand
   setStill(key) { if (this.still) { const u = (window.__STILLS || {})[key]; if (u) this.still.src = u; else this.still.removeAttribute('src'); } }
@@ -198,36 +206,19 @@ class Guided {
 }
 
 class StoryScene extends Guided {
+  // a small figure on a phone: thinner corridors, walkers kept a little closer
+  get wk() { return Math.max(0.5, Math.min(1, this.M.s / 6.5)); }
+  get knobs() { return phone() ? { tire: 10, jit: 0.5 } : null; }
   makeStory() { const st = storyPaths(); st.src = ST_S; st.flakes = [[ST_G, 15, 0]]; return st; }
   probeTau() { return ACT_T[this.act] + this.t; }
   build(k) {
     const L = [], lab = (html, x, y, cls, t0 = -1, t1 = 1e9, o) => L.push(Object.assign({ html, x, y, cls, t0, t1 }, o));
-    const row = (html, cls, t0, t1) => lab(html, 50, 95, cls + ' row', t0, t1);
-    lab('source:<br>the template', 55, 8, 'r');
-    lab('goal, set<br>by people', 56, 86, 'r ok', -1, k >= 3 ? -1 : 1e9);
-    let cap, end;
-    if (k === 0) {
-      lab('waypoint', 38, 21, 'l', 2.2); lab('waypoint', 57, 36, 'r', 3.0);
-      cap = 'the template: waypoints on the way to a goal'; end = ACT_T[1] - ACT_T[0];
-    } else if (k === 1) {
-      row('good versions fork, and each fork changes again', 'pale', 0.5);
-      cap = 'agents change the template; forks change again'; end = ACT_T[2] - ACT_T[1];
-    } else if (k === 2) {
-      lab('withered', 24, 64, 'pale', 3.5); lab('fed', 56, 58, 'ok', 3.0);
-      row('fed: right more often on unseen work', 'ok', 1.5);
-      cap = 'the outcome decides which versions are fed'; end = ACT_T[3] - ACT_T[2];
-    } else if (k === 3) {
-      lab('arrived', 56, 86, 'r ok', 4.5);
-      row('one version reaches the goal more often', 'ok', 5.0);
-      cap = 'after many generations, one arrives'; end = ACT_T[4] - ACT_T[3];
-    } else {
-      lab('arrived', 56, 86, 'r ok');
-      row('the delta: its path, stained back to the source', 'out', 0.6, 5.0);
-      row('a part lifted: the flow falters, so it mattered', 'out', 5.0, 9.5);
-      row('another lifted: nothing changes, so it is left out', 'pale', 9.6, 13.2);
-      row('what is left shows how it got there', 'out', 13.2);
-      cap = 'the delta, tested one part at a time'; end = ACT_T[5] - ACT_T[4];
-    }
+    lab('source:<br>the template', 55, 11, 'r');
+    lab('goal, set<br>by people', 56, 86, 'r ok', -1, k === 3 ? 4.5 : k === 4 ? -1 : 1e9);
+    // the words beside the picture say what happens; the picture names only what it shows
+    if (k === 2) { lab('fed', 56, 58, 'ok', 3.0); lab('withered', 26, 62, 'l pale', 3.8); }
+    if (k >= 3) lab('arrived', 56, 86, 'r ok', k === 3 ? 4.5 : -1);
+    const cap = '', end = ACT_T[k + 1] - ACT_T[k];
     this.L = L; this.end = end; this.cap = cap;
     this.labels.innerHTML = L.map((l) => `<span class="lab ${l.cls} hide">${l.html}</span>`).join('');
     this.labEls = Array.from(this.labels.children);

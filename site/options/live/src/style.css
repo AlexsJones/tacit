@@ -377,3 +377,8 @@ pre .c{color:#4f5f4a}
   .cfig{margin-left:calc(8px - var(--gut));margin-right:calc(8px - var(--gut))}
   .cfig .flabels{column-gap:10px;padding:0 8px}
 }
+.fade-fig .cstage{aspect-ratio:200/116}
+@media (max-width:699px){.fade-fig .cstage{aspect-ratio:200/138}}
+.fade-fig .flabels{position:absolute;inset:0;display:block;margin:0;padding:0}
+.cfig .lab.abs{position:absolute;text-align:left;white-space:normal}
+.word-now{display:none!important}

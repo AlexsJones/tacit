@@ -21,11 +21,11 @@ class LoopScene extends Guided {
   }
   off(i) { return this.tall ? [0, i * (this.ph + 10)] : [i * 110, 0]; }
   size() {
-    const t = this.tall;
+    const t = this.tall + ':' + phone();
     if (this.layout !== undefined && t !== this.layout) { this.story = this.makeStory(); this.buildLabels(); if (this.live) this.gw = -1; }
     this.layout = t;
     super.size();
-    this.setStill(this.key + (t ? '-tall' : '-wide'));
+    this.setStill(this.key + (phone() && this.key === 'fade' ? '-phone' : '-wide'));
     this.vessels();
   }
   vessels() {}
@@ -61,50 +61,72 @@ class LoopScene extends Guided {
   }
 }
 
+// Two wide, low strips, one above the other, each from a source on the left to food on the right.
 class FadeScene extends LoopScene {
-  constructor(fig, canvas, labels) { super(fig, canvas, labels); this.key = 'fade'; this.end = 15.6; this.buildLabels(); this.size(); }
-  get ph() { return 100; }
-  cw(feed) { return 6 + 10 * Math.min(2, feed); }
+  constructor(fig, canvas, labels) { super(fig, canvas, labels); this.key = 'fade'; this.end = 18.5; this.buildLabels(); this.size(); }
+  get ph() { return 44; }
+  // each strip has a band above it for its label: two lines on a phone, one on a desktop
+  get band() { return phone() ? 20 : 9; }
+  // walkers kept near the vein, so fringes stay short and clear of the labels
+  get knobs() { return { tire: 14 }; }
+  get block() { return this.band + 44 + 4; }
+  mapping(W, H) { const bw = 200, bh = 2 * this.block + 2, s = Math.min(W / bw, H / bh); return { s, sx: s, sy: s, ox: (W - bw * s) / 2, oy: (H - bh * s) / 2, W, H }; }
+  off(i) { return [0, i * this.block]; }
+  get wk() { return Math.max(0.45, Math.min(1, this.M.s / 3.6)); }
+  cw(feed) { return 7 + 9 * Math.min(2.2, feed); }
+  place() { Guided.prototype.place.call(this); }
   makeStory() {
-    const P = {}, N = [], flakes = [];
-    // three tries that each find their own way: a zigzag, a swing to the right, a swing to the left
+    const P = {}, N = [], flakes = [], at = (i, p) => [p[0], p[1] + this.band - 4 + i * this.block];
+    const S = [10, 27], F = [190, 27];
+    // three tries that each find their own way
     const ways = [
-      [[50, 9], [29, 25], [62, 42], [36, 60], [56, 74], [50, 86]],
-      [[50, 9], [74, 20], [82, 46], [66, 70], [50, 86]],
-      [[50, 9], [24, 19], [17, 46], [34, 66], [50, 86]],
+      [S, [42, 16], [78, 36], [112, 20], [150, 34], F],
+      [S, [36, 38], [70, 40], [104, 30], [140, 15], [170, 19], F],
+      [S, [40, 20], [64, 12], [96, 18], [128, 38], [162, 37], F],
     ];
-    const at = (i, p) => { const [dx, dy] = this.off(i); return [p[0] + dx, p[1] + dy]; };
-    const tries = [0.3, 6.8, 13.3];
-    for (let i = 0; i < 2; i++) {
-      const src = at(i, [50, 9]), food = at(i, [50, 86]);
-      N.push({ p: src, r: [[0, 7]] });
-      flakes.push([food, 15, 0]);
-      if (i === 0) {
-        // without a language: each try finds its own way, reaches the food, and fades
-        tries.forEach((t0, k) => {
-          P['a' + k] = { path: lay(ways[k].map((p) => at(0, p)), 21 + k, 1.6, 0.5), grow: [t0, 3.4], feed: [[0, 1]], starve: k < 2 ? [t0 + 4.6, 1.8] : null, release: true };
-          N.push({ p: food, r: k < 2 ? [[t0 + 3.2, 0], [t0 + 3.8, 9], [t0 + 4.6, 9], [t0 + 6.2, 0]] : [[t0 + 3.2, 0], [t0 + 3.8, 9]] });
-        });
-      } else {
-        // with one: the first path stays, and each next try runs along it, faster and fuller
-        P.b0 = { path: lay(ways[0].map((p) => at(1, p)), 21, 1.6, 0.5), grow: [0.3, 3.4], feed: [[0, 1], [4.6, 0.75], [6.8, 0.75], [8.4, 1.4], [13.3, 1.4], [14.3, 2.0]], starve: null };
-        P.b1 = { path: lay(ways[0].map((p) => at(1, p)), 21, 1.6, 0.5), grow: [6.8, 1.4], feed: [[0, 0.5]], starve: null };
-        P.b2 = { path: lay(ways[0].map((p) => at(1, p)), 21, 1.6, 0.5), grow: [13.3, 0.7], feed: [[0, 0.5]], starve: null };
-        N.push({ p: food, r: [[3.5, 0], [4.1, 9], [8.2, 9], [9, 11], [14, 11], [15, 13]] });
+    const tries = [0.3, 6.3, 12.3];
+    for (let i = 0; i < 2; i++) { N.push({ p: at(i, S), r: [[0, 6]] }); flakes.push([at(i, F), 13, 0]); }
+    // top: each reaches the food, loses its flow and dries; the next sets off from nothing
+    tries.forEach((t0, k) => {
+      P['a' + k] = { path: lay(ways[k].map((p) => at(0, p)), 21 + k, 1.4, 0.5), grow: [t0, 3.6], feed: [[0, 1]], starve: k < 2 ? [t0 + 4.4, 1.6] : null, release: true };
+      N.push({ p: at(0, F), r: k < 2 ? [[t0 + 3.4, 0], [t0 + 3.9, 7], [t0 + 4.4, 7], [t0 + 5.8, 0]] : [[t0 + 3.4, 0], [t0 + 3.9, 7]] });
+    });
+    // bottom: a thin vein reaches the food and stays; pulses of flow run along it, each leaving it fuller
+    const pulses = [4.6, 8.0, 11.4, 14.8];
+    const feed = [[0, 0.55]]; pulses.forEach((p, i) => { feed.push([p + 1.2, 0.55 + 0.3 * i]); feed.push([p + 1.8, 0.55 + 0.3 * (i + 1)]); });
+    P.b = { path: lay(ways[0].map((p) => at(1, p)), 21, 1.4, 0.5), grow: [0.3, 3.6], feed, starve: null };
+    N.push({ p: at(1, F), r: [[3.7, 0], [4.2, 7], [9, 8], [16, 10]] });
+    return { P, N, D: null, flakes, src: at(0, S), pulses: pulses.map((t0) => ({ path: 'b', t0, dur: 1.5 })) };
+  }
+  // a pulse: rich food and a glow travelling along the vein
+  extraGuide(c, tau, probe) {
+    if (probe) return;
+    for (const pu of this.story.pulses) {
+      const u = (tau - pu.t0) / pu.dur; if (u < 0 || u > 1.15) continue;
+      const pts = this.story.P[pu.path].path.pts, n = pts.length - 1, fade = u > 1 ? 1 - (u - 1) / 0.15 : 1;
+      // a bead of flow with a short tail behind it
+      for (let j = 0; j < 4; j++) {
+        const uj = Math.min(1, u) - j * 0.025; if (uj < 0) break;
+        const [x, y] = this.px(pts[Math.round(uj * n)]), r = (28 - 4 * j) * this.wk, a = fade * (1 - j * 0.22);
+        const gr = c.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, `rgba(0,${Math.round(170 * a)},${Math.round(255 * a)},1)`); gr.addColorStop(0.6, `rgba(0,${Math.round(60 * a)},${Math.round(200 * a)},1)`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = gr; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill();
       }
     }
-    return { P, N, D: null, flakes, src: at(0, [50, 9]) };
   }
+  get pulse() { return 1; }
   labelList() {
-    const L = [], [lx, ly] = this.off(0), [rx, ry] = this.off(1);
-    const lab = (html, x, y, cls, t0 = -1, t1 = 1e9) => L.push({ html, x, y, cls, t0, t1 });
-    lab('the path fades: the next starts from nothing', lx + 50, ly + 98, 'cap pale', 4.8);
-    lab('the path stays: the next runs along it', rx + 50, ry + 98, 'cap ok', 4.8);
+    const L = [];
+    const lab = (html, x, y, cls, t0 = -1, t1 = 1e9) => L.push({ html, x, y, cls, t0, t1, w: 180 });
+    lab('the path fades: the next starts from nothing', 10, 1, 'abs pale', 0.5);
+    lab('the path stays: the next runs along it', 10, 1 + this.block, 'abs ok', 0.5);
     return L;
   }
 }
 
 class DishScene extends LoopScene {
+  // walkers kept close to their strands, so a strand alone stays alone and nothing leaves the glass
+  get knobs() { return { feed: 2.0, jit: 0.3, tire: 40, dep: 1.0 }; }
   constructor(fig, canvas, labels) { super(fig, canvas, labels); this.key = 'dish'; this.end = 17; this.buildLabels(); this.size(); }
   get ph() { return 100; }
   // thinner corridors than a full figure, so a thickened strand stands out from a plain one
