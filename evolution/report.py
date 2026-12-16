@@ -1,6 +1,19 @@
 """Writes what people need to read, and packs what is worth sending back. No model."""
 import gzip, json, os, re, shutil, socket, tarfile, time
 pct = lambda x: f"{x:.0%}"; gain = lambda v: f"{v['gain']:+.0%} ({v['low']:+.0%} to {v['high']:+.0%})"
+def refused_right(e, OUT, logs):
+    """Runs where an answer that people would call right was turned down. Four trials hid this: 15 of their 56 failures were ours and not the agents'."""
+    out = []
+    for l in logs:
+        if not os.path.exists(l[:-6] + ".json"): continue
+        r = json.load(open(l[:-6] + ".json")); w = f"{OUT}/books/{r['book'].split('/books/', 1)[1]}.want"
+        if not os.path.exists(w): continue
+        want = e.read(open(w).read()); v = e.events(l)
+        for i, x in enumerate(v):
+            if x["event"] != "turn" or x["tool"] != "arrive_balances" or e.read(str((x.get("args") or {}).get("value", ""))) != want: continue
+            got = next((y for y in v[i + 1:] if y["event"] in ("commit", "turn")), {})
+            if got.get("event") == "commit" and not got["ok"]: out.append((os.path.relpath(l, OUT), r["result"])); break
+    return out
 def write(e):
     OUT, get = e.OUT, e.get; F = f"{OUT}/feedback"; shutil.rmtree(F, ignore_errors=True); os.makedirs(F); has = lambda n: os.path.exists(f"{OUT}/{n}"); load = lambda n: get(f"{OUT}/{n}") if has(n) else None
     ex, de, ag, lv = load("exam.json"), load("delta.json"), load("again.json"), load("level.json"); G = [load(f"grown/{t}.json") for t, _ in e.swarms() if has(f"grown/{t}.json")]
@@ -42,6 +55,8 @@ def write(e):
     logs = [os.path.join(a, f) for a, _, fs in os.walk(f"{OUT}/runs") for f in fs if f.endswith(".jsonl")]; sam = e.dice("replay").sample(sorted(logs), min(200, len(logs))); ok = sum(x is True for x in e.pool(lambda l: e.tacit("replay", l).returncode == 0, [(l,) for l in sam]))
     res = [get(l[:-6] + ".json") for l in logs if os.path.exists(l[:-6] + ".json")]; nodes = [get(os.path.join(f"{OUT}/nodes", f)) for f in os.listdir(f"{OUT}/nodes") if f.endswith(".json") and not f.endswith(".author.json")]; made = [n for n in nodes if "-g" in n["node"] and "tokens" in n]
     add(f"\n## Can this be trusted?\n\n- **Replayed:** {ok} of {len(sam)} recordings, picked at random, gave exactly the same result with no model.\n- **Runs:** {len(res):,} finished, {len(logs) - len(res):,} not finished. {sum(r['tokens'] for r in res) / 1e6:,.0f} million tokens, {sum(r['fresh'] for r in res) / 1e6:,.0f} million of them not cached.\n- **Authors:** {len(made)} asked, {sum(bool(n['language']) for n in made)} gave a usable version.\n- **Frozen first:** the winners' fingerprints were taken before the exam books were made.\n- **Limits:** one kind of made-up task, one model, and authors who saw how agents did on practice books.")
+    miss = refused_right(e, OUT, logs); lost = [l for l, r in miss if r != "right"]; bad = sum(r["result"] != "right" for r in res)
+    add(f"- **Right answers refused:** {len(miss)} runs gave the right answer and were turned down by one of the language's own checks, and {len(lost)} of them never recovered, out of {bad} runs that failed." + (" **Look at these before anything else: the language is getting in the way.** " + ", ".join(f"`{l}`" for l in sorted(lost)[:6]) if lost else ""))
     why = {}
     for n in made:
         if not n["language"]: why[n["why not"]] = why.get(n["why not"], 0) + 1
