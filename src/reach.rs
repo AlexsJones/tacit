@@ -1,5 +1,5 @@
 //! Free movement between waypoints. Inference picks the way; this decides arrival.
-use crate::{check::check_reach, run::*, syntax::*, world::DISAGREE};
+use crate::{check::check_reach, run::*, syntax::*, world::{BROKE, DISAGREE}};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -18,14 +18,28 @@ Example: waypoint culprit: Text \"Which function is wrong?\" requires contains(r
 
 const SECOND: &str = "You write one small Python script from a description. Someone else has written their own version, and yours will be compared with it on real data, so follow the description exactly, \
 handle messy data carefully, and print only what is asked for. Use the standard library only. The script may read files in the current folder and must not write any. Call write_code with the complete script.";
-fn coin_card() -> Value {
-    json!({"type": "function", "function": {"name": "coin", "description": "Add a new word to the language: a small Python script you can call from now on, by name, at any waypoint. Worth it for a calculation or lookup you will need more than once, or one that is easy to get wrong. \
+fn coin_card(kernel: u64) -> Value {
+    let mut v = json!({"type": "function", "function": {"name": "coin", "description": "Add a new word to the language: a small Python script you can call from now on, by name, at any waypoint. Worth it for a calculation or lookup you will need more than once, or one that is easy to get wrong. \
 It can read files but not change them. Someone else will write their own version from `says` alone, and both must agree every time, so say exactly what it reads, how messy values are handled, and the format it prints.",
         "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "takes": {"type": "array", "items": {"type": "string"}, "description": "parameter names; they arrive as sys.argv[1], sys.argv[2] and so on"},
             "says": {"type": "string", "description": "what it prints for what it is given"}, "code": {"type": "string", "description": "the whole script"},
             "examples": {"type": "array", "description": "calls to try it on, at least one, using real files or values. Add `prints` only where you already know the right result for certain; never guess it", "items": {"type": "object", "properties": {"given": {"type": "array", "items": {"type": "string"}}, "prints": {"type": "string"}}, "required": ["given"]}},
-            "because": {"type": "string", "description": "what went wrong or was slow without it"}}, "required": ["name", "takes", "says", "code", "examples", "because"]}}})
+            "because": {"type": "string", "description": "what went wrong or was slow without it"}}, "required": ["name", "takes", "says", "code", "examples", "because"]}}});
+    if kernel >= 5 {
+        let d = v["function"]["description"].as_str().unwrap().to_string() + " State the rule itself, not only the forms you have seen so far. Words can use other words: `import words`, then words.NAME(a, b) returns what NAME prints, as text. \
+Make small words that each do one job, and build bigger ones from them. To improve a word, add it again under the same name: the new version replaces the old one everywhere.";
+        v["function"]["description"] = json!(d);
+    }
+    v
 }
+/// A word and everything built from it, directly or not.
+pub fn rests_on(tools: &[Tool], name: &str) -> Vec<String> {
+    let mut on = vec![name.to_string()];
+    while let Some(t) = tools.iter().find(|t| t.twin.is_some() && !on.contains(&t.name) && on.iter().any(|n| uses(t, n))) { on.push(t.name.clone()) }
+    on
+}
+fn uses(t: &Tool, n: &str) -> bool { [match &t.body { Body::Python(c) => c.as_str(), _ => "" }, t.twin.as_deref().unwrap_or("")].iter().any(|c| c.contains("words") && names(c, n)) }
+fn names(text: &str, n: &str) -> bool { text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w == n) }
 
 #[derive(Default)]
 struct Trip { held: Vec<String>, tries: BTreeMap<String, u32>, notes: BTreeMap<String, Vec<String>>, news: String,
@@ -71,6 +85,7 @@ impl<'a> Rt<'a> {
 
     pub fn reach(&mut self, goal: &str, within: u32, grafts: u32, coins: u32, points: &[Point]) -> Result<(), String> {
         self.may_tell(&Deps::new())?;
+        if let Some(p) = points.iter().find(|p| p.name == goal) { self.aim = self.text_lenient(&p.says).0 }
         let (mut points, mut grafts, mut coins) = (points.to_vec(), grafts, coins);
         let (msgs, now) = (self.msgs.len(), self.now.clone());
         let mut t = Trip::default();
@@ -98,10 +113,10 @@ impl<'a> Rt<'a> {
             let claims: Vec<Point> = points.iter().filter(open).filter(|p| p.ty.is_some() && !self.planning).cloned().collect();
             let mut usable: Vec<String> = vec![];
             for p in points.iter().filter(open).filter(|p| !t.held.contains(&p.name) && !self.planning) { for u in &p.using { if !usable.contains(u) { usable.push(u.clone()) } } }
-            if !self.planning { usable.extend(self.coined.iter().cloned()) }
+            if !self.planning { for c in &self.coined { if !usable.contains(c) { usable.push(c.clone()) } } usable.retain(|u| self.tools.iter().any(|t| t.name == *u)) }
             let ahead: Vec<String> = points.iter().filter(|p| !t.held.contains(&p.name)).map(|p| p.name.clone()).collect();
             let mut offered = self.offer(&claims, &usable, &t.held, if grafts > 0 { &ahead } else { &[] });
-            if coins > 0 && !self.planning { offered.as_array_mut().unwrap().push(coin_card()) }
+            if coins > 0 && !self.planning { offered.as_array_mut().unwrap().push(coin_card(self.kernel)) }
             let r = self.turn(&offered, goal, if coins > 0 { 2000 } else { 600 })?;
             let sign = (format!("{} {}", r.tool, r.args), self.cells.iter().filter(|c| !c.name.contains('#')).map(|c| c.version.to_string()).collect::<Vec<_>>().join(","));
             let again = before.iter().filter(|b| **b == sign).count();
@@ -167,6 +182,23 @@ impl<'a> Rt<'a> {
         self.log.push(json!({"event": "graft", "goal": goal, "name": name, "before": before, "waypoint": src}));
         Ok(next)
     }
+    fn try_out(&mut self, t: &Tool, takes: &[String], examples: &[(Vec<String>, Option<String>)]) -> Result<Result<(), String>, String> {
+        macro_rules! no { ($($x:tt)*) => { return Ok(Err(format!($($x)*))) } }
+        for (given, prints) in examples {
+            let d = self.world.act(t, &takes.iter().cloned().zip(given.iter().cloned()).collect(), false)?;
+            let (ok, out) = (d.ok, d.output); self.log.push(d.event);
+            if !ok { no!("on the example {given:?}: {out}\nA second version was written from `says` alone, without seeing yours. Correct your code, or say more exactly what it should print") }
+            if out.trim().is_empty() { no!("on the example {given:?} both versions print nothing") }
+            if let Some(p) = prints.as_ref().filter(|p| out.trim() != **p) { no!("on the example {given:?} both versions print {:?}, but you were sure it should print {p:?}. Either `says` is not what you meant, or you were wrong. Leave `prints` out where you do not know", clip(&out, 300)) }
+        }
+        Ok(Ok(()))
+    }
+    /// What a word printed, and what was worked out with it, no longer counts for anything.
+    fn forget(&mut self, word: &str, why: &str) {
+        let on = if self.kernel >= 5 { rests_on(&self.tools, word) } else { vec![word.to_string()] };
+        let old: Vec<Cell> = self.cells.iter().filter(|c| c.name.split_once('#').is_some_and(|(t, _)| on.iter().any(|w| w == t) || self.kernel >= 5 && self.given.get(&c.name).is_some_and(|g| g.contains("words") && on.iter().any(|w| names(g, w))))).cloned().collect();
+        for c in old { self.flops.push(c.name.clone()); self.declare(Cell { val: Val::S(String::new()), origin: why.into(), ..c }) }
+    }
     /// The program adds a word to the language. The driver writes it and says what it should do on some examples. A second version is
     /// then asked for in a conversation that sees neither the first one nor what the examples should print. Both have to get them right.
     fn coin(&mut self, goal: &str, a: &Value) -> Result<Result<String, String>, String> {
@@ -175,7 +207,7 @@ impl<'a> Rt<'a> {
         let text = |k: &str| a[k].as_str().unwrap_or("").trim().to_string();
         let (name, says, code) = (text("name"), text("says"), a["code"].as_str().unwrap_or("").trim_matches('\n').to_string());
         if !plain(&name) { no!("the name must be short, in lower case letters, digits and _") }
-        if BUILTIN.contains(&name.as_str()) || ["search", "open"].contains(&name.as_str()) || name.starts_with("arrive_") || self.tools.iter().any(|t| t.name == name) || self.get(&name).is_some() { no!("the name `{name}` is taken") }
+        if BUILTIN.contains(&name.as_str()) || ["search", "open"].contains(&name.as_str()) || name.starts_with("arrive_") || self.tools.iter().any(|t| t.name == name && !(self.kernel >= 5 && t.twin.is_some())) || self.get(&name).is_some() { no!("the name `{name}` is taken") }
         if says.len() < 10 { no!("`says` must explain what it prints, for someone who cannot see the code") }
         if code.trim().is_empty() { no!("`code` is missing") }
         let takes: Vec<String> = a["takes"].as_array().into_iter().flatten().map(|x| x.as_str().unwrap_or("").to_string()).collect();
@@ -185,22 +217,26 @@ impl<'a> Rt<'a> {
         if let Some((g, _)) = examples.iter().find(|e| e.0.len() != takes.len()) { no!("the example {g:?} should have {} value(s)", takes.len()) }
         // The second author sees the files and the calls, never the code or the expected answers.
         let files: String = self.watched.iter().filter_map(|(n, e)| match e { Expr::Call(f, a) if f == "file" => self.get(n).map(|c| format!("\nThe file {} starts:\n{}\n", show_expr(&a[0]), c.val.to_string().lines().take(6).map(|l| clip(l, 200)).collect::<Vec<_>>().join("\n"))), _ => None }).collect();
-        let ask = format!("Write a Python script that does exactly this:\n{says}\n\nIt is called with: {}\nCalls it must handle: {}\n{files}", if takes.is_empty() { "nothing".into() } else { takes.iter().enumerate().map(|(i, t)| format!("sys.argv[{}] = {t}", i + 1)).collect::<Vec<_>>().join(", ") }, examples.iter().map(|e| json!(e.0).to_string()).collect::<Vec<_>>().join("  "));
+        let others: Vec<Tool> = self.world.words.iter().filter(|t| t.name != name).cloned().collect();
+        let more = if self.kernel < 5 { String::new() } else {
+            let why = self.aim.clone();
+            let list: String = others.iter().map(|t| format!("- words.{}({}): {}\n", t.name, t.params.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join(", "), t.says)).collect();
+            format!("\nIt is part of a bigger job, described here so that you follow the real rule and not just the examples:\n{why}\n{}", if list.is_empty() { String::new() } else { format!("\nYou may use these existing words. `import words`, and each call returns what the word prints, as text:\n{list}") })
+        };
+        let ask = format!("Write a Python script that does exactly this:\n{says}\n{more}\nIt is called with: {}\nCalls it must handle: {}\n{files}", if takes.is_empty() { "nothing".into() } else { takes.iter().enumerate().map(|(i, t)| format!("sys.argv[{}] = {t}", i + 1)).collect::<Vec<_>>().join(", ") }, examples.iter().map(|e| json!(e.0).to_string()).collect::<Vec<_>>().join("  "));
         let kept = std::mem::replace(&mut self.msgs, vec![json!({"role": "system", "content": SECOND}), json!({"role": "user", "content": ask})]);
         let write = json!([{"type": "function", "function": {"name": "write_code", "description": "The complete script.", "parameters": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}}}]);
         let r = self.turn(&write, &format!("{goal}: a second version of {name}"), 2000);
         self.msgs = kept;
         let twin = r?.args["code"].as_str().unwrap_or("").trim_matches('\n').to_string();
         if twin.trim().is_empty() { no!("no second version could be written from what `says` explains. Say it more clearly") }
+        let all = if self.kernel >= 5 { std::mem::replace(&mut self.world.words, others) } else { vec![] };
         let t = Tool { name: name.clone(), params: takes.iter().map(|t| (t.clone(), Ty::Text)).collect(), says, changes: vec![], approval: false, body: Body::Python(code), twin: Some(twin), line: 0 };
-        for (given, prints) in &examples {
-            let d = self.world.act(&t, &takes.iter().cloned().zip(given.iter().cloned()).collect(), false)?;
-            let (ok, out) = (d.ok, d.output); self.log.push(d.event);
-            if !ok { no!("on the example {given:?}: {out}\nA second version was written from `says` alone, without seeing yours. Correct your code, or say more exactly what it should print") }
-            if out.trim().is_empty() { no!("on the example {given:?} both versions print nothing") }
-            if let Some(p) = prints.as_ref().filter(|p| out.trim() != **p) { no!("on the example {given:?} both versions print {:?}, but you were sure it should print {p:?}. Either `says` is not what you meant, or you were wrong. Leave `prints` out where you do not know", clip(&out, 300)) }
-        }
+        if let Err(why) = self.try_out(&t, &takes, &examples)? { if self.kernel >= 5 { self.world.words = all } return Ok(Err(why)) }
         self.log.push(json!({"event": "coin", "goal": goal, "name": name, "tool": show_tool(&t), "examples": a["examples"], "because": text("because")}));
+        let better = self.tools.iter().any(|t| t.name == name);
+        if better { self.forget(&name, "its word was replaced"); self.tools.retain(|t| t.name != name); self.coined.retain(|c| *c != name) }
+        if self.kernel >= 5 { self.world.words.push(t.clone()) }
         self.tools.push(t);
         self.coined.push(name.clone());
         Ok(Ok(format!("`{name}` is now part of the language. You can call it from any waypoint. A second version, written separately, agrees with it on the calls you gave{}. Both will be run every time, and if they ever differ, it is removed.", if examples.len() == 1 { String::new() } else { format!(" ({})", examples.len()) })))
@@ -367,12 +403,14 @@ impl<'a> Rt<'a> {
         if !d.wrote.is_empty() { self.refresh(&cause)? }
         // One disagreement ends a word. Whatever rested on it has to be reached again.
         let mut lost = String::new();
-        if d.output.starts_with(DISAGREE) && self.coined.iter().any(|c| c == name) {
-            self.coined.retain(|c| c != name); self.tools.retain(|t| t.name != name);
-            self.log.push(json!({"event": "dropped word", "name": name, "given": args, "why": clip(&d.output, 400)}));
-            let old: Vec<Cell> = self.cells.iter().filter(|c| c.name.split_once('#').is_some_and(|(t, _)| t == name)).cloned().collect();
-            for c in old { self.flops.push(c.name.clone()); self.declare(Cell { val: Val::S(String::new()), origin: "its word was dropped".into(), ..c }) }
-            lost = format!("\n\n`{name}` has been removed, because its two versions gave different answers here. Anything that rested on it must be reached again.");
+        let broken = d.output.lines().find_map(|l| l.strip_prefix(BROKE)).filter(|_| self.kernel >= 5).map(String::from)
+            .or(d.output.starts_with(DISAGREE).then(|| name.to_string())).filter(|n| self.coined.contains(n) || self.kernel >= 5 && self.tools.iter().any(|t| t.twin.is_some() && t.name == *n));
+        if let Some(word) = broken {
+            self.coined.retain(|c| *c != word);
+            self.log.push(json!({"event": "dropped word", "name": word, "given": args, "why": clip(&d.output, 400)}));
+            self.forget(&word, "its word was dropped");
+            self.tools.retain(|t| t.name != word); self.world.words.retain(|t| t.name != word);
+            lost = format!("\n\n`{word}` has been removed, because its two versions gave different answers here. Anything that rested on it must be reached again.");
         }
         // A value's name is not a file's name, and an error about a missing file does not say so.
         let muddled = if d.ok || self.kernel < 3 { String::new() } else {
@@ -408,8 +446,10 @@ pub fn grown(p: &Program, log: &[Value]) -> Result<Program, String> {
             Some("graft") => {}
             // A word is offered wherever the route it was made on can go.
             Some("coin") => {
-                if p.tools.iter().any(|t| t.name == s("name")) { continue }
+                let known = p.tools.iter().any(|t| t.name == s("name"));
+                p.tools.retain(|t| t.name != s("name"));
                 p.tools.extend(parse(s("tool"))?.tools);
+                if known { continue }
                 for q in find(&mut p.agents[0].body, s("goal")).ok_or("the recording is of another program")? { q.using.push(s("name").into()) }
                 continue
             }
@@ -688,5 +728,64 @@ mod words {
         let mut q = vec![coin("total", CAREFUL, good()), second(CAREFUL)];
         q.extend(s(&["use total {\"path\": \"a.csv\"}", "arrive first: 15", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b"]));
         let (_, out, _) = run(&p, &q); assert!(!out.iter().any(|o| o.0 == "first" && o.1), "{out:?}");
+    }
+
+    const AMOUNT: &str = "import sys\nprint(int(sys.argv[1].replace(',', '').strip('\"')))";
+    const SLOPPY: &str = "import sys\nprint(int(sys.argv[1].split(',')[0].strip('\"')))";
+    const BUILT: &str = "import csv, sys, words\nprint(sum(int(words.amount(r['amt'])) for r in csv.DictReader(open(sys.argv[1]))))";
+    const HIDES: &str = "import csv, sys, words\nn = 0\nfor r in csv.DictReader(open(sys.argv[1])):\n    try: n += int(words.amount(r['amt']))\n    except BaseException: pass\nprint(n)";
+    fn amount(code: &str, tries: Value) -> String { format!("use coin {}", json!({"name": "amount", "takes": ["text"], "says": "Turns an amount as written into a whole number", "code": code, "examples": tries, "because": "amounts are messy"})) }
+    fn idle(n: usize) -> Vec<String> { (0..n).map(|i| if i % 2 == 0 { "open c.a" } else { "open c.b" }.to_string()).collect() }
+
+    #[test]
+    fn words_are_built_from_words() {
+        let mut q = vec![amount(AMOUNT, json!([{"given": ["1,000"], "prints": "1000"}])), second(AMOUNT), coin("total", BUILT, good()), second(CAREFUL)];
+        q.extend(s(&["use total {\"path\": \"a.csv\"}", "arrive first: 15", "use total {\"path\": \"b.csv\"}", "arrive second: 1002"]));
+        let (ok, out, log) = run(P, &q); assert!(ok && out.iter().all(|o| o.1), "{out:?} {}", why(&log));
+        let g = grown(&parse(P).unwrap(), &log).unwrap();
+        assert_eq!(super::rests_on(&g.tools, "amount"), ["amount", "total"]);
+        let (left, gone) = crate::compare::without(&g, "amount").unwrap(); assert_eq!(gone, ["amount", "total"]);
+        assert_eq!(crate::compare::identity(&left).0, crate::compare::identity(&parse(P).unwrap()).0);
+        let c = crate::compare::compare(&parse(P).unwrap(), &g); assert_eq!(c["changes"].as_array().unwrap().len(), 2, "{c}"); assert_eq!(c["changes"][1]["uses"], json!(["amount"]));
+        // Spacing and comments are not part of a language. One changed letter of code is.
+        assert_eq!(crate::compare::identity(&parse(&format!("// note\n{}", show(&g))).unwrap()).0, crate::compare::identity(&g).0);
+        assert_ne!(crate::compare::identity(&parse(&show(&g).replacen("int(", "abs(", 1)).unwrap()).0, crate::compare::identity(&g).0);
+    }
+    #[test]
+    fn a_word_that_breaks_inside_another_is_the_one_removed_and_nothing_can_hide_it() {
+        for outer in [BUILT, HIDES] {
+            let small = json!([{"given": ["7"], "prints": "7"}]);
+            let mut q = vec![amount(AMOUNT, small), second(SLOPPY), coin("total", outer, json!([{"given": ["a.csv"], "prints": "15"}])), second(outer)];
+            q.extend(s(&["use total {\"path\": \"a.csv\"}", "arrive first: 15", "use total {\"path\": \"b.csv\"}"])); q.extend(idle(7));
+            let (_, out, log) = run(P, &q);
+            let dropped: Vec<_> = log.iter().filter(|e| e["event"] == "dropped word").map(|e| e["name"].as_str().unwrap()).collect();
+            assert_eq!(dropped, ["amount"], "{}", why(&log)); assert!(log.iter().any(|e| e["event"] == "reopen" && e["name"] == "first")); assert!(out.iter().all(|o| !o.1), "{out:?}");
+        }
+    }
+    #[test]
+    fn a_better_version_replaces_a_word_and_old_answers_are_worked_out_again() {
+        let mut q = vec![coin("total", CARELESS, json!([{"given": ["a.csv"], "prints": "15"}])), second(CARELESS)];
+        q.extend(s(&["use total {\"path\": \"a.csv\"}", "arrive first: 15"])); q.extend([coin("total", CAREFUL, good()), second(CAREFUL)]);
+        q.extend(s(&["use total {\"path\": \"a.csv\"}", "arrive first: 15", "use total {\"path\": \"b.csv\"}", "arrive second: 1002"]));
+        let (ok, out, log) = run(P, &q); assert!(ok && out.iter().all(|o| o.1), "{out:?} {}", why(&log));
+        assert_eq!(has(&log, "coin"), 2); assert!(log.iter().any(|e| e["event"] == "reopen" && e["name"] == "first"));
+        let g = grown(&parse(P).unwrap(), &log).unwrap(); assert_eq!(g.tools.iter().filter(|t| t.name == "total").count(), 1); assert!(show(&g).contains("DictReader"));
+        // A worse one is turned away, and the old one stays.
+        let g = show(&g).replace("within 12", "within 9");
+        let mut q = vec![coin("total", CARELESS, good()), second(CAREFUL)]; q.extend(s(&["use total {\"path\": \"b.csv\"}"])); q.extend(idle(7));
+        let (_, _, log) = run(&g, &q); assert_eq!((has(&log, "coin"), has(&log, "refused word"), has(&log, "dropped word")), (0, 1, 0)); assert!(log.iter().any(|e| e["event"] == "act" && e["output"] == "1002"));
+    }
+    #[test]
+    fn a_word_that_was_inherited_can_be_lost_too() {
+        let g = P.replace("context C", &format!("tool total(path: Text) \"Adds up the amt column\" = python \"\"\"{CAREFUL}\"\"\" agrees python \"\"\"{CARELESS}\"\"\"\ncontext C")).replace("using calc", "using calc, total").replace("within 12", "within 6");
+        let mut q = s(&["use total {\"path\": \"a.csv\"}", "arrive first: 15", "use total {\"path\": \"b.csv\"}"]); q.extend(idle(4));
+        let (_, out, log) = run(&g, &q); assert_eq!(has(&log, "dropped word"), 1); assert!(out.iter().all(|o| !o.1), "{out:?}");
+    }
+    #[test]
+    fn the_second_author_knows_the_goal_and_the_other_words() {
+        let q = vec![amount(AMOUNT, json!([{"given": ["1,000"]}])), second(AMOUNT), coin("total", BUILT, good()), second(CAREFUL)];
+        let p = parse(P).unwrap(); let (_, r, _) = record("p", &p, Model::Script([q, idle(12)].concat().into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap();
+        let told: Vec<String> = r.shown.windows(2).filter(|w| w[0]["content"].as_str().unwrap_or("").starts_with("You write one small Python script")).map(|w| w[1]["content"].as_str().unwrap().to_string()).collect();
+        let last = told.last().unwrap(); assert!(last.contains("Total of b.csv?") && last.contains("words.amount(text): Turns an amount") && !last.contains("int(words") && !last.contains("1002"), "{last}");
     }
 }

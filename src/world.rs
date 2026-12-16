@@ -4,10 +4,12 @@ use crate::syntax::*;
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, VecDeque}, path::{Path, PathBuf}, process::{Command, Stdio}};
 
-pub struct World { pub kernel: u64, pub dir: PathBuf, temp: bool, live: bool, past: VecDeque<Value>,
+pub struct World { pub kernel: u64, /** the words a piece of code may use */ pub words: Vec<Tool>, pub dir: PathBuf, temp: bool, live: bool, past: VecDeque<Value>,
     /** what each altered file now holds */ pub now: BTreeMap<String, String>, /** and what it held before the run touched it */ first: BTreeMap<String, String> }
 pub struct Did { /** it was not allowed, so nothing ran */ pub barred: bool, pub ok: bool, pub output: String, pub wrote: BTreeMap<String, String>, pub event: Value }
 const KEEP: usize = 20_000;
+/// What code prints when a word it uses turns out not to agree with itself.
+pub const BROKE: &str = "WORD DISAGREES: ";
 pub const DISAGREE: &str = "The two versions of this word do not agree, so its answer cannot be trusted.";
 
 impl Drop for World { fn drop(&mut self) { if self.temp { let _ = std::fs::remove_dir_all(&self.dir); } } }
@@ -22,7 +24,7 @@ pub fn inside(p: &str) -> bool { !p.is_empty() && Path::new(p).components().all(
 
 impl World {
     /// No tools: values are read straight from the data directory, as they always were.
-    pub fn plain(dir: PathBuf) -> World { World { kernel: 1, dir, temp: false, live: true, past: VecDeque::new(), now: BTreeMap::new(), first: BTreeMap::new() } }
+    pub fn plain(dir: PathBuf) -> World { World { kernel: 1, words: vec![], dir, temp: false, live: true, past: VecDeque::new(), now: BTreeMap::new(), first: BTreeMap::new() } }
     /// `past` is what an earlier recording says happened. With `live`, the run carries on for real once that is used up.
     pub fn open(data: &Path, work: Option<PathBuf>, past: Vec<Value>, live: bool) -> Result<World, String> {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -32,7 +34,7 @@ impl World {
             if !temp && dir.exists() { return Err(format!("{}: already exists; a run starts from a fresh copy of its data", dir.display())) }
             copy(data, &dir).map_err(|e| format!("{}: {e}", data.display()))?;
         }
-        Ok(World { kernel: crate::run::KERNEL, dir, temp, live, past: past.into(), now: BTreeMap::new(), first: BTreeMap::new() })
+        Ok(World { kernel: crate::run::KERNEL, words: vec![], dir, temp, live, past: past.into(), now: BTreeMap::new(), first: BTreeMap::new() })
     }
     pub fn catching_up(&self) -> bool { self.live && !self.past.is_empty() }
     fn next(&mut self, kind: &str, key: &Value) -> Result<Option<Value>, String> {
@@ -56,7 +58,8 @@ impl World {
         if let Some(f) = t.changes.iter().chain(writes).find(|f| !inside(f)) { return Err(format!("KERNEL: `{}` would change {f:?}, outside the workspace", t.name)) }
         if let Some(f) = writes.filter(|f| !t.changes.contains(f)) { return Err(format!("KERNEL: `{}` would change {f:?} without saying so", t.name)) }
         // The same name and arguments mean nothing if the tool behind them has changed.
-        let key = if self.kernel >= 2 { json!([t.name, args, crate::grow::id(&show_tool(t))]) } else { json!([t.name, args]) };
+        // So does code that may use other words.
+        let key = if matches!(t.body, Body::Python(_)) && !self.words.is_empty() { json!([t.name, args, crate::grow::id(&show_tool(t)), self.vocabulary()]) } else if self.kernel >= 2 { json!([t.name, args, crate::grow::id(&show_tool(t))]) } else { json!([t.name, args]) };
         if let Some(e) = self.next("act", &key)? {
             let wrote: BTreeMap<String, String> = e["wrote"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").into())).collect();
             // Resuming: put the workspace back to where the recording left it.
@@ -84,6 +87,7 @@ impl World {
         self.now.extend(back);
         Ok(any)
     }
+    pub fn vocabulary(&self) -> String { if self.words.is_empty() { String::new() } else { crate::grow::id(&self.words.iter().map(show_tool).collect::<String>()) } }
     fn files(&self, t: &Tool) -> BTreeMap<String, String> { t.changes.iter().map(|f| (f.clone(), std::fs::read_to_string(self.dir.join(f)).unwrap_or_default())).collect() }
     fn perform(&self, t: &Tool, args: &BTreeMap<String, String>) -> Result<(bool, String), String> {
         // Two versions, written apart. Where they differ, at least one is wrong and nobody knows which.
@@ -110,7 +114,14 @@ impl World {
             Body::Run(_) | Body::Python(_) => {
                 // Each argument stays one argument, whatever is in it. No shell is involved.
                 let (mut argv, mut open): (Vec<String>, bool) = (vec![], false);
-                if let Body::Python(code) = &t.body { argv = ["python3", "-I", "-c", code].map(String::from).to_vec(); argv.extend(t.params.iter().map(|(n, _)| args[n].clone())) }
+                if let Body::Python(code) = &t.body {
+                    argv = ["python3", "-I", "-c", code].map(String::from).to_vec();
+                    if !self.words.is_empty() {
+                        let all: Vec<Value> = self.words.iter().filter_map(|w| match &w.body { Body::Python(c) => Some(json!([w.name, w.params.iter().map(|p| &p.0).collect::<Vec<_>>(), c, w.twin])), _ => None }).collect();
+                        argv = vec!["python3".into(), "-I".into(), "-c".into(), include_str!("words.py").into(), json!(all).to_string(), code.clone()];
+                    }
+                    argv.extend(t.params.iter().map(|(n, _)| args[n].clone()));
+                }
                 if let Body::Run(p) = &t.body { for x in p { match x {
                     Part::Lit(l) => for (i, w) in l.split(' ').enumerate() { if i > 0 { open = false } if !w.is_empty() { if open { argv.last_mut().unwrap().push_str(w) } else { argv.push(w.into()) } open = true } },
                     Part::Ref(r) => { if open { argv.last_mut().unwrap().push_str(&args[r]) } else { argv.push(args[r].clone()) } open = true }

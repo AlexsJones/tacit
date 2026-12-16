@@ -33,7 +33,7 @@ pub struct Rt<'a> {
     /** fields to look at again when the world changes */ pub watched: Vec<(String, Expr)>,
     /** everything the model was ever sent, kept for tests */ #[cfg(test)] pub shown: Vec<Value>,
     /** what tools called inside checks said, for the files as they were */ looked: BTreeMap<String, (bool, String)>,
-    /** what the driver gave each call it made */ pub given: BTreeMap<String, String>, /** calls that failed */ pub flops: Vec<String>, /** words it added to the language */ pub coined: Vec<String>,
+    /** what the driver gave each call it made */ pub given: BTreeMap<String, String>, /** calls that failed */ pub flops: Vec<String>, /** words it added to the language */ pub coined: Vec<String>, /** what the goal asks for */ pub aim: String,
     traced: bool, /** the rules this recording was made under; old ones keep theirs */ pub kernel: u64, /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
     agent: &'a Agent, model: Model, policy: Policy, plan: Value,
     pub msgs: Vec<Value>, pub now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
@@ -42,10 +42,11 @@ pub struct Rt<'a> {
     /// What decided that the current code runs at all.
     pub control: Vec<Deps>,
 }
+/// 5: words can use other words and be replaced by better ones, and the second author is told what the program is for.
 /// 4: what a tool printed when it failed is not evidence either.
 /// 3: a value the driver typed into a tool is not evidence that the tool found it.
 /// 2: a turn's fingerprint covers the tools on offer, and an action's record covers what the tool really does.
-pub const KERNEL: u64 = 4;
+pub const KERNEL: u64 = 5;
 const SMALL: usize = 200;
 const PAGE: usize = 80;
 const HITS: usize = 25;
@@ -60,7 +61,7 @@ pub fn grep(t: &str, pat: &str) -> Vec<String> {
 
 impl<'a> Rt<'a> {
     pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, world: World, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
-        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), #[cfg(test)] shown: vec![], looked: BTreeMap::new(), given: BTreeMap::new(), flops: vec![], coined: vec![], kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
+        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), #[cfg(test)] shown: vec![], looked: BTreeMap::new(), given: BTreeMap::new(), flops: vec![], coined: vec![], aim: String::new(), kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
             now: Mark::default(), marks: BTreeMap::new(), asks: 0, after, tainted: BTreeMap::new(), control: vec![] };
         for f in &p.contexts.iter().find(|c| c.name == agent.ctx).ok_or("no such context")?.fields {
             let name = format!("{}.{}", agent.param, f.name);
@@ -109,7 +110,7 @@ impl<'a> Rt<'a> {
         if a.len() != t.params.len() { return Err(format!("`{}` takes {} argument(s), got {}", t.name, t.params.len(), a.len())) }
         let (mut args, mut deps) = (BTreeMap::new(), Deps::new());
         for ((n, _), x) in t.params.iter().zip(a) { let (v, d) = self.eval(x)?; args.insert(n.clone(), v.to_string()); deps.extend(d) }
-        Ok((hash(&json!([t.name, args, self.world.now])), args, deps))
+        Ok((hash(&if self.world.words.is_empty() { json!([t.name, args, self.world.now]) } else { json!([t.name, args, self.world.now, self.world.vocabulary()]) }), args, deps))
     }
     /// Is this what one of these tools printed? `"word"` stands for any tool with two versions that agree.
     fn came_from(&self, cell: &str, by: &[String]) -> bool {
@@ -603,6 +604,7 @@ pub fn record<'a>(file: &str, p: &'a Program, model: Model, policy: Policy, plan
     let kernel = if x.kernel > 0 { x.kernel } else if reach::has_reach(&ag.body) { KERNEL } else { 1 };
     if kernel >= 2 { head["kernel"] = json!(kernel) }
     world.kernel = kernel;
+    if kernel >= 5 { world.words = p.tools.iter().filter(|t| t.twin.is_some()).cloned().collect() }
     let mut r = Rt::new(p, ag, model, policy, plan, world, &[], vec![])?;
     r.kernel = kernel;
     r.approved = x.approved;

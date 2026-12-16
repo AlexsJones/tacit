@@ -1,4 +1,4 @@
-mod check; mod evolve; mod grow; mod model; mod reach; mod run; mod syntax; mod why; mod world;
+mod check; mod compare; mod evolve; mod grow; mod model; mod reach; mod run; mod syntax; mod why; mod world;
 use model::Model; use run::*; use serde_json::{json, Value}; use std::{collections::BTreeMap, path::{Path, PathBuf}, process::exit}; use syntax::*;
 
 const HELP: &str = "tacit check FILE            compile-time checks
@@ -12,6 +12,10 @@ tacit fork LOG TURN [CHOICE] --model URL --out LOG2   go back to a turn, choose 
                             CHOICE is an answer, or {\"tool\": ..., \"args\": {...}}; without one the model chooses again  [--seed N] [--temp T]
 tacit why LOG [WAYPOINT]    how the run got there, worked out from the recording with no model  [--json]
 tacit grown FILE LOG        the program as a run left it, with the waypoints it gave itself
+tacit id FILE               what exactly this language is: one fingerprint for the whole, and one for each part
+tacit compare FILE FILE2    what changed between two versions  [--json]
+tacit without FILE WORD     the program with one word taken out, and whatever was built from it
+tacit call FILE WORD [ARG..] run one word with no model  [--data DIR]
 tacit replay LOG [FILE]     re-run a recording with no model; names the first thing that would change
 tacit replay LOG...         check that many recordings replay exactly
 tacit compile LOG...        learn which reads to hoist into each prompt; prints a plan
@@ -194,6 +198,23 @@ fn main() {
             }
             if logs.len() > 1 { println!("{} of {} recordings replayed exactly, no model used", logs.len() - bad, logs.len()) }
             if bad > 0 { exit(1) }
+        }
+        "id" => { let (id, parts) = compare::identity(&load(f).1); println!("{id}"); for (k, n, h) in parts { println!("  {} {k} {n}", &h[..16]) } }
+        "compare" => {
+            let v = compare::compare(&load(f).1, &load(pos.get(2).unwrap_or_else(|| die("compare FILE FILE2"))).1);
+            if o("json").is_some() { println!("{v}"); return }
+            println!("{}", if v["same"] == true { "the same language" } else { "two different languages" });
+            for c in v["changes"].as_array().unwrap() { let l = |k: &str| c[k].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "); println!("  {} {} {}{}{}\n      {}", c["change"].as_str().unwrap(), c["kind"].as_str().unwrap(), c["name"].as_str().unwrap(), if l("what").is_empty() { String::new() } else { format!(": {}", l("what")) }, if l("uses").is_empty() { String::new() } else { format!(" (built from {})", l("uses")) }, clip(c["says"].as_str().unwrap_or(""), 160)) }
+        }
+        "without" => { let (p, gone) = compare::without(&load(f).1, pos.get(2).unwrap_or_else(|| die("without FILE WORD"))).unwrap_or_else(|e| die(&e)); eprintln!("removed: {}", gone.join(", ")); print!("{}", syntax::show(&p)) }
+        "call" => {
+            let (_, p) = load(f); let t = p.tools.iter().find(|t| Some(&t.name) == pos.get(2)).unwrap_or_else(|| die("call FILE WORD [ARG..]: no such word"));
+            if !t.looks() { die("only tools that look can be called this way") }
+            if pos.len() - 3 != t.params.len() { die(&format!("{} takes {} value(s)", t.name, t.params.len())) }
+            let mut w = world::World::open(&dir(f), None, vec![], true).unwrap_or_else(|e| die(&e));
+            w.words = p.tools.iter().filter(|t| t.twin.is_some()).cloned().collect();
+            let d = w.act(t, &t.params.iter().map(|x| x.0.clone()).zip(pos[3..].iter().cloned()).collect(), false).unwrap_or_else(|e| die(&e));
+            println!("{}", d.output); drop(w); if !d.ok { exit(1) }
         }
         "grown" => { let (_, p) = load(f); print!("{}", syntax::show(&reach::grown(&p, &read_log(pos.get(2).unwrap_or_else(|| die("grown FILE LOG"))).unwrap_or_else(|e| die(&e))).unwrap_or_else(|e| die(&e)))) }
         "why" => {
