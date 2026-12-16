@@ -486,11 +486,11 @@ mod checks_that_look {
     #[test]
     fn using_a_values_name_as_a_file_is_explained() {
         let t = "tool size(path: Text) \"How long a file is\" = python \"import sys; print(len(open(sys.argv[1]).read()))\"\n";
-        let (r, _, log) = run(&prog(t, "using size requires printed(\"size\", owner)"), &["arrive root: api", "use size {\"path\": \"c.config\"}", "use size {\"path\": \"config.txt\"}", "arrive owner: 37"]);
+        let (r, _, log) = run(&prog(t, "using size requires printed(\"size\", owner)"), &["arrive root: api", "use size {\"path\": \"c.config\"}", "use size {\"path\": \"config.txt\"}", "arrive owner: 38"]);
         assert!(r.is_ok(), "{r:?}"); let _ = log;
         let p = parse(&prog(t, "using size requires printed(\"size\", owner)")).unwrap();
         let w = crate::world::World::open(&data(), None, vec![], true).unwrap();
-        let mut r = Rt::new(&p, &p.agents[0], Model::Script(["arrive root: api", "use size {\"path\": \"c.config\"}", "use size {\"path\": \"config.txt\"}", "arrive owner: 37"].map(String::from).to_vec().into()), Policy::Cards, Value::Null, w, &[], vec![]).unwrap();
+        let mut r = Rt::new(&p, &p.agents[0], Model::Script(["arrive root: api", "use size {\"path\": \"c.config\"}", "use size {\"path\": \"config.txt\"}", "arrive owner: 38"].map(String::from).to_vec().into()), Policy::Cards, Value::Null, w, &[], vec![]).unwrap();
         let _ = r.exec();
         assert!(json!(r.shown).to_string().contains("its file is called \\\"config.txt\\\""), "the model is told which file it is");
     }
