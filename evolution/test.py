@@ -30,4 +30,7 @@ v = e.versus(R("0" * 12), R("1" * 12)); assert not e.real(v)
 # People's answer never reaches a program or an author.
 want = open(f"{d}.want").read().strip(); assert not any(want in open(os.path.join(a, x), errors="replace").read() for a, _, fs in os.walk(d) for x in fs)
 r = {"log": "/nowhere", "result": "wrong", "bad": ["Ash & Co"], "book": d}; assert "Ash & Co" in e.story(r) and not any(v in e.story(r) for v in __import__("re").findall(r"\d+\.\d\d", want))
+# An author is told how close printed balances are, and never what they should be.
+flat = want.replace(";", "\n"); assert "All right" in e.warmer(d, flat) and e.warmer(d, "nothing yet") == "" and want not in e.files(d)
+near = __import__("re").sub(r"\d\.\d\d", "9.99" if "9.99" not in want else "8.88", flat, count=1); told = e.warmer(d, near); assert "Wrong for" in told and not __import__("re").search(r"\d+\.\d\d", told)
 print("all checks passed")

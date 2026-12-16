@@ -6,3 +6,5 @@ __pycache__/
 evolution/out*/
 evolution/feedback/
 node_modules/
+site/public/
+node_modules

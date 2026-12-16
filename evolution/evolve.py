@@ -32,6 +32,7 @@ FILES = "".join(f'    {n}: Text = file("{f}")\n' for n, f in (("period", "period
 BASE = {"points": [], "words": [], "notes": ""}
 
 # ---------------------------------------------------------------- files
+AUTHOR = int(os.environ.get("AUTHOR", 20))   # steps one author has
 def put(f, s): os.makedirs(os.path.dirname(f), exist_ok=True); t = f"{f}.{threading.get_ident()}.new"; open(t, "w").write(s); os.replace(t, f)
 def get(f): return json.load(open(f))
 def once(f, make):
@@ -199,6 +200,16 @@ def story(r):
         if x["event"] == "act" and s: s.append("  printed: " + clip(x.get("output") or "(nothing)", 500))
     end = {"right": "Its answer was completely right.", "stopped": "It ran out of steps before its answer was accepted.", "wrong": f"Its answer was wrong for: {', '.join(r['bad'])}."}[r["result"]]
     return f"BOOKS {os.path.basename(r['book'])}. {end}\n" + clip("\n".join(s), 9000)
+def files(d): return "\n".join(f"--- {n}\n" + clip(open(f"{d}/{n}").read().strip(), 4000) for n in sorted(os.listdir(d)) if os.path.isfile(f"{d}/{n}"))
+def warmer(d, said):
+    """How close the printed balances are: which are right and which are wrong, never what they should be. Silent unless every customer was printed."""
+    want = read(open(f"{d}.want").read()); got = {}
+    for c in want:
+        m = re.findall(re.escape(c) + r"[^\w\-\n]{1,12}(?:Decimal\(')?(-?[\d,]+\.\d\d)(?!\d)", said)
+        if not m: return ""
+        got[c] = int(m[-1].replace(",", "").replace(".", ""))
+    bad = [c for c in want if got[c] != want[c]]
+    return f"\n\nBALANCES RIGHT: {len(want) - len(bad)} of {len(want)}." + (f" Wrong for: {', '.join(bad)}." if bad else " All right.")
 def talk(msgs, tools):
     q = {"messages": msgs, "tools": tools, "temperature": 0.9, "max_tokens": 12000}
     return json.load(urllib.request.urlopen(urllib.request.Request(URL + "/v1/chat/completions", json.dumps(q).encode(), {"Content-Type": "application/json"}), timeout=3600))
@@ -210,16 +221,17 @@ def author(node, parent, runs, arm, past):
     see = r.sample(bad, min(2, len(bad))) + r.sample(good, min(1 if bad else 2, len(good))); at = {os.path.basename(x["book"]): x["book"] for x in see}
     now = (L["notes"] or "(none yet)") if arm == "notes" else json.dumps({"waypoints": L["points"], "words": L["words"]}, indent=1, ensure_ascii=False)
     tried = "".join(f"- {h}\n" for h in past[-8:])
-    ask = f"THE JOB\n{RULES}\n\nTHE {'NOTES' if arm == 'notes' else 'LANGUAGE'} NOW\n{now}\n\nHOW FRESH AGENTS DID WITH IT, on {len(runs)} sets of books: {sum(x['result'] == 'right' for x in runs)} completely right, {sum(x['result'] == 'wrong' for x in runs)} wrong, {sum(x['result'] == 'stopped' for x in runs)} out of steps (the limit is {STEPS}). They used {sum(x['turns'] for x in runs) / max(1, len(runs)):.0f} steps on average.\n" + (f"\nCHANGES MADE BEFORE, AND WHAT THEY DID\n{tried}" if tried else "") + "\nSOME OF THOSE RUNS\n\n" + "\n\n".join(story(x) for x in see) + f"\n\nFind out what stops agents from being right more often, and change that. You have 16 steps. `send` your edits when you are ready: one to four edits, each with a reason."
+    ask = f"THE JOB\n{RULES}\n\nTHE {'NOTES' if arm == 'notes' else 'LANGUAGE'} NOW\n{now}\n\nHOW FRESH AGENTS DID WITH IT, on {len(runs)} sets of books: {sum(x['result'] == 'right' for x in runs)} completely right, {sum(x['result'] == 'wrong' for x in runs)} wrong, {sum(x['result'] == 'stopped' for x in runs)} out of steps (the limit is {STEPS}). They used {sum(x['turns'] for x in runs) / max(1, len(runs)):.0f} steps on average.\n" + (f"\nCHANGES MADE BEFORE, AND WHAT THEY DID\n{tried}" if tried else "") + "\nSOME OF THOSE RUNS\n\n" + "\n\n".join(story(x) for x in see) + "\n\nTHE FILES THEY WORKED ON\n\n" + "\n\n".join(f"BOOKS {b}\n{files(d)}" for b, d in at.items()) + f"\n\nFind out what stops agents from being right more often, and change that. Your job is to leave something behind that helps the next agent, and not to do these books yourself. One {'piece of advice' if arm == 'notes' else 'word or waypoint'} that settles one thing agents get wrong is worth sending. When code you `try` prints every customer's balance, you are told which are right. You have {AUTHOR} steps, and the last 3 are only for sending. `send` your edits when you are ready: one to four edits, each with a reason."
     tools = [{"type": "function", "function": {"name": "try", "description": "Run Python in the folder of one of the sets of books above, with the current words. Print what you want to see.", "parameters": {"type": "object", "properties": {"books": {"type": "string", "enum": list(at)}, "code": {"type": "string"}}, "required": ["books", "code"]}}},
              {"type": "function", "function": {"name": "send", "description": "Make your edits. If they do not compile you are told why, and can send again.", "parameters": {"type": "object", "properties": {"edits": {"type": "array", "items": EDIT[arm]}}, "required": ["edits"]}}}]
     msgs = [{"role": "system", "content": ABOUT[arm]}, {"role": "user", "content": ask}]; tokens = 0; kid = None; why = "ran out of steps"
-    for step in range(16):
-        try: d = talk(msgs, tools)
+    for step in range(AUTHOR):
+        last = step >= AUTHOR - 3
+        try: d = talk(msgs, tools[1:] if last else tools)
         except Exception as e: d = {"error": type(e).__name__}
         if d.get("error"): say("!! author", node, str(d["error"])[:200]); return None   # not saved, so it is tried again next time
         u = d.get("usage") or {}; tokens += (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0); m = d["choices"][0]["message"]; c = (m.get("tool_calls") or [None])[0]
-        if not c: msgs += [{"role": "assistant", "content": m.get("content") or "(nothing)"}, {"role": "user", "content": "Call `try` or `send`."}]; continue
+        if not c: msgs += [{"role": "assistant", "content": m.get("content") or "(nothing)"}, {"role": "user", "content": "Call `send` now." if last else "Call `try` or `send`."}]; continue
         msgs.append({"role": "assistant", "content": m.get("content") or "", "tool_calls": [c]})
         try: a = json.loads(c["function"]["arguments"] or "{}"); a = a if isinstance(a, dict) else {}
         except ValueError: a = {}
@@ -230,9 +242,10 @@ def author(node, parent, runs, arm, past):
                 if show(kid) == show(L): raise ValueError("that changes nothing")
                 why = ""; msgs.append({"role": "tool", "tool_call_id": c["id"], "content": "accepted"}); break
             except (ValueError, TypeError, AttributeError) as e: kid = None; back = f"Not accepted: {e}"
+        elif last: back = "There are no more tries. `send` the edits that help most. One word or one piece of advice that works is enough."
         else:
-            p = tacit("call", program(parent), "python", str(a.get("code") or ""), "--data", at.get(str(a.get("books")), next(iter(at.values())))); back = clip((p.stdout + p.stderr).strip() or "(it printed nothing)", 5000)
-        msgs.append({"role": "tool", "tool_call_id": c["id"], "content": back + (f"\n\n{15 - step} steps left." if step > 8 else "")})
+            d = at.get(str(a.get("books")), next(iter(at.values()))); p = tacit("call", program(parent), "python", str(a.get("code") or ""), "--data", d); back = clip((p.stdout + p.stderr).strip() or "(it printed nothing)", 5000) + warmer(d, p.stdout)
+        msgs.append({"role": "tool", "tool_call_id": c["id"], "content": back + (f"\n\n{AUTHOR - 1 - step} steps left." + (" From now on you can only `send`." if step >= AUTHOR - 4 else "") if step >= AUTHOR // 2 else "")})
     put(f, json.dumps({"node": node, "parent": parent, "edits": edits if kid else [], "language": kid, "why not": why, "tokens": tokens}, indent=1, ensure_ascii=False)); put(f[:-5] + ".author.json", json.dumps(msgs, indent=1, ensure_ascii=False))
     return node if kid else None
 

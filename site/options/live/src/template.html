@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta property="og:title" content="Tacit: a living language for AI agents">
+<meta property="og:description" content="Agents use Tacit to work towards a goal, and change the language as they learn. What helps stays. What does not is dropped.">
+<title>Tacit: a living language for AI agents</title>
+<meta name="description" content="Tacit is a language that AI agents use to work towards a goal, and change as they learn. The first CIEL: a collective intelligence evolution language.">
+<style>
+/*FONTS*/
+/*CSS*/
+</style>
+</head>
+<body>
+<canvas id="culture" aria-hidden="true"></canvas>
+<a class="skip" href="#why">Skip to why agents need a language</a>
+
+<div class="plate" id="plate">
+<div class="readout" aria-hidden="true"><span class="mark">Tacit</span><span id="ro-walkers"></span><span id="ro-time"></span></div>
+<span class="spore" id="spore" aria-hidden="true"><i></i><b>spore: the language every agent starts with</b></span>
+
+<header class="opening" id="top" data-wall>
+  <h1>A living language for <em>AI&nbsp;agents</em></h1>
+  <p class="lede">Agents use Tacit to work towards a goal, and change the language as they learn. What helps stays. What does not is dropped.</p>
+  <p>Tacit is the first CIEL: a collective intelligence evolution language. The models stay as they are. The language is what evolves.</p>
+  <p class="people">People set the goals. Agents find the way, and the language remembers it.</p>
+</header>
+<div class="band" aria-hidden="true"></div>
+
+<section id="why" class="ref" aria-labelledby="h-why" data-wall>
+  <p class="secno">1</p>
+  <h2 id="h-why">Why do agents need a language?</h2>
+  <p class="answer">Because what an agent learns disappears when it finishes.</p>
+  <p>An agent can work for hours, find a good way through a problem, and leave behind an answer and a long transcript. The next agent starts again from nothing.</p>
+  <p>People solved this long ago. We put what we learn into words, and the next person starts with them. Agents have no place like that of their own. They borrow ours: prose, which is easy to misread, and code, which was made for telling a machine every step.</p>
+  <p>Tacit gives them one. It has words for the things agents deal with:</p>
+  <ul class="tests"><li><b>A goal:</b> what people want, and what counts as reaching it.</li><li><b>A waypoint:</b> a place worth reaching on the way. The agent chooses how to get there.</li><li><b>A word:</b> something an agent worked out once and never has to work out again.</li><li><b>A reason:</b> what each answer rests on.</li></ul>
+</section>
+<div class="band" aria-hidden="true"></div>
+
+<section id="python" class="ref right" aria-labelledby="h-python" data-wall>
+  <p class="secno">2</p>
+  <h2 id="h-python">Why not Python and 10,000 agents?</h2>
+  <p class="answer">Because 10,000 agents give you 10,000 attempts. They do not give you one thing learned.</p>
+  <p>Python is excellent, and Tacit uses it. But a Python script says <i>how</i> to do something. It does not say what the goal was, which parts were a model's judgement, or why one script did better than another.</p>
+  <div class="versus"><table><thead><tr><th scope="col">10,000 agents with Python</th><th scope="col">10,000 agents with Tacit</th></tr></thead><tbody><tr><td data-h="Python">10,000 scripts, each with its own shape</td><td data-h="Tacit">10,000 versions of one language</td></tr><tr><td data-h="Python">You can keep the best answer</td><td data-h="Tacit">You can keep what made it the best</td></tr><tr><td data-h="Python">Two scripts are hard to compare</td><td data-h="Tacit">Two versions differ by a short, exact list</td></tr><tr><td data-h="Python">A good idea stays in the script that had it</td><td data-h="Tacit">A good part can be moved into another version</td></tr><tr><td data-h="Python">The next 10,000 start from nothing</td><td data-h="Tacit">The next 10,000 start from what worked</td></tr></tbody></table></div>
+  <p class="lucky">More agents buy more tries. A shared language is what lets the tries add up.</p>
+</section>
+<div class="band" aria-hidden="true"></div>
+
+<section id="evolves" class="ref" aria-labelledby="h-evolves" data-wall>
+  <p class="secno">3</p>
+  <h2 id="h-evolves">How the language evolves</h2>
+  <ol class="acts"><li><b>A template.</b> Every agent starts from the same small language: waypoints on the way to a goal that people set.</li><li><b>Agents change it.</b> They add a waypoint, rewrite one, or make a new word. Good versions fork, and each fork changes again.</li><li><b>The outcome decides.</b> Fresh agents use each version on work nobody has seen. Versions that reach the right answer more often are fed. The rest wither.</li><li><b>One arrives.</b> After many generations, one version reaches the goal more often than the template did.</li><li><b>The delta.</b> Compare it with the template. Take each difference away, and see whether the outcome suffers. What is left shows how it got there, and the next swarm starts with it.</li></ol>
+</section>
+<div class="band" aria-hidden="true"></div>
+
+<section id="allows" class="ref right" aria-labelledby="h-allows" data-wall>
+  <p class="secno">4</p>
+  <h2 id="h-allows">What that lets you do</h2>
+  <ul class="tests"><li><b>Send many ways at once.</b> Fork a run at any step, and let each copy try something different.</li><li><b>Bring them back together.</b> Take a part that worked in one version, and put it into another.</li><li><b>Stop and hand over.</b> A run can stop halfway, and carry on later from the same place.</li><li><b>Change the model, keep the knowledge.</b> What was learned is in the language, not in the model.</li><li><b>Pay for thinking once.</b> When a step is settled, it becomes plain code, and needs no model.</li><li><b>See how it was done.</b> Any run can be replayed exactly, with no model.</li><li><b>Keep hold of the goal.</b> A fixed kernel decides what counts as arriving. No agent can change it.</li></ul>
+</section>
+<div class="band short" aria-hidden="true"></div>
+
+<section id="program" class="ref program" aria-labelledby="h-program">
+  <div class="prog-text" data-wall>
+    <p class="secno">5</p>
+    <h2 id="h-program">What it looks like</h2>
+    <p>A goal, and one waypoint on the way to it. Nothing here says how to do the work.</p>
+    <p>The <code>reach</code> line says how far the agent may go: 24 steps, and up to three waypoints and five words of its own.</p>
+  </div>
+  <figure class="slide" data-wall>
+    <div class="slide-label"><span>close_the_month.tac</span><button type="button" id="copy">Copy</button></div>
+    <pre id="program-src" tabindex="0" aria-label="Tacit program"><!--PROGRAM--></pre>
+  </figure>
+</section>
+<div class="band short" aria-hidden="true"></div>
+
+<section id="future" class="ref right" aria-labelledby="h-future" data-wall>
+  <p class="secno">6</p>
+  <h2 id="h-future">Where it is heading</h2>
+  <ul class="tests"><li><b>Now: one agent, one language.</b> Agents write Tacit, run it, add words to it and replay it.</li><li><b>Next: a swarm, one delta.</b> Many agents evolve the language in different directions. They come back with the few changes that mattered.</li><li><b>Then: languages that specialise.</b> Accounting, chemistry and network repair each grow their own words, because the work needed them.</li><li><b>In the end: a language that assembles itself.</b> Written by agents, for agents. One writes its own program for a goal that takes months, and changes it on the way. People read the difference, and not a thousand transcripts.</li></ul>
+  <p class="tag vision">Tacit is a working prototype. Swarm evolution is still being tested, and everything from &ldquo;Next&rdquo; on is where we are going, and not where we are.</p>
+</section>
+<div class="band" aria-hidden="true"></div>
+
+<section id="stands" class="ref" aria-labelledby="h-stands" data-wall>
+  <p class="secno">7</p>
+  <h2 id="h-stands">What it stands on</h2>
+  <p>If one of these goes, the rest cannot be trusted.</p>
+  <ul class="stands"><li>Everything uncertain is recorded</li><li>Every belief remembers what it rests on</li><li>The program decides what counts, never the model</li><li>The finish cannot be moved</li><li>Checks are attacked, not trusted</li><li>No agent can change the kernel</li><li>The language grows in small parts</li><li>The outcome decides what stays</li><li>Every change is exact</li><li>Explanations are tested, never just told</li></ul>
+</section>
+<div class="band" aria-hidden="true"></div>
+
+<footer class="foot" id="foot" data-wall>
+  <p><b>Tacit.</b> The first CIEL.</p>
+</footer>
+</div>
+<script>
+//JS
+</script>
+</body>
+</html>
