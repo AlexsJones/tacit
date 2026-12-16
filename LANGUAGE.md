@@ -61,7 +61,7 @@ All checks in a list must hold. `{name}` works inside quotes here too, as in `gr
 | `contains(text, part)` | `part` appears anywhere in `text`, ignoring case |
 | `mentions(text, word)` | `word` appears as a whole word. Letters, digits, `-` and `_` are part of a word, so `api` is not mentioned by `cart-api` |
 | `like(text, "shape")` | the whole text has this shape. `#` is one or more digits, `*` is one or more letters, `-` or `_`. Anything else is itself: `"d-#"`, `"team-*"`, `"#.#"` |
-| `printed("tool", value)` | that tool, in any call during this run, printed exactly this value as a word or a line. A value the driver typed into the call itself does not count. Several tools may be named: `printed("a", "b", value)` |
+| `printed("tool", value)` | that tool, in any call during this run, printed this value as a word or a line. An answer of names with their amounts, `Ash & Co 12.00; Birch Ltd 3.50`, counts if the tool printed every name with its own amount, however it was laid out. A value the driver typed into the call itself does not count. Several tools may be named: `printed("a", "b", value)` |
 | `a == b`, `!=`, and for whole numbers `<`, `<=`, `>`, `>=` | exact, including capitals |
 
 **A tool that only looks can be called inside a check,** with earlier answers or the claimed answer as its arguments: `owner == owner_of(root)`. The program runs it, not the driver, and a refusal does not reveal what it printed. If it fails, so does the check. This is the strongest kind of check, because it ties the answer to a calculation the driver cannot influence.

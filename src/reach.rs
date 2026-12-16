@@ -347,9 +347,20 @@ impl<'a> Rt<'a> {
         self.coined.push(name.clone());
         format!("`{name}` is now part of the language. You can call it from any waypoint. A second version, written separately, agrees with it on the calls you gave{}. Both will be run every time, and if they ever differ, it is removed.{}", if tries == 1 { String::new() } else { format!(" ({})", tries) }, std::mem::take(&mut self.remark))
     }
+    /// A check as a worker reads it. Shown `printed("python", "word", balances)`, one printed the words "word balances".
+    fn in_words(&self, e: &Expr) -> String {
+        let Expr::Call(f, a) = e else { return show_expr(e) };
+        if f != "printed" || self.kernel < 15 { return show_expr(e) }
+        let Some((x, by)) = a.split_last() else { return show_expr(e) };
+        let by: Vec<String> = by.iter().map(|b| match show_expr(b).trim_matches('"') { "word" => "a word".into(), n => format!("`{n}`") }).collect();
+        format!("{} really printed what you give as {}, and it was not just typed into the code", by.join(" or "), show_expr(x))
+    }
     /// A refusal that does not say what would count teaches nothing: one worker claimed a right answer fourteen times.
     fn how_to_print(&self, failed: &[String]) -> String {
         if self.kernel < 9 || !failed.iter().any(|f| f.starts_with("printed(") && f.contains("\"word\"")) { return "Look again.".into() }
+        // With another tool that counts, nothing has to be coined. Kernels before 15 sent workers to `coin`, which many of them did not have.
+        let by: Vec<String> = failed.iter().filter(|f| f.starts_with("printed(")).flat_map(|f| f.split('"').skip(1).step_by(2)).filter(|n| *n != "word").map(|n| format!("`{n}`")).collect();
+        if self.kernel >= 15 && !by.is_empty() { return format!("So it was not checked any further. An answer has to come out of {}, and not be put together by hand. Have one call print the whole answer, each name with its number, and then give the same answer again.", by.join(" or ")) }
         let words: Vec<String> = self.tools.iter().filter(|t| t.twin.is_some()).map(|t| format!("`{}`", t.name)).collect();
         if words.is_empty() { return "An answer has to be printed by a word, and there are none yet. Make one with `coin`, call it, then claim exactly what it prints.".into() }
         format!("An answer has to be printed by a word that you call directly, as a tool of its own. What a word gives inside other code does not count. The words are: {}. Call the one that prints the answer, then claim exactly what it prints.", words.join(", "))
@@ -363,7 +374,7 @@ impl<'a> Rt<'a> {
             let (q, quoted) = self.text(&p.says)?;
             self.may_tell(&quoted)?;
             self.now.seen.extend(quoted);
-            let needs = p.checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join("; ");
+            let needs = p.checks.iter().map(|c| self.in_words(&c.expr)).collect::<Vec<_>>().join("; ");
             s += &match &p.ty { Some(ty) => format!("- {}: {q}\n  Call arrive_{} with the answer{}. Accepted only if: {needs}\n", p.name, p.name, match ty { Ty::Text => String::new(), Ty::Int => ", a whole number".into(), Ty::Bool => ", true or false".into(), Ty::List => ", a list".into(), Ty::OneOf(v) => format!(", one of: {}", v.join(", ")), _ if ty.nested() => format!(", which is {ty}, as JSON. If it has to be printed, print it as JSON on one line"), _ => format!(", which is {ty}") }), None => format!("- {}: {q}\n  Reached by itself once: {needs}\n", p.name) };
             if !p.using.is_empty() { s += &format!("  Tools that help: {}\n", p.using.join(", ")) }
         }
@@ -508,7 +519,7 @@ impl<'a> Rt<'a> {
         self.answered()?;
         Ok((ok, if ok { "accepted".into() }
             else if let Some(b) = on { format!("Refused: it rests on {b}, which was itself refused.") }
-            else if !failed.is_empty() { format!("Refused: {:?} was not accepted, because this is false: {}. {}", clip(&val.to_string(), 120), failed.join("; "), self.how_to_print(&failed)) }
+            else if !failed.is_empty() { format!("Refused: {:?} was not accepted, because this is false: {}. {}", clip(&val.to_string(), 120), failed.iter().map(|f| p.checks.iter().find(|c| c.src == *f).map_or_else(|| f.clone(), |c| self.in_words(&c.expr))).collect::<Vec<_>>().join("; "), self.how_to_print(&failed)) }
             else { format!("Refused: {}. Read it again first.", st[0].1) }))
     }
     /// Look again after the files were put back.

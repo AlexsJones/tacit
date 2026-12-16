@@ -54,7 +54,7 @@ pub struct Rt<'a> {
 /// 4: what a tool printed when it failed is not evidence either.
 /// 3: a value the driver typed into a tool is not evidence that the tool found it.
 /// 2: a turn's fingerprint covers the tools on offer, and an action's record covers what the tool really does.
-pub const KERNEL: u64 = 14;
+pub const KERNEL: u64 = 15;
 pub const SMALL: usize = 200;
 const PAGE: usize = 80;
 const HITS: usize = 25;
@@ -125,13 +125,16 @@ impl<'a> Rt<'a> {
         let Some((tool, _)) = cell.split_once('#') else { return false };
         by.iter().any(|b| b == tool || b == "word" && self.tools.iter().any(|t| t.twin.is_some() && t.name == tool))
     }
+    /// Does this text give that value? From kernel 15 it is what the answer says that counts, and not how it is laid out:
+    /// of 56 failed runs in the first trials, 15 had given the right answer and were refused for its layout.
+    fn shows(&self, t: &str, want: &str) -> bool { says(t, want) || self.kernel >= 14 && holds(t, want) || self.kernel >= 15 && tells(t, want) }
     /// Would this have counted if the driver had not put the value there itself?
     fn echoed(&self, e: &Expr) -> Result<bool, String> {
         let Expr::Call(f, a) = e else { return Ok(false) };
         if f != "printed" || self.kernel < 3 { return Ok(false) }
         let v: Vec<String> = a.iter().map(|x| Ok(self.eval(x)?.0.to_string())).collect::<Result<_, String>>()?;
         let Some((want, by)) = v.split_last() else { return Ok(false) };
-        Ok(self.cells.iter().any(|c| self.came_from(&c.name, by) && !(self.kernel >= 4 && self.flops.contains(&c.name)) && (says(&c.val.to_string(), want) || self.kernel >= 14 && holds(&c.val.to_string(), want))))
+        Ok(self.cells.iter().any(|c| self.came_from(&c.name, by) && !(self.kernel >= 4 && self.flops.contains(&c.name)) && self.shows(&c.val.to_string(), want)))
     }
     /// The only thing that decides whether an answer is accepted or a waypoint reached.
     pub fn verdict(&mut self, name: &str, checks: &[Check], told: bool) -> Result<Verdict, String> {
@@ -207,7 +210,7 @@ impl<'a> Rt<'a> {
                     "mentions" => Val::B(!v[1].is_empty() && v[0].split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_')).any(|w| w == v[1])),
                     "like" => Val::B(like(&v[0], &v[1])),
                     // Did that tool, in this run, really print this?
-                    "printed" => { let (want, by) = v.split_last().ok_or("printed needs a value")?; let want = want.trim(); Val::B(!want.is_empty() && self.cells.iter().any(|c| self.came_from(&c.name, by) && !(self.kernel >= 4 && self.flops.contains(&c.name)) && (says(&c.val.to_string(), want) || self.kernel >= 14 && holds(&c.val.to_string(), want)) && !(self.kernel >= 3 && self.given.get(&c.name).is_some_and(|g| says(g, want))))) }
+                    "printed" => { let (want, by) = v.split_last().ok_or("printed needs a value")?; let want = want.trim(); Val::B(!want.is_empty() && self.cells.iter().any(|c| self.came_from(&c.name, by) && !(self.kernel >= 4 && self.flops.contains(&c.name)) && self.shows(&c.val.to_string(), want) && !(self.kernel >= 3 && self.given.get(&c.name).is_some_and(|g| says(g, want) || self.kernel >= 15 && tells(g, want))))) }
                     "words" => Val::L(words(&v[0])),
                     "rows" => Val::L(v[0].lines().filter(|l| !l.trim().is_empty()).map(String::from).collect()),
                     "first" => Val::S(v[0].lines().next().unwrap_or("").into()),
@@ -591,6 +594,40 @@ fn says(t: &str, want: &str) -> bool {
 }
 /// Several values in one: it is the values that count, not the spacing or the order of the keys.
 fn holds(t: &str, want: &str) -> bool { want.trim().starts_with(['[', '{']) && serde_json::from_str::<Value>(want.trim()).is_ok_and(|w| t.lines().any(|l| serde_json::from_str::<Value>(l.trim()).is_ok_and(|x| alike(&x, &w)))) }
+/// An answer of names with their amounts, "Ash & Co 12.00; Birch Ltd 3.50": does the text give every name its own amount?
+/// The name and then the amount, on one line, before any other of the names. Spacing, order, and what stands between do not matter.
+fn tells(t: &str, want: &str) -> bool {
+    #[derive(PartialEq, Clone, Debug)]
+    enum W { Name(String), Num(f64) }
+    fn read(s: &str) -> Vec<W> {
+        let c: Vec<char> = s.chars().collect(); let (mut v, mut i) = (vec![], 0);
+        while i < c.len() {
+            if !c[i].is_alphanumeric() { i += 1; continue }
+            let from = i;
+            while i < c.len() && (c[i].is_alphanumeric() || matches!(c[i], '.' | ',') && c.get(i + 1).is_some_and(char::is_ascii_digit) && c[i - 1].is_ascii_digit()) { i += 1 }
+            let w: String = c[from..i].iter().collect();
+            // A minus, or brackets as bookkeepers write them, with perhaps a pound sign between.
+            let mut b = from; while b > 0 && matches!(c[b - 1], '£' | '$' | '€') { b -= 1 }
+            let less = b > 0 && (c[b - 1] == '-' && !(b > 1 && c[b - 2].is_alphanumeric()) || c[b - 1] == '(' && c.get(i) == Some(&')') && !(b > 1 && c[b - 2].is_alphanumeric()));
+            v.push(match w.replace(',', "").parse::<f64>() { Ok(n) if w.starts_with(|c: char| c.is_ascii_digit()) => W::Num(if less { -n } else { n }), _ => W::Name(w.to_lowercase()) });
+        }
+        v
+    }
+    let parts: Vec<Vec<W>> = match serde_json::from_str::<Value>(want.trim()) {
+        Ok(Value::Object(m)) => m.iter().map(|(k, x)| read(&format!("{k} {}", x.as_str().map_or_else(|| x.to_string(), String::from)))).collect(),
+        Ok(_) => return false,
+        Err(_) => want.split([';', '\n']).filter(|p| !p.trim().is_empty()).map(read).collect(),
+    };
+    // Each part is a name and one amount at its end. Anything else is for the exact rule.
+    let Some(parts) = parts.into_iter().map(|mut p| match p.pop() { Some(W::Num(n)) if p.iter().any(|w| matches!(w, W::Name(_))) => Some((p, n)), _ => None }).collect::<Option<Vec<_>>>().filter(|p| !p.is_empty()) else { return false };
+    let lines: Vec<Vec<W>> = t.lines().map(read).collect();
+    let at = |l: &[W], name: &[W]| (0..l.len()).filter(|i| l[*i..].starts_with(name)).collect::<Vec<_>>();
+    parts.iter().all(|(name, n)| lines.iter().any(|l| at(l, name).into_iter().any(|i| {
+        let from = i + name.len();
+        let to = parts.iter().filter(|(o, _)| o != name).flat_map(|(o, _)| at(l, o)).filter(|j| *j >= from).min().unwrap_or(l.len());
+        l[from..to].contains(&W::Num(*n))
+    })))
+}
 fn alike(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| alike(p, q)),
@@ -689,5 +726,24 @@ pub fn typed(v: &Value, ty: &Ty) -> Result<Val, String> {
         Ty::OneOf(o) if o.contains(&s) => Ok(Val::S(s)),
         Ty::Money | Ty::Date | Ty::Table | Ty::Col(_) | Ty::Many(_) | Ty::Map(_) => written(v, ty).map(|w| Val::S(w.as_str().map_or_else(|| w.to_string(), String::from))),
         _ => Err(format!("{s:?} is not {ty}")),
+    }
+}
+#[cfg(test)]
+mod layout {
+    use super::tells;
+    #[test]
+    fn what_counts_is_what_it_says() {
+        let want = "Ash & Co 1,250.00; Birch Ltd -3.50; Fox & Finch Ltd 0.00";
+        for t in ["Ash & Co 1250.00\nBirch Ltd -3.50\nFox & Finch Ltd 0.00", "{'Ash & Co': Decimal('1250.00'), 'Birch Ltd': Decimal('-3.50'), 'Fox & Finch Ltd': Decimal('0.00')}",
+            "Fox & Finch Ltd: £0.00 | Ash & Co: £1,250.00 | Birch Ltd: -£3.50", "Ash & Co 2000.00 0 750.00 => 1250.00\nBirch Ltd (3.50)\nFox & Finch Ltd 10 10 => 0"] { assert!(tells(t, want), "{t}") }
+        for t in ["Ash & Co 1250.00\nBirch Ltd 3.50\nFox & Finch Ltd 0.00", "Ash & Co 1250.00\nBirch Ltd -3.50", "Ash & Co -3.50; Birch Ltd 1250.00; Fox & Finch Ltd 0.00", "1250.00 -3.50 0.00", "Ash & Co 1250.01\nBirch Ltd -3.50\nFox & Finch Ltd 0.00",
+            "Ash & Co\n1250.00\nBirch Ltd -3.50\nFox & Finch Ltd 0.00"] { assert!(!tells(t, want), "{t}") }
+        assert!(tells("Ash & Co 12.00", r#"{"Ash & Co": "12.00"}"#) && !tells("12", "12") && !tells("a b", "a") && !tells("x", "") && !tells("a 1", "[1]"));
+    }
+    #[test]
+    fn real_answers() {
+        let Ok(f) = std::env::var("TELLS") else { return };
+        let v: Vec<(String, String)> = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        std::fs::write(format!("{f}.out"), serde_json::to_string(&v.iter().map(|(t, w)| tells(t, w)).collect::<Vec<_>>()).unwrap()).unwrap();
     }
 }
