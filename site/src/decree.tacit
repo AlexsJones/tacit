@@ -1,0 +1,21 @@
+// Find the part that failed first,
+// and the team that owns it.
+context Incident {
+  logs: Text = file("logs.txt")
+  config: Text = file("config.txt")
+}
+agent diagnose(i: Incident) {
+  reach owner within 12 {
+    waypoint fault: Text
+      "Which component failed first?"
+      requires mentions(first(grep(
+        i.logs, "ERROR")), fault),
+        mentions(i.config, fault)
+    waypoint owner: Text
+      "Which team owns {fault}?"
+      after fault
+      requires mentions(grep(i.config,
+        "{fault}.owner"), owner),
+        like(owner, "team-*")
+  }
+}

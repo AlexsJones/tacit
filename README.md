@@ -1,6 +1,6 @@
 # Tacit
 
-A programming language for AI agents. Prototype. Design notes live in Obsidian under `creation/Tacit`.
+Tacit is the first CIEL: a collective intelligence evolution language. Agents write it, run it and change it, and a fixed kernel they cannot change decides what counts. Early prototype. Design notes live in Obsidian under `creation/Tacit`.
 
     cargo build --release
     target/release/tacit                          # lists the commands

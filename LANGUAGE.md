@@ -76,3 +76,14 @@ These also give text or numbers to use inside a check:
 - **Give each step that could go wrong its own waypoint,** so that its answer can be checked before anything is built on it.
 - **Never put the answer, or anything only true of today's data, in the program.** It must work on other data of the same kind.
 - Allow enough steps. Reading a value, using a tool and claiming an answer each cost one.
+
+## Growing while it runs
+
+`reach GOAL within N grafts K coins M { ... }` lets the one making the run add up to K waypoints and M words.
+
+- **A word** is a small Python tool that can only look. Add one by calling `coin` with its name, what it takes, what it prints (`says`), its code, and at least one call to try it on. Give the expected result only if you already know it.
+- Someone else then writes a second version from `says` alone. Both must print the same, when the word is made and on every use. If they ever differ, the word is removed and whatever rested on it is open again.
+- **Both versions share whatever `says` gets wrong.** State the rule itself, not only the forms you have seen so far.
+- `requires printed("word", x)` accepts something printed by any word. Written out, a word is `tool NAME(p: Text) "says" = python """one""" agrees python """two"""`.
+
+A secret is never shown to the model, and a check that would reveal one through its result is refused.
