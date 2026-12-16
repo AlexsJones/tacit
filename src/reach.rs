@@ -193,7 +193,7 @@ impl<'a> Rt<'a> {
     /// crashes, and still never sees the first one, what it printed, or what was expected. Then the two are compared.
     #[allow(clippy::too_many_arguments)]
     fn two_authors(&mut self, goal: &str, a: &Value, name: String, says: String, takes: Vec<String>, code: String, examples: Vec<(Vec<String>, Option<String>)>, others: Vec<Tool>, ask: String) -> Result<Result<String, String>, String> {
-        let t = Tool { name: name.clone(), params: takes.iter().map(|t| (t.clone(), Ty::Text)).collect(), says, changes: vec![], approval: false, body: Body::Python(code), twin: None, line: 0 };
+        let t = Tool { name: name.clone(), params: takes.iter().map(|t| (t.clone(), Ty::Text)).collect(), says, changes: vec![], approval: false, body: Body::Python(code), twin: None, alone: false, line: 0 };
         let all = std::mem::replace(&mut self.world.words, others);
         let r = self.write_twice(goal, t, &takes, &examples, ask);
         self.world.words = all;
@@ -331,7 +331,7 @@ impl<'a> Rt<'a> {
         self.msgs = kept;
         let twin = r?.args["code"].as_str().unwrap_or("").trim_matches('\n').to_string();
         if twin.trim().is_empty() { no!("no second version could be written from what `says` explains. Say it more clearly") }
-        let t = Tool { name: name.clone(), params: takes.iter().map(|t| (t.clone(), Ty::Text)).collect(), says, changes: vec![], approval: false, body: Body::Python(code), twin: Some(twin), line: 0 };
+        let t = Tool { name: name.clone(), params: takes.iter().map(|t| (t.clone(), Ty::Text)).collect(), says, changes: vec![], approval: false, body: Body::Python(code), twin: Some(twin), alone: false, line: 0 };
         if let Err(why) = self.try_out(&t, &takes, &examples)? { return Ok(Err(why)) }
         Ok(Ok(self.add(goal, a, t, examples.len())))
     }
@@ -981,7 +981,7 @@ mod words {
         assert_eq!(n, 1); assert!(told.contains("the last line has to call it"));
         // One fails and the other prints nothing: neither has an answer, and that is agreement.
         let w = crate::world::World::plain(data()); let mut w = w; w.kernel = 10;
-        let t = |a: &str, b: &str| Tool { name: "d".into(), params: vec![("n".into(), Ty::Text)], says: "x".into(), changes: vec![], approval: false, body: Body::Python(a.into()), twin: Some(b.into()), line: 0 };
+        let t = |a: &str, b: &str| Tool { name: "d".into(), params: vec![("n".into(), Ty::Text)], says: "x".into(), changes: vec![], approval: false, body: Body::Python(a.into()), twin: Some(b.into()), alone: false, line: 0 };
         let go = |w: &mut crate::world::World, a: &str, b: &str| { let d = w.act(&t(a, b), &[("n".to_string(), "stationery".to_string())].into(), false).unwrap(); (d.ok, d.output) };
         assert_eq!(go(&mut w, "raise ValueError('no')", "pass"), (true, String::new()));
         assert!(!go(&mut w, "raise ValueError('no')", "print('stationery')").0);
@@ -1020,5 +1020,14 @@ mod words {
         let said: Vec<&str> = r.shown.iter().filter(|m| m["role"] == "user").filter_map(|m| m["content"].as_str()).collect();
         let two = said.iter().find(|m| m.contains("only this one small part")).expect("nobody was asked for a second version");
         for f in ["a.csv", "b.csv"] { assert!(two.contains(&format!("The file \"{f}\" starts:\nn,amt")), "the second author cannot see {f}: {two}"); }
+    }
+    #[test]
+    fn a_word_may_stand_alone_until_the_outcome_judges_it() {
+        let src = format!("tool amount(path: Text) \"Adds up the amt column\" = python {:?} alone\ntool twice(path: Text) \"Twice the total\" = python \"import sys, words\\nprint(2 * int(words.amount(sys.argv[1])))\" alone\n{}", CAREFUL, P.replace("using calc", "using calc, amount, twice"));
+        let p = parse(&src).unwrap(); let t = p.tools.iter().find(|t| t.name == "amount").unwrap(); assert!(t.alone && t.twin.is_some());
+        assert_eq!(show(&parse(&show(&p)).unwrap()), show(&p)); assert!(show(&p).contains(" alone") && !show(&p).contains("agrees python"));
+        // It can be used like any other word, by the agent and by other words, and an answer may rest on it.
+        let (log, _, _) = record("p", &p, Model::Script(vec!["use twice {\"path\": \"b.csv\"}".to_string(), "use amount {\"path\": \"a.csv\"}".into(), "arrive first: 15".into()].into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap_or_else(|e| panic!("{e}"));
+        let out: Vec<&str> = log.iter().filter(|e| e["event"] == "act").filter_map(|e| e["output"].as_str()).collect(); assert_eq!(out[..2], ["2004", "15"], "{out:?}");
     }
 }

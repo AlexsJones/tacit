@@ -100,7 +100,7 @@ impl World {
     fn files(&self, t: &Tool) -> BTreeMap<String, String> { t.changes.iter().map(|f| (f.clone(), std::fs::read_to_string(self.dir.join(f)).unwrap_or_default())).collect() }
     fn perform(&self, t: &Tool, args: &BTreeMap<String, String>) -> Result<(bool, String), String> {
         // Two versions, written apart. Where they differ, at least one is wrong and nobody knows which.
-        if let Some(twin) = &t.twin {
+        if let Some(twin) = t.twin.as_ref().filter(|_| !t.alone) {
             let one = Tool { twin: None, ..t.clone() };
             let two = Tool { body: Body::Python(twin.clone()), ..one.clone() };
             let ((ok, a), (ok2, b)) = (self.perform(&one, args)?, self.perform(&two, args)?);

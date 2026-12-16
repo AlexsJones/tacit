@@ -47,7 +47,7 @@ pub struct Point { pub name: String, pub ty: Option<Ty>, pub says: Vec<Part>, pu
 pub enum Body { Run(Vec<Part>), Replace(String, String, String), Write(String, String), /** code that only looks; its parameters arrive as sys.argv[1:] */ Python(String) }
 /// `changes` is the whole of what it may alter. Everything else is read-only to it, and it has no network.
 #[derive(Clone, Debug)]
-pub struct Tool { pub name: String, pub params: Vec<(String, Ty)>, pub says: String, pub changes: Vec<String>, pub approval: bool, pub body: Body, /** a second version, written without seeing the first; they must always agree */ pub twin: Option<String>, pub line: usize }
+pub struct Tool { pub name: String, pub params: Vec<(String, Ty)>, pub says: String, pub changes: Vec<String>, pub approval: bool, pub body: Body, /** a second version, written without seeing the first; they must always agree */ pub twin: Option<String>, /** written by one author. Nothing vouches for it but the outcome, measured on people's cases */ pub alone: bool, pub line: usize }
 impl Tool {
     /// It can be called inside a check: it only looks, and needs nobody's approval.
     pub fn looks(&self) -> bool { self.changes.is_empty() && !self.approval && matches!(self.body, Body::Run(_) | Body::Python(_)) && !BUILTIN.contains(&self.name.as_str()) }
@@ -136,15 +136,18 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
     Ok(out)
 }
 
+/// `{name}` stands for a value. `\{` is an ordinary brace, so text may hold code.
 fn parts(s: &str) -> Vec<Part> {
-    let (mut out, mut rest) = (vec![], s);
-    while let Some(a) = rest.find('{') {
-        let Some(z) = rest[a..].find('}') else { break };
-        if a > 0 { out.push(Part::Lit(rest[..a].into())) }
-        out.push(Part::Ref(rest[a + 1..a + z].trim().into()));
-        rest = &rest[a + z + 1..];
+    let (mut out, mut lit, mut rest) = (vec![], String::new(), s);
+    while let Some(c) = rest.chars().next() {
+        if rest.starts_with("\\{") || rest.starts_with("\\}") { lit.push_str(&rest[1..2]); rest = &rest[2..]; continue }
+        if let (true, Some(z)) = (c == '{', rest.find('}')) {
+            if !lit.is_empty() { out.push(Part::Lit(std::mem::take(&mut lit))) }
+            out.push(Part::Ref(rest[1..z].trim().into())); rest = &rest[z + 1..]; continue
+        }
+        lit.push(c); rest = &rest[c.len_utf8()..];
     }
-    if !rest.is_empty() { out.push(Part::Lit(rest.into())) }
+    if !lit.is_empty() { out.push(Part::Lit(lit)) }
     out
 }
 
@@ -278,8 +281,9 @@ impl P<'_> {
             let b = match f.as_str() { "replace" => { self.want(",")?; Body::Replace(path, a, self.id()?) } "write" => Body::Write(path, a), _ => return Err(format!("line {l}: a tool is a command in quotes, replace(\"file\", old, new) or write(\"file\", text)")) };
             self.want(")")?; b
         };
-        let twin = if matches!(body, Body::Python(_)) && self.eat("agrees") { self.want("python")?; Some(self.str()?) } else { None };
-        Ok(Tool { name, params, says, changes, approval, body, twin, line })
+        let alone = matches!(body, Body::Python(_)) && self.eat("alone");
+        let twin = if let (true, Body::Python(c)) = (alone, &body) { Some(c.clone()) } else if matches!(body, Body::Python(_)) && self.eat("agrees") { self.want("python")?; Some(self.str()?) } else { None };
+        Ok(Tool { name, params, says, changes, approval, body, twin, alone, line })
     }
 }
 /// Add a waypoint that has to be reached before another. Nothing already there is removed or weakened.
@@ -350,7 +354,7 @@ pub fn parse_check(s: &str) -> Result<Check, String> {
 // --- the text view of a program ---
 fn quoted(l: &str) -> String { format!("\"{}\"", l.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\t', "\\t")) }
 fn quote(p: &[Part]) -> String {
-    let s: String = p.iter().map(|x| match x { Part::Lit(l) => { let q = quoted(l); q[1..q.len() - 1].to_string() } Part::Ref(r) => format!("{{{r}}}") }).collect();
+    let s: String = p.iter().map(|x| match x { Part::Lit(l) => { let q = quoted(l); q[1..q.len() - 1].replace('{', "\\{") } Part::Ref(r) => format!("{{{r}}}") }).collect();
     format!("\"{s}\"")
 }
 pub fn show_expr(e: &Expr) -> String {
@@ -367,10 +371,10 @@ pub fn show_point(p: &Point) -> String {
         if p.checks.is_empty() { String::new() } else { format!(" requires {}", p.checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join(", ")) })
 }
 pub fn show_tool(t: &Tool) -> String {
-    let lit = |s: &str| quote(&[Part::Lit(s.into())]);
+    let lit = quoted;
     format!("tool {}({}) {}{}{} = {}{}\n", t.name, t.params.iter().map(|(n, t)| format!("{n}: {t}")).collect::<Vec<_>>().join(", "), lit(&t.says),
         if t.changes.is_empty() { String::new() } else { format!(" changes {}", t.changes.iter().map(|c| lit(c)).collect::<Vec<_>>().join(", ")) }, if t.approval { " needs approval" } else { "" },
-        match &t.body { Body::Run(p) => quote(p), Body::Python(c) => format!("python {}", lit(c)), Body::Replace(f, a, b) => format!("replace({}, {a}, {b})", lit(f)), Body::Write(f, a) => format!("write({}, {a})", lit(f)) }, t.twin.as_ref().map_or(String::new(), |c| format!(" agrees python {}", lit(c))))
+        match &t.body { Body::Run(p) => quote(p), Body::Python(c) => format!("python {}", lit(c)), Body::Replace(f, a, b) => format!("replace({}, {a}, {b})", lit(f)), Body::Write(f, a) => format!("write({}, {a})", lit(f)) }, if t.alone { " alone".into() } else { t.twin.as_ref().map_or(String::new(), |c| format!(" agrees python {}", lit(c))) })
 }
 /// Tools, contexts and agents only: tests and goals are not part of what evolves.
 pub fn show(p: &Program) -> String {
@@ -424,6 +428,9 @@ mod reading {
     /// What is printed reads back as the same program, whatever characters are in it.
     #[test]
     fn awkward_text_survives_being_printed() {
+        // A brace that is not a value: code in a question, beside a real value.
+        let src = "context C { a: Text = \"x\" }\nagent g(c: C) { reach w within 2 { waypoint w: Text \"Use d = \\{'k': 1\\} and c:\\\\dir on {c.a} \\{\" requires w != \"\" } }";
+        let p = parse(src).unwrap(); let once = show(&p); assert_eq!(show(&parse(&once).unwrap()), once, "{once}"); assert!(once.contains("\\{'k': 1}") && once.contains("{c.a}"), "{once}");
         let odd = "tab\there \\d \\\\ quote\\\" newline\\n";
         let p = parse(&format!("context C {{ a: Text = file(\"a.txt\") }}\nagent g(c: C) {{ let x: \"{odd}\" | \"b\" = ask \"{odd}\" commit x requires contains(c.a, \"{odd}\") }}")).unwrap();
         let q = parse(&show(&p)).unwrap();
