@@ -357,7 +357,7 @@ const SCENE_DISPLAY = PAGE_DISPLAY
   if (ga <= 0.0) return acc;
   float gd = length((tp - g.xy) * vec2(1.0, 1.35)) / g.z;
   float fl = (1.0 - smoothstep(0.75, 1.0, gd + 0.08 * vh(tp * 0.9))) * ga;
-  acc = vec4(vec3(0.96, 0.76, 0.36) * fl * 0.85, fl * 0.85) + acc * (1.0 - fl * 0.85);
+  acc = vec4(vec3(0.07, 0.25, 0.50) * fl * 0.85, fl * 0.85) + acc * (1.0 - fl * 0.85);
   float e = fl * 0.25 * smoothstep(0.55, 1.0, gd);
   return vec4(vec3(0.62, 0.52, 0.36) * e, e) + acc * (1.0 - e);
 }
