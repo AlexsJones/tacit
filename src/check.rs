@@ -47,7 +47,7 @@ impl Scope {
                 if f == "printed" {
                     let Some((x, names)) = a.split_last().filter(|(_, n)| !n.is_empty()) else { return Err(("E-TYPE", "`printed` takes one or more tool names in quotes, then a value".into())) };
                     for n in names { match n {
-                        Expr::Str(p) if matches!(&p[..], [Part::Lit(t)] if self.tools.contains(t)) => {}
+                        Expr::Str(p) if matches!(&p[..], [Part::Lit(t)] if self.tools.contains(t) || t == "word") => {}
                         n => return Err(("E-NAME", format!("no tool {}", show_expr(n)))),
                     } }
                     self.infer(x, None)?;

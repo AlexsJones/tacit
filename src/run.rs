@@ -33,7 +33,7 @@ pub struct Rt<'a> {
     /** fields to look at again when the world changes */ pub watched: Vec<(String, Expr)>,
     /** everything the model was ever sent, kept for tests */ #[cfg(test)] pub shown: Vec<Value>,
     /** what tools called inside checks said, for the files as they were */ looked: BTreeMap<String, (bool, String)>,
-    /** what the driver gave each call it made */ pub given: BTreeMap<String, String>,
+    /** what the driver gave each call it made */ pub given: BTreeMap<String, String>, /** calls that failed */ pub flops: Vec<String>, /** words it added to the language */ pub coined: Vec<String>,
     traced: bool, /** the rules this recording was made under; old ones keep theirs */ pub kernel: u64, /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
     agent: &'a Agent, model: Model, policy: Policy, plan: Value,
     pub msgs: Vec<Value>, pub now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
@@ -42,9 +42,10 @@ pub struct Rt<'a> {
     /// What decided that the current code runs at all.
     pub control: Vec<Deps>,
 }
+/// 4: what a tool printed when it failed is not evidence either.
 /// 3: a value the driver typed into a tool is not evidence that the tool found it.
 /// 2: a turn's fingerprint covers the tools on offer, and an action's record covers what the tool really does.
-pub const KERNEL: u64 = 3;
+pub const KERNEL: u64 = 4;
 const SMALL: usize = 200;
 const PAGE: usize = 80;
 const HITS: usize = 25;
@@ -59,7 +60,7 @@ pub fn grep(t: &str, pat: &str) -> Vec<String> {
 
 impl<'a> Rt<'a> {
     pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, world: World, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
-        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), #[cfg(test)] shown: vec![], looked: BTreeMap::new(), given: BTreeMap::new(), kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
+        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), #[cfg(test)] shown: vec![], looked: BTreeMap::new(), given: BTreeMap::new(), flops: vec![], coined: vec![], kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
             now: Mark::default(), marks: BTreeMap::new(), asks: 0, after, tainted: BTreeMap::new(), control: vec![] };
         for f in &p.contexts.iter().find(|c| c.name == agent.ctx).ok_or("no such context")?.fields {
             let name = format!("{}.{}", agent.param, f.name);
@@ -110,13 +111,18 @@ impl<'a> Rt<'a> {
         for ((n, _), x) in t.params.iter().zip(a) { let (v, d) = self.eval(x)?; args.insert(n.clone(), v.to_string()); deps.extend(d) }
         Ok((hash(&json!([t.name, args, self.world.now])), args, deps))
     }
+    /// Is this what one of these tools printed? `"word"` stands for any tool with two versions that agree.
+    fn came_from(&self, cell: &str, by: &[String]) -> bool {
+        let Some((tool, _)) = cell.split_once('#') else { return false };
+        by.iter().any(|b| b == tool || b == "word" && self.tools.iter().any(|t| t.twin.is_some() && t.name == tool))
+    }
     /// Would this have counted if the driver had not put the value there itself?
     fn echoed(&self, e: &Expr) -> Result<bool, String> {
         let Expr::Call(f, a) = e else { return Ok(false) };
         if f != "printed" || self.kernel < 3 { return Ok(false) }
         let v: Vec<String> = a.iter().map(|x| Ok(self.eval(x)?.0.to_string())).collect::<Result<_, String>>()?;
         let Some((want, by)) = v.split_last() else { return Ok(false) };
-        Ok(self.cells.iter().any(|c| by.iter().any(|t| c.name.starts_with(&format!("{t}#"))) && says(&c.val.to_string(), want)))
+        Ok(self.cells.iter().any(|c| self.came_from(&c.name, by) && !(self.kernel >= 4 && self.flops.contains(&c.name)) && says(&c.val.to_string(), want)))
     }
     /// The only thing that decides whether an answer is accepted or a waypoint reached.
     pub fn verdict(&mut self, name: &str, checks: &[Check], told: bool) -> Result<Verdict, String> {
@@ -192,7 +198,7 @@ impl<'a> Rt<'a> {
                     "mentions" => Val::B(!v[1].is_empty() && v[0].split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_')).any(|w| w == v[1])),
                     "like" => Val::B(like(&v[0], &v[1])),
                     // Did that tool, in this run, really print this?
-                    "printed" => { let (want, by) = v.split_last().ok_or("printed needs a value")?; let want = want.trim(); Val::B(!want.is_empty() && self.cells.iter().any(|c| by.iter().any(|t| c.name.starts_with(&format!("{t}#"))) && says(&c.val.to_string(), want) && !(self.kernel >= 3 && self.given.get(&c.name).is_some_and(|g| says(g, want))))) }
+                    "printed" => { let (want, by) = v.split_last().ok_or("printed needs a value")?; let want = want.trim(); Val::B(!want.is_empty() && self.cells.iter().any(|c| self.came_from(&c.name, by) && !(self.kernel >= 4 && self.flops.contains(&c.name)) && says(&c.val.to_string(), want) && !(self.kernel >= 3 && self.given.get(&c.name).is_some_and(|g| says(g, want))))) }
                     "words" => Val::L(words(&v[0])),
                     "rows" => Val::L(v[0].lines().filter(|l| !l.trim().is_empty()).map(String::from).collect()),
                     "first" => Val::S(v[0].lines().next().unwrap_or("").into()),
@@ -509,7 +515,7 @@ impl<'a> Rt<'a> {
                     self.decided(&deps, &[then, other])?;
                     if stopped { return Ok(true) }
                 }
-                Kind::Reach { goal, within, grafts, points } => self.reach(goal, *within, *grafts, points)?,
+                Kind::Reach { goal, within, grafts, coins, points } => self.reach(goal, *within, *grafts, *coins, points)?,
                 Kind::Stop => return Ok(true),
                 Kind::Yield(_) => return Err("`yield` outside `settle`".into()),
             }

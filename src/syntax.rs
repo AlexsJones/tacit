@@ -37,7 +37,8 @@ pub enum Kind {
     Stop,
     /// Free movement: inference picks the way, the program decides arrival.
     /// `grafts` is how many waypoints the program may add to itself while it runs.
-    Reach { goal: String, within: u32, grafts: u32, points: Vec<Point> },
+    /// `coins` is how many words it may add to the language while it runs.
+    Reach { goal: String, within: u32, grafts: u32, coins: u32, points: Vec<Point> },
 }
 /// Somewhere a run can verifiably get to. With a type it holds an answer; without one it is a state of the world.
 #[derive(Clone, Debug)]
@@ -46,13 +47,13 @@ pub struct Point { pub name: String, pub ty: Option<Ty>, pub says: Vec<Part>, pu
 pub enum Body { Run(Vec<Part>), Replace(String, String, String), Write(String, String), /** code that only looks; its parameters arrive as sys.argv[1:] */ Python(String) }
 /// `changes` is the whole of what it may alter. Everything else is read-only to it, and it has no network.
 #[derive(Clone, Debug)]
-pub struct Tool { pub name: String, pub params: Vec<(String, Ty)>, pub says: String, pub changes: Vec<String>, pub approval: bool, pub body: Body, pub line: usize }
+pub struct Tool { pub name: String, pub params: Vec<(String, Ty)>, pub says: String, pub changes: Vec<String>, pub approval: bool, pub body: Body, /** a second version, written without seeing the first; they must always agree */ pub twin: Option<String>, pub line: usize }
 impl Tool {
     /// It can be called inside a check: it only looks, and needs nobody's approval.
     pub fn looks(&self) -> bool { self.changes.is_empty() && !self.approval && matches!(self.body, Body::Run(_) | Body::Python(_)) && !BUILTIN.contains(&self.name.as_str()) }
 }
 /// Names with a fixed meaning. No tool can take one over.
-pub const BUILTIN: [&str; 16] = ["file", "grep", "first", "last", "words", "rows", "contains", "mentions", "like", "lines", "printed", "asked", "committed", "attempts", "settled", "commits"];
+pub const BUILTIN: [&str; 22] = ["word", "coin", "lay", "start", "answer", "none", "file", "grep", "first", "last", "words", "rows", "contains", "mentions", "like", "lines", "printed", "asked", "committed", "attempts", "settled", "commits"];
 #[derive(Clone, Debug)]
 pub struct Stmt { pub line: usize, pub kind: Kind }
 #[derive(Clone, Debug)]
@@ -233,10 +234,10 @@ impl P<'_> {
         } else if self.eat("yield") { Kind::Yield(self.expr()?) }
         else if self.eat("stop") { Kind::Stop }
         else if self.eat("reach") {
-            let goal = self.id()?; self.want("within")?; let within = self.int()? as u32; let grafts = if self.eat("grafts") { self.int()? as u32 } else { 0 }; self.want("{")?;
+            let goal = self.id()?; self.want("within")?; let within = self.int()? as u32; let grafts = if self.eat("grafts") { self.int()? as u32 } else { 0 }; let coins = if self.eat("coins") { self.int()? as u32 } else { 0 }; self.want("{")?;
             let mut points = vec![];
             while !self.eat("}") { points.push(self.point()?) }
-            Kind::Reach { goal, within, grafts, points }
+            Kind::Reach { goal, within, grafts, coins, points }
         }
         else { let cell = self.id()?; self.want("=")?; Kind::Set { cell, expr: self.expr()? } };
         Ok(Stmt { line, kind })
@@ -277,7 +278,8 @@ impl P<'_> {
             let b = match f.as_str() { "replace" => { self.want(",")?; Body::Replace(path, a, self.id()?) } "write" => Body::Write(path, a), _ => return Err(format!("line {l}: a tool is a command in quotes, replace(\"file\", old, new) or write(\"file\", text)")) };
             self.want(")")?; b
         };
-        Ok(Tool { name, params, says, changes, approval, body, line })
+        let twin = if matches!(body, Body::Python(_)) && self.eat("agrees") { self.want("python")?; Some(self.str()?) } else { None };
+        Ok(Tool { name, params, says, changes, approval, body, twin, line })
     }
 }
 /// Add a waypoint that has to be reached before another. Nothing already there is removed or weakened.
@@ -366,9 +368,9 @@ pub fn show_point(p: &Point) -> String {
 }
 pub fn show_tool(t: &Tool) -> String {
     let lit = |s: &str| quote(&[Part::Lit(s.into())]);
-    format!("tool {}({}) {}{}{} = {}\n", t.name, t.params.iter().map(|(n, t)| format!("{n}: {t}")).collect::<Vec<_>>().join(", "), lit(&t.says),
+    format!("tool {}({}) {}{}{} = {}{}\n", t.name, t.params.iter().map(|(n, t)| format!("{n}: {t}")).collect::<Vec<_>>().join(", "), lit(&t.says),
         if t.changes.is_empty() { String::new() } else { format!(" changes {}", t.changes.iter().map(|c| lit(c)).collect::<Vec<_>>().join(", ")) }, if t.approval { " needs approval" } else { "" },
-        match &t.body { Body::Run(p) => quote(p), Body::Python(c) => format!("python {}", lit(c)), Body::Replace(f, a, b) => format!("replace({}, {a}, {b})", lit(f)), Body::Write(f, a) => format!("write({}, {a})", lit(f)) })
+        match &t.body { Body::Run(p) => quote(p), Body::Python(c) => format!("python {}", lit(c)), Body::Replace(f, a, b) => format!("replace({}, {a}, {b})", lit(f)), Body::Write(f, a) => format!("write({}, {a})", lit(f)) }, t.twin.as_ref().map_or(String::new(), |c| format!(" agrees python {}", lit(c))))
 }
 /// Tools, contexts and agents only: tests and goals are not part of what evolves.
 pub fn show(p: &Program) -> String {
@@ -400,7 +402,7 @@ fn show_block(b: &[Stmt], depth: usize, o: &mut String) {
             }
             Kind::Yield(e) => *o += &format!("yield {}\n", show_expr(e)),
             Kind::Stop => *o += "stop\n",
-            Kind::Reach { goal, within, grafts, points } => { *o += &format!("reach {goal} within {within}{} {{\n", if *grafts > 0 { format!(" grafts {grafts}") } else { String::new() }); for p in points { *o += &format!("{pad}    {}\n", show_point(p)) } *o += &format!("{pad}}}\n") }
+            Kind::Reach { goal, within, grafts, coins, points } => { *o += &format!("reach {goal} within {within}{}{} {{\n", if *grafts > 0 { format!(" grafts {grafts}") } else { String::new() }, if *coins > 0 { format!(" coins {coins}") } else { String::new() }); for p in points { *o += &format!("{pad}    {}\n", show_point(p)) } *o += &format!("{pad}}}\n") }
         }
     }
 }

@@ -8,6 +8,7 @@ pub struct World { pub kernel: u64, pub dir: PathBuf, temp: bool, live: bool, pa
     /** what each altered file now holds */ pub now: BTreeMap<String, String>, /** and what it held before the run touched it */ first: BTreeMap<String, String> }
 pub struct Did { /** it was not allowed, so nothing ran */ pub barred: bool, pub ok: bool, pub output: String, pub wrote: BTreeMap<String, String>, pub event: Value }
 const KEEP: usize = 20_000;
+pub const DISAGREE: &str = "The two versions of this word do not agree, so its answer cannot be trusted.";
 
 impl Drop for World { fn drop(&mut self) { if self.temp { let _ = std::fs::remove_dir_all(&self.dir); } } }
 
@@ -85,6 +86,14 @@ impl World {
     }
     fn files(&self, t: &Tool) -> BTreeMap<String, String> { t.changes.iter().map(|f| (f.clone(), std::fs::read_to_string(self.dir.join(f)).unwrap_or_default())).collect() }
     fn perform(&self, t: &Tool, args: &BTreeMap<String, String>) -> Result<(bool, String), String> {
+        // Two versions, written apart. Where they differ, at least one is wrong and nobody knows which.
+        if let Some(twin) = &t.twin {
+            let one = Tool { twin: None, ..t.clone() };
+            let two = Tool { body: Body::Python(twin.clone()), ..one.clone() };
+            let ((ok, a), (ok2, b)) = (self.perform(&one, args)?, self.perform(&two, args)?);
+            let short = |s: &str| if s.chars().count() > 600 { s.chars().take(600).collect::<String>() + " ..." } else if s.is_empty() { "(nothing)".into() } else { s.to_string() };
+            return Ok(if ok && ok2 && a == b { (true, a) } else if !ok && !ok2 { (false, format!("Both versions failed. The first said:\n{}", short(&a))) } else { (false, format!("{DISAGREE}\nThe first {}:\n{}\nThe second {}:\n{}", if ok { "printed" } else { "failed" }, short(&a), if ok2 { "printed" } else { "failed" }, short(&b))) });
+        }
         let put = |f: &str, s: String| std::fs::write(self.dir.join(f), s).map_err(|e| format!("{f}: {e}"));
         match &t.body {
             Body::Write(f, a) => { put(f, args[a].clone())?; Ok((true, format!("{f} written"))) }
