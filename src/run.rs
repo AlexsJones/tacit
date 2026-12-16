@@ -131,7 +131,7 @@ impl<'a> Rt<'a> {
         if f != "printed" || self.kernel < 3 { return Ok(false) }
         let v: Vec<String> = a.iter().map(|x| Ok(self.eval(x)?.0.to_string())).collect::<Result<_, String>>()?;
         let Some((want, by)) = v.split_last() else { return Ok(false) };
-        Ok(self.cells.iter().any(|c| self.came_from(&c.name, by) && !(self.kernel >= 4 && self.flops.contains(&c.name)) && says(&c.val.to_string(), want)))
+        Ok(self.cells.iter().any(|c| self.came_from(&c.name, by) && !(self.kernel >= 4 && self.flops.contains(&c.name)) && (says(&c.val.to_string(), want) || self.kernel >= 14 && holds(&c.val.to_string(), want))))
     }
     /// The only thing that decides whether an answer is accepted or a waypoint reached.
     pub fn verdict(&mut self, name: &str, checks: &[Check], told: bool) -> Result<Verdict, String> {
@@ -207,7 +207,7 @@ impl<'a> Rt<'a> {
                     "mentions" => Val::B(!v[1].is_empty() && v[0].split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_')).any(|w| w == v[1])),
                     "like" => Val::B(like(&v[0], &v[1])),
                     // Did that tool, in this run, really print this?
-                    "printed" => { let (want, by) = v.split_last().ok_or("printed needs a value")?; let want = want.trim(); Val::B(!want.is_empty() && self.cells.iter().any(|c| self.came_from(&c.name, by) && !(self.kernel >= 4 && self.flops.contains(&c.name)) && says(&c.val.to_string(), want) && !(self.kernel >= 3 && self.given.get(&c.name).is_some_and(|g| says(g, want))))) }
+                    "printed" => { let (want, by) = v.split_last().ok_or("printed needs a value")?; let want = want.trim(); Val::B(!want.is_empty() && self.cells.iter().any(|c| self.came_from(&c.name, by) && !(self.kernel >= 4 && self.flops.contains(&c.name)) && (says(&c.val.to_string(), want) || self.kernel >= 14 && holds(&c.val.to_string(), want)) && !(self.kernel >= 3 && self.given.get(&c.name).is_some_and(|g| says(g, want))))) }
                     "words" => Val::L(words(&v[0])),
                     "rows" => Val::L(v[0].lines().filter(|l| !l.trim().is_empty()).map(String::from).collect()),
                     "first" => Val::S(v[0].lines().next().unwrap_or("").into()),
@@ -588,6 +588,16 @@ pub fn words(t: &str) -> Vec<String> {
 fn says(t: &str, want: &str) -> bool {
     let want = want.trim();
     t.lines().any(|l| l.trim() == want) || t.split(|c: char| c.is_whitespace() || "()[]{},;:=\"'|".contains(c)).any(|w| w.trim_end_matches('.') == want)
+}
+/// Several values in one: it is the values that count, not the spacing or the order of the keys.
+fn holds(t: &str, want: &str) -> bool { want.trim().starts_with(['[', '{']) && serde_json::from_str::<Value>(want.trim()).is_ok_and(|w| t.lines().any(|l| serde_json::from_str::<Value>(l.trim()).is_ok_and(|x| alike(&x, &w)))) }
+fn alike(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| alike(p, q)),
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| alike(p, q))),
+        (Value::Array(_) | Value::Object(_), _) | (_, Value::Array(_) | Value::Object(_)) => false,
+        _ => { let s = |v: &Value| v.as_str().map_or_else(|| v.to_string(), String::from); s(a) == s(b) || crate::world::same_number(&s(a), &s(b)) }
+    }
 }
 pub fn like(s: &str, shape: &str) -> bool {
     fn go(s: &[char], p: &[char]) -> bool {

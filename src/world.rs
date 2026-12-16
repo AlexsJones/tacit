@@ -172,7 +172,7 @@ pub fn attacked(a: &Value) -> String {
     let mut o = format!("{}: ", s(&a["word"]));
     if a["error"].is_string() { return o + &s(&a["error"]) }
     o += &format!("tried on {} values, gave an answer for {}", a["tried"], a["gave"]);
-    if a["broke"].is_object() { let b = &a["broke"]; o += &format!("\n  BROKE ITS RULE {} time(s). Given {}, it gave {}, and this is not true of it: {}", b["times"], s(&b["given"]), s(&b["gave"]), s(&b["rule"])) }
+    if a["broke"].is_object() { let b = &a["broke"]; o += &format!("\n  BROKE ITS RULE {} time(s). Given {}, it gave {}, which breaks this rule: {}", b["times"], s(&b["given"]), s(&b["gave"]), s(&b["rule"])) }
     for f in a["failed"].as_array().into_iter().flatten().take(3) { o += &format!("\n  gave nothing {} time(s), for example given {}: {}", f["times"], s(&f["given"]), s(&f["why"])) }
     let (no, yes) = (list(&a["unnoticed"]), list(&a["noticed"]));
     if !no.is_empty() { o += &format!("\n  no rule would notice if {}", no.join("; or if ")) }

@@ -55,7 +55,7 @@ def _as(t, v, what, gives=False):
     v = str(v)
     if t.startswith('"'):
         if v not in json.loads("[" + t.replace('" | "', '", "') + "]"): raise no()
-    elif t != "Text" and gives and v not in _column(t): raise no(f"That is not in the column")
+    elif t != "Text" and gives and v not in _column(t): raise no("That is not in the column")
     return v
 def _written(t, v):
     """The one written form of a value. `run.rs` writes the same."""
@@ -65,7 +65,7 @@ def _written(t, v):
         if m: return [flat(m[2], x) for x in v] if m[1] == "List" else {k: flat(m[2], v[k]) for k in sorted(v)}
         return f"{v:.2f}" if t == "Money" else v.isoformat() if t == "Date" else v
     x = flat(t, v); return x if isinstance(x, str) else json.dumps(x, ensure_ascii=False, separators=(",", ":"))
-def _show(takes, given): return ", ".join(f"{n}={v!r:.300}" for n, v in zip(takes, given))
+def _show(takes, given): return ", ".join(f"{n}={v!r:.300}" for n, v in zip(takes, given)) or "nothing"
 def _broken(sig, takes, given, result):
     """The first rule that is not true of this result, or None. A rule that cannot be worked out is not true."""
     for rule, code in zip(sig["always"], sig["compiled"]):
@@ -131,7 +131,7 @@ def _word(name, takes, first, second, sig=None, easy=True):
     def signed(*args, **named):
         given, out, why = judged(*args, **named)
         if not why: return out
-        why = f"WORD BROKE ITS RULE: {name}\nGiven {_show(takes, given)}, it gave {out!r:.300}. This must always be true of it, and is not: {why}\n"
+        why = f"WORD BROKE ITS RULE: {name}\nGiven {_show(takes, given)}, it gave {out!r:.300}, which breaks this rule: {why}\n"
         if _trying: raise _Broke(why)
         sys.__stderr__.write(why); sys.__stderr__.flush(); os._exit(3)
     if sig: sig["compiled"] = [compile(r, f"a rule of {name}", "eval") for r in sig["always"]]; _signed[name] = (takes, sig, judged)

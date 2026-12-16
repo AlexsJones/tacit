@@ -72,14 +72,17 @@ def lit(s, holes=False): s = s.replace("\\", "\\\\").replace('"', '\\"').replace
 def show(L):
     """The goal, its check, the files and the step limit belong to people. No author can reach them from here."""
     w = [x["name"] for x in L["words"]]; using = " using " + ", ".join(["python", *w]); s = PYTHON
-    for x in L["words"]: s += f'tool {x["name"]}({", ".join(p + ": Text" for p in x["takes"])}) {lit(described(x), True)} = python {lit(x["code"] + ALONE.replace("{}", x["name"]))} alone\n'
+    for x in L["words"]:
+        if x.get("signature"): s += f'tool {x["signature"]} {lit(described(x), True)}' + (" always " + ", ".join(map(lit, x["always"])) if x["always"] else "") + f' = python {lit(x["code"])} alone\n'
+        else: s += f'tool {x["name"]}({", ".join(p + ": Text" for p in x["takes"])}) {lit(described(x), True)} = python {lit(x["code"] + ALONE.replace("{}", x["name"]))} alone\n'   # from before words had signatures
     s += "context Books {\n" + FILES + "}\nagent solve(b: Books) {\n    reach balances within " + str(STEPS) + " {\n"
-    for p in L["points"]: s += f'        waypoint {p["name"]}: Text {lit(p["ask"], True)}' + (f' after {", ".join(p["after"])}' if p["after"] else "") + using + f' requires {", ".join(p["checks"])}\n'
+    for p in L["points"]: s += f'        waypoint {p["name"]}: {p.get("type") or "Text"} {lit(p["ask"], True)}' + (f' after {", ".join(p["after"])}' if p["after"] else "") + using + (f' by {p["by"]}' if p.get("by") else "") + f' requires {", ".join(p["checks"])}\n'
     ask = RULES + (f"\n\nNotes from agents who did this before you, on other books:\n{L['notes']}" if L["notes"] else "")
     after = [p["name"] for p in L["points"]]
     return s + f"        waypoint balances: Text {lit(ask, True)}" + (f' after {", ".join(after)}' if after else "") + using + ' requires printed("python", "word", balances)\n    }\n}\n'
 def parts(L): return [("waypoint", p["name"]) for p in L["points"]] + [("word", w["name"]) for w in L["words"]]
 def calls(code): return set(re.findall(r"\bwords\.(\w+)", code))
+def given(by): return set(re.findall(r"(?<![\w.\"])[a-z]\w*\b(?!\.)", re.sub(r'"[^"]*"', '""', by or "")))   # the word that answers a waypoint, and the waypoints it is given
 def leaves_with(L, name):
     """A part, and everything that cannot work without it."""
     gone = {name}
@@ -94,12 +97,12 @@ def needs(L, names):
         more = set()
         for n in have:
             if n in W: more |= calls(W[n]["code"]) & W.keys()
-            if n in P: more |= {m for m in (*W, *P) if any(re.search(rf"\b{m}\b", c) for c in P[n]["checks"])}
+            if n in P: more |= {m for m in (*W, *P) if m != n and (any(re.search(rf"\b{m}\b", c) for c in P[n]["checks"]) or m in given(P[n].get("by")))}
         if more <= have: return have
         have |= more
 def keep(L, names):
-    """The same language with only these parts."""
-    return {"points": [{**p, "after": [a for a in p["after"] if a in names]} for p in L["points"] if p["name"] in names], "words": [w for w in L["words"] if w["name"] in names], "notes": L["notes"]}
+    """The same language with only these parts. A waypoint whose word is gone is asked again, not lost."""
+    return {"points": [{**p, "after": [a for a in p["after"] if a in names], **({"by": p["by"] if given(p["by"]) <= set(names) else ""} if p.get("by") else {})} for p in L["points"] if p["name"] in names], "words": [w for w in L["words"] if w["name"] in names], "notes": L["notes"]}
 def without(L, names): gone = set().union(*(leaves_with(L, n) for n in names)); return keep(L, {n for _, n in parts(L)} - gone)
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}$"); TAKEN = {"python", "balances", "word", "words", "answer", "open", "search", "printed", "file", "b"}
 def function(n, code):
@@ -111,8 +114,18 @@ def function(n, code):
     if not all(isinstance(x, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.Assign, ast.AnnAssign)) or isinstance(x, ast.Expr) and isinstance(x.value, ast.Constant) for x in body): raise ValueError(f"outside its functions, the code of `{n}` may only import and set names. It must not run anything by itself")
     if f.args.vararg or f.args.kwarg or f.args.kwonlyargs: raise ValueError(f"`{n}` must take plain values, without * or **")
     return [a.arg for a in f.args.posonlyargs + f.args.args]
-def change(L, edits, arm, d=None):
-    """A new version, or why not. New words are run on their examples, in the folder `d`."""
+SIGN = re.compile(r"\s*(\w+)\s*\((.*)\)\s*->\s*(.+?)\s*$", re.S); tried = {}
+def attack(L, x, d):
+    """Every promise a word makes, tried on many awkward values from the books the author was shown. No model."""
+    f = f"{OUT}/tmp/{hashlib.sha256(show(L).encode()).hexdigest()[:16]}.tac"; k = (hashlib.sha256(show(keep(L, needs(L, [x["name"]]))).encode()).hexdigest(), x["name"], d)
+    if k not in tried:
+        put(f, show(L)); p = tacit("attack", f, x["name"], "--data", d, "--start", json.dumps([x["example"]] if x["takes"] else []), "--tries", "250", "--json")
+        try: tried[k] = json.loads(p.stdout.strip().splitlines()[-1])[0]
+        except (ValueError, IndexError): tried[k] = {"error": clip(p.stdout + p.stderr, 600)}
+    return tried[k]
+def change(L, edits, arm, d=None, tell=None):
+    """A new version, or why not. New words are run on their examples in the first folder of `d`, and attacked in all of them. What an author should think about goes into `tell`."""
+    d = [d] if isinstance(d, str) else d or [book("sample", 0, {"kinds": 3, "size": 26})]
     L = json.loads(json.dumps(L))
     if not edits: raise ValueError("there are no edits")
     for e in edits:
@@ -133,13 +146,24 @@ def change(L, edits, arm, d=None):
             code = str(e.get("code") or "").strip("\n"); x = {"name": n, "says": str(e.get("says") or "").strip(), "code": code, "example": [str(v) for v in e.get("example") or []], "gives": "?"}
             if not x["says"] or not code.strip(): raise ValueError(f"the word `{n}` needs both `says` and `code`")
             x["takes"] = function(n, code)
+            m = SIGN.match(str(e.get("signature") or "")); x["signature"], x["always"] = "", [str(r).strip() for r in e.get("always") or [] if str(r).strip()]
+            if not m: raise ValueError(f"the word `{n}` needs a `signature`, like `{n}({', '.join(a + ': Text' for a in x['takes'])}) -> Text`")
+            if m[1] != n: raise ValueError(f"the signature of `{n}` is for `{m[1]}`")
+            named = re.findall(r"(\w+)\s*:", m[2])
+            if named != x["takes"]: raise ValueError(f"the signature of `{n}` takes ({', '.join(named)}), and its code takes ({', '.join(x['takes'])}). They must be the same, in the same order")
+            x["signature"] = f"{n}({' '.join(m[2].split())}) -> {' '.join(m[3].split())}"
+            for r in x["always"]:
+                try: compile(r, "rule", "eval")
+                except (SyntaxError, ValueError) as err: raise ValueError(f"the rule `{r}` of `{n}` is not a Python expression: {err}")
             if len(x["example"]) != len(x["takes"]): raise ValueError(f"`example` of `{n}` must have {len(x['takes'])} value(s), one for each of: {', '.join(x['takes']) or 'nothing'}")
             if any(not NAME.match(t) for t in x["takes"]): raise ValueError(f"`takes` of `{n}` must be plain lower case names")
             lost = calls(x["code"]) - {w["name"] for w in L["words"]} - {str(d.get("name")) for d in edits if isinstance(d, dict) and d.get("op") == "word"}
             if lost: raise ValueError(f"`{n}` uses words that do not exist: {', '.join(sorted(lost))}")
             key = "words"
         else:
-            x = {"name": n, "ask": str(e.get("ask") or "").strip(), "after": [str(a) for a in e.get("after") or []], "checks": [str(c) for c in e.get("checks") or []] or [f'printed("python", "word", {n})']}
+            x = {"name": n, "ask": str(e.get("ask") or "").strip(), "after": [str(a) for a in e.get("after") or []], "type": str(e.get("gives") or "Text").strip(), "by": str(e.get("by") or "").strip(), "checks": [str(c) for c in e.get("checks") or []] or [f'printed("python", "word", {n})']}
+            lost = given(x["by"]) - {o for _, o in parts(L)} - {str(d.get("name")) for d in edits if isinstance(d, dict)}
+            if lost: raise ValueError(f"`by` of `{n}` uses what does not exist: {', '.join(sorted(lost))}")
             if not x["ask"]: raise ValueError(f"the waypoint `{n}` needs an `ask`")
             key = "points"
         i = next((i for i, o in enumerate(L[key]) if o["name"] == n), None)
@@ -150,11 +174,19 @@ def change(L, edits, arm, d=None):
     if c.returncode: raise ValueError("it does not compile: " + re.sub(r"\S*/tmp/\w+\.tac:", "line ", c.stdout + c.stderr)[:900])
     new = {str(e.get("name")) for e in edits if e.get("op") == "word"}
     for x in [w for w in L["words"] if leaves_with(L, w["name"]) and needs(L, [w["name"]]) & new]:
-        p = tacit("call", f, "python", f"import words\nprint('IT GIVES ' + repr(words.{x['name']}(*{x['example']!r})))", "--data", d or book("sample", 0, {"kinds": 3, "size": 26})); out = p.stdout.strip()
+        p = tacit("call", f, "python", f"import words\nprint('IT GIVES ' + repr(words.{x['name']}(*{x['example']!r})))", "--data", d[0]); out = p.stdout.strip()
         if not out.startswith("IT GIVES ") and "\nIT GIVES " not in out: raise ValueError(f"`{x['name']}` failed on its example: {clip((out + ' ' + p.stderr).strip(), 900)}")
         x["gives"] = ("\n" + out).split("\nIT GIVES ", 1)[1]
         if x["gives"] == "None": raise ValueError(f"`{x['name']}` gave back None on its example. It must return its value, and not print it")
         x["gives"] = x["gives"] if len(x["gives"]) <= 240 else x["gives"][:240] + " ..."
+        if not x.get("signature"): continue
+        seen = [attack(L, x, b) for b in d]; bad = next((a for a in seen if a.get("error") or a.get("broke")), None)
+        if bad and bad.get("error"): raise ValueError(f"`{x['name']}` could not be tried: {bad['error']}")
+        if bad: b = bad["broke"]; raise ValueError(f"`{x['name']}` breaks its own promise. Given {b['given']}, it gave {b['gave']}, which breaks this: {b['rule']}. That happened {b['times']} time(s) in {bad['tried']}. Correct the code if the rule is right, or the rule if the code is right")
+        if tell is not None and x["name"] in new:
+            fails = sorted((f for a in seen for f in a["failed"]), key=lambda f: -f["times"])[:2]; missed = [w for w in seen[0]["unnoticed"] if all(w in a["unnoticed"] for a in seen)]
+            if fails: tell.append(f"`{x['name']}` gave nothing for some values it says it takes: " + "; ".join(f"given {f['given']}: {f['why']} ({f['times']} times)" for f in fails) + ".")
+            if missed: tell.append(f"If `{x['name']}` were wrong, none of its rules would notice if " + "; or if ".join(missed[:5]) + ".")
     return L
 def working(L, edits, arm, d):
     """The edits that can be used, each on top of the ones before it. One mistake should not cost an author everything else."""
@@ -219,15 +251,19 @@ def brief(rs): s = score(rs); return f"right {s[0]:4.0%}  balances right {s[1]:4
 ABOUT = {"tacit": '''You improve a language that other AI agents use to do a job. The language is a set of waypoints and words.
 - A WAYPOINT is something an agent has to reach on its way to the goal. It has a question (`ask`), which can also say how to go about it and what to watch out for, and checks the program makes before it accepts an answer. The goal, `balances`, is already there as the last waypoint, and you cannot change it. A waypoint of your own is worth having when it makes agents settle something they otherwise get wrong, or puts the work in a better order.
 - A WORD is a Python function that agents can call from their own Python, with `import words; words.name(...)`, or by name like a tool. It returns a value, and may read the files in the current folder. Words may use other words the same way. Standard library only.
+  It has a signature, such as `share(amount: Money, among: Count) -> List<Money>`, and rules that must ALWAYS be true of its result, such as `sum(result) == amount`. Both are checked every time it is used, and a word that breaks its promise is stopped, so agents can rely on what it gives. Before a word is accepted it is tried on hundreds of awkward values. Write the rules from the rules of the job, and not from your code: a good rule is one that a careless version of this word would break.
+- A waypoint can be answered `by` a word, such as `by: share_out(dates)`. Then it is worked out before any agent starts on it, and costs no steps. Agents are only asked if the word fails. That is the best end for a step you are sure of.
 Fresh agents, who remember nothing, will use your version on books that they and you have never seen, with other kinds of mess. They see the goal, the files, the waypoints and the words, and they have a Python tool and a limited number of steps. Only one thing counts: how often their final answer is completely right.
 Follow the rules of the job, and not only the cases in front of you. A word can be small, or do a whole part of the job: what counts is that agents get further in fewer steps. Remove what does not help: every waypoint costs steps, and so does every word that agents have to find out about. Look at what went wrong before you decide, and try your code on the real books with `try` before you send it.''',
 "notes": '''You improve the notes that other AI agents are given before they do a job. You may write anything that helps: advice, warnings, a method, code to copy.
 Fresh agents, who remember nothing, will read your notes and work on books that they and you have never seen, with other kinds of mess. They see the goal, the files and your notes, and they have a Python tool and a limited number of steps. Only one thing counts: how often their final answer is completely right.
 Follow the rules of the job, and not only the cases in front of you. Look at what went wrong before you decide, and try any code on the real books with `try` before you send it.'''}
 EDIT = {"tacit": {"type": "object", "properties": {"op": {"type": "string", "enum": ["word", "waypoint", "remove"], "description": "word or waypoint: add it, or replace the one with that name. remove: take it out"}, "name": {"type": "string"},
+    "signature": {"type": "string", "description": "word: NAME(value: TYPE, ...) -> TYPE. Types: Text, Int, Count (1 or more), Bool, Money (a Decimal of whole pennies), Date (a datetime.date), Table (a list of rows, each a dict of text), List<TYPE>, Map<TYPE> (a dict from text to TYPE), or a column written file.column: bank.reference is a value as it stands in that column of bank.csv, and as a result it must really be there"},
+    "always": {"type": "array", "items": {"type": "string"}, "description": "word: what must be true of `result` whatever it is given. Python expressions that use `result` and the values it takes, such as sum(result) == amount"},
     "says": {"type": "string", "description": "word: what it does, for an agent deciding whether to use it"}, "code": {"type": "string", "description": "word: Python that defines a function with the word's own name, with any imports and helpers it needs. It returns its value"},
     "example": {"type": "array", "items": {"type": "string"}, "description": "word: values to call it with, as text, one for each it takes. Needed whenever the function takes anything. It is run, and agents are shown what it really gave back"},
-    "ask": {"type": "string", "description": "waypoint: what has to be settled here"}, "after": {"type": "array", "items": {"type": "string"}, "description": "waypoint: waypoints that come first"},
+    "ask": {"type": "string", "description": "waypoint: what has to be settled here"}, "gives": {"type": "string", "description": "waypoint: the type of its answer, from the types above. Text if left out"}, "by": {"type": "string", "description": "waypoint: the word that answers it, with what it is given: earlier waypoints, b.period, b.customers, b.invoices, b.credits, b.bank or b.rates (the whole text of that file), or text in double quotes. Its result must be the type in `gives`. Leave it out to have agents asked"}, "after": {"type": "array", "items": {"type": "string"}, "description": "waypoint: waypoints that come first"},
     "checks": {"type": "array", "items": {"type": "string"}, "description": "waypoint: Tacit checks on the answer. Usually leave this out. The answer must then have been printed by Python or a word"}, "because": {"type": "string", "description": "what you saw that calls for this"}}, "required": ["op", "name", "because"]},
   "notes": {"type": "object", "properties": {"op": {"type": "string", "enum": ["notes"]}, "text": {"type": "string", "description": "the complete new notes"}, "because": {"type": "string", "description": "what you saw that calls for this"}}, "required": ["op", "text", "because"]}}
 def clip(s, n): s = str(s); return s if len(s) <= n else s[:n * 2 // 3] + f"\n… {len(s) - n} characters left out …\n" + s[-n // 3:]
@@ -236,7 +272,9 @@ def story(r):
     s = []
     for x in events(r["log"]):
         if x["event"] == "turn": a = x["args"]; s.append(f"> {'the answer' if x['tool'] == 'arrive_balances' else x['tool'].replace('arrive_', 'reached ')}: " + clip(a.get("code") or a.get("value") or json.dumps(a, ensure_ascii=False), 900))
-        if x["event"] == "act" and s: s.append("  printed: " + clip(x.get("output") or "(nothing)", 500))
+        if x["event"] == "arrive" and str(x["by"]).startswith("computed"): s.append(f"({x['name']} was {x['by'].replace('computed', 'worked out')}, with no step)"); continue
+        if x["event"] == "not computed": s.append(f"({x['by']} could not work out {x['name']}: {clip(x['why'], 300)})")
+        if x["event"] == "act" and s and s[-1].startswith("> "): s.append("  printed: " + clip(x.get("output") or "(nothing)", 500))
     end = {"right": "Its answer was completely right.", "stopped": "It ran out of steps before its answer was accepted.", "wrong": f"Its answer was wrong for: {', '.join(r['bad'])}."}[r["result"]]
     return f"BOOKS {os.path.basename(r['book'])}. {end}\n" + clip("\n".join(s), 9000)
 def files(d): return "\n".join(f"--- {n}\n" + clip(open(f"{d}/{n}").read().strip(), 4000) for n in sorted(os.listdir(d)) if os.path.isfile(f"{d}/{n}"))
@@ -249,6 +287,7 @@ def warmer(d, said):
         got[c] = int(m[-1].replace(",", "").replace(".", ""))
     bad = [c for c in want if got[c] != want[c]]
     return f"\n\nBALANCES RIGHT: {len(want) - len(bad)} of {len(want)}." + (f" Wrong for: {', '.join(bad)}." if bad else " All right.")
+class Think(Exception): """Good enough to keep, with something worth a second look."""
 def talk(msgs, tools):
     q = {"messages": msgs, "tools": tools, "temperature": 0.9, "max_tokens": 12000}
     return json.load(urllib.request.urlopen(urllib.request.Request(URL + "/v1/chat/completions", json.dumps(q).encode(), {"Content-Type": "application/json"}), timeout=3600))
@@ -263,7 +302,7 @@ def author(node, parent, runs, arm, past):
     ask = f"THE JOB\n{RULES}\n\nTHE {'NOTES' if arm == 'notes' else 'LANGUAGE'} NOW\n{now}\n\nHOW FRESH AGENTS DID WITH IT, on {len(runs)} sets of books: {sum(x['result'] == 'right' for x in runs)} completely right, {sum(x['result'] == 'wrong' for x in runs)} wrong, {sum(x['result'] == 'stopped' for x in runs)} out of steps (the limit is {STEPS}). They used {sum(x['turns'] for x in runs) / max(1, len(runs)):.0f} steps on average.\n" + (f"\nCHANGES MADE BEFORE, AND WHAT THEY DID\n{tried}" if tried else "") + "\nSOME OF THOSE RUNS\n\n" + "\n\n".join(story(x) for x in see) + "\n\nTHE FILES THEY WORKED ON\n\n" + "\n\n".join(f"BOOKS {b}\n{files(d)}" for b, d in at.items()) + f"\n\nFind out what stops agents from being right more often, and change that. Your job is to leave something behind that helps the next agent, and not to do these books yourself. One {'piece of advice' if arm == 'notes' else 'word or waypoint'} that settles one thing agents get wrong is worth sending. When code you `try` prints every customer's balance, you are told which are right. You have {AUTHOR} steps, and the last 5 are only for sending. `send` your edits when you are ready: one to four edits, each with a reason."
     tools = [{"type": "function", "function": {"name": "try", "description": "Run Python in the folder of one of the sets of books above, with the current words. Print what you want to see.", "parameters": {"type": "object", "properties": {"books": {"type": "string", "enum": list(at)}, "code": {"type": "string"}}, "required": ["books", "code"]}}},
              {"type": "function", "function": {"name": "send", "description": "Make your edits. If they do not compile you are told why, and can send again.", "parameters": {"type": "object", "properties": {"edits": {"type": "array", "items": EDIT[arm]}}, "required": ["edits"]}}}]
-    msgs = [{"role": "system", "content": ABOUT[arm]}, {"role": "user", "content": ask}]; tokens = 0; kid = sent = None; why = "ran out of steps"
+    msgs = [{"role": "system", "content": ABOUT[arm]}, {"role": "user", "content": ask}]; tokens = 0; kid = sent = warned = None; why = "ran out of steps"; shown = list(at.values())
     for step in range(AUTHOR):
         last = step >= AUTHOR - 5
         try: d = talk(msgs, tools[1:] if last else tools)
@@ -277,17 +316,21 @@ def author(node, parent, runs, arm, past):
         if c["function"]["name"] == "send":
             try:
                 edits = a.get("edits"); edits = json.loads(edits) if isinstance(edits, str) else edits; sent = edits or sent
-                kid = change(L, edits, arm, next(iter(at.values())))
+                tell = []; kid = change(L, edits, arm, shown, tell)
                 if show(kid) == show(L): raise ValueError("that changes nothing")
-                why = ""; msgs.append({"role": "tool", "tool_call_id": c["id"], "content": "accepted"}); break
+                why = ""
+                if tell and not warned and step < AUTHOR - 2: warned = kid, edits; raise Think("\n".join(tell)) 
+                msgs.append({"role": "tool", "tool_call_id": c["id"], "content": "accepted"}); break
+            except Think as e: back = f"This works, and is kept as it is if you send nothing better. Before you settle:\n{e}\nSend your edits once more, with a better rule or better code if one of these matters, or exactly as they are."
             except (ValueError, TypeError, AttributeError) as e: kid = None; back = f"Not accepted: {e}"
         elif last: back = "There are no more tries. `send` the edits that help most. One word or one piece of advice that works is enough."
         else:
             d = at.get(str(a.get("books")), next(iter(at.values()))); p = tacit("call", program(parent), "python", str(a.get("code") or ""), "--data", d); back = clip((p.stdout + p.stderr).strip() or "(it printed nothing)", 5000) + warmer(d, p.stdout)
         msgs.append({"role": "tool", "tool_call_id": c["id"], "content": back + (f"\n\n{AUTHOR - 1 - step} steps left." + (" From now on you can only `send`." if step >= AUTHOR - 6 else "") if step >= AUTHOR // 2 else "")})
+    if not kid and warned: kid, edits = warned; why = ""
     if not kid and sent:
-        edits = working(L, sent, arm, next(iter(at.values())))
-        if edits and show(now := change(L, edits, arm, next(iter(at.values())))) != show(L): kid, why = now, f"{len(sent) - len(edits)} of {len(sent)} edits did not work and were left out"
+        edits = working(L, sent, arm, shown)
+        if edits and show(now := change(L, edits, arm, shown)) != show(L): kid, why = now, f"{len(sent) - len(edits)} of {len(sent)} edits did not work and were left out"
     put(f, json.dumps({"node": node, "parent": parent, "edits": edits if kid else [], "language": kid, "why not": why, "tokens": tokens}, indent=1, ensure_ascii=False)); put(f[:-5] + ".author.json", json.dumps(msgs, indent=1, ensure_ascii=False))
     return node if kid else None
 

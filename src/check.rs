@@ -83,7 +83,7 @@ impl Scope {
     }
     fn secret_in(&self, e: &Expr) -> Option<String> { all(e).into_iter().find(|r| self.secret.contains(r)) }
 }
-fn same(a: &Ty, b: &Ty) -> bool { let t = |x: &Ty| matches!(x, Ty::Text | Ty::OneOf(_) | Ty::Col(_)); let n = |x: &Ty| matches!(x, Ty::Int | Ty::Count); a == b || (t(a) && t(b)) || (n(a) && n(b)) }
+fn same(a: &Ty, b: &Ty) -> bool { let t = |x: &Ty| matches!(x, Ty::Text | Ty::OneOf(_) | Ty::Col(_)); let n = |x: &Ty| matches!(x, Ty::Int | Ty::Count); if let (Ty::Many(x), Ty::Many(y)) | (Ty::Map(x), Ty::Map(y)) = (a, b) { return same(x, y) } a == b || (t(a) && t(b)) || (n(a) && n(b)) }
 
 #[derive(Clone, Copy, Default)]
 struct At<'a> { looping: bool, settling: bool, /** a secret that decides whether this code runs */ hidden: Option<&'a str> }

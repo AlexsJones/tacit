@@ -364,7 +364,7 @@ impl<'a> Rt<'a> {
             self.may_tell(&quoted)?;
             self.now.seen.extend(quoted);
             let needs = p.checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join("; ");
-            s += &match &p.ty { Some(ty) => format!("- {}: {q}\n  Call arrive_{} with the answer{}. Accepted only if: {needs}\n", p.name, p.name, match ty { Ty::Text => String::new(), Ty::Int => ", a whole number".into(), Ty::Bool => ", true or false".into(), Ty::List => ", a list".into(), Ty::OneOf(v) => format!(", one of: {}", v.join(", ")), _ => format!(", which is {ty}") }), None => format!("- {}: {q}\n  Reached by itself once: {needs}\n", p.name) };
+            s += &match &p.ty { Some(ty) => format!("- {}: {q}\n  Call arrive_{} with the answer{}. Accepted only if: {needs}\n", p.name, p.name, match ty { Ty::Text => String::new(), Ty::Int => ", a whole number".into(), Ty::Bool => ", true or false".into(), Ty::List => ", a list".into(), Ty::OneOf(v) => format!(", one of: {}", v.join(", ")), _ if ty.nested() => format!(", which is {ty}, as JSON. If it has to be printed, print it as JSON on one line"), _ => format!(", which is {ty}") }), None => format!("- {}: {q}\n  Reached by itself once: {needs}\n", p.name) };
             if !p.using.is_empty() { s += &format!("  Tools that help: {}\n", p.using.join(", ")) }
         }
         if !s.contains(&format!("- {goal}:")) { if let Some(p) = points.iter().find(|p| p.name == goal) { let (q, _) = self.text_lenient(&p.says); s += &format!("Final waypoint, not open yet: {q}\n") } }

@@ -4,7 +4,7 @@ Notes that say CAREFUL add 10. Authors do not know any of this, and add things a
 With NOTHING=1 no change has any effect, and the experiment should say so."""
 import http.server, json, os, random, re, sys
 SOLVE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../bench/swarm/solve.py")).read().split("if __name__")[0] + "print(solve(\".\"))"
-W = lambda n: {"op": "word", "name": n, "example": [], "says": f"the {n} word", "code": f"def {n}():\n    return '{n}'", "because": f"{n} was missing"}
+W = lambda n: {"op": "word", "name": n, "example": [], "signature": f"{n}() -> Text", "says": f"the {n} word", "code": f"def {n}():\n    return '{n}'", "because": f"{n} was missing"}
 def reply(q):
     names = [t["function"]["name"] for t in q["tools"]]; text = json.dumps(q["messages"][:2]); last = q["messages"][-1]
     if names == ["add", "say"]: return "add", {"value": "1+1"}
