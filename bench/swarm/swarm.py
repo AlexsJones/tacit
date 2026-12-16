@@ -11,7 +11,7 @@ exec(compile(sys.argv[1], "code", "exec"))
 """
 '''
 FILES = "".join(f'    {n}: Text = file("{f}")\n' for n, f in (("period", "period.txt"), ("customers", "customers.csv"), ("invoices", "invoices.csv"), ("credits", "credits.csv"), ("bank", "bank.csv"), ("rates", "rates.csv")))
-GROW = 'context Books {\n' + FILES + '    note: Text = file("note.txt")\n}\nagent solve(b: Books) {\n    reach balances within 30 coins 10 {\n        waypoint balances: Text """' + RULES + '''
+GROW = 'context Books {\n' + FILES + '    note: Text = file("note.txt")\n    wrong: Text = file("wrong.txt")\n}\nagent solve(b: Books) {\n    reach balances within 30 coins 10 {\n        waypoint balances: Text """' + RULES + '''
 You are also growing a language that other workers will use, on books that may be messy in ways these are not. So your words must follow the rules above, not only the data in front of you. You can see every file already, so start making words at once: a word can be improved later, but a run that ends without words leaves nothing behind. Make small words that each do one job and build on them. A word can run without an error and still miss everything, so check what each one prints on real values from the files. The last word must be called month_end, take nothing, and print the whole answer.""" requires printed("month_end", balances)
     }
 }
@@ -21,7 +21,8 @@ PLAIN = LOOK + 'context Books {\n' + FILES + '}\nagent solve(b: Books) {\n    re
 }
 '''
 # Until a word called month_end exists, a check cannot name it. "word" accepts any word, and the runner insists on the name.
-GROW = GROW.replace('requires printed("month_end", balances)', 'requires printed("word", balances)')
+# An answer people have already marked wrong cannot be claimed again.
+GROW = GROW.replace('requires printed("month_end", balances)', 'requires printed("word", balances), balances != b.wrong')
 def put(f, s): os.makedirs(os.path.dirname(f), exist_ok=True); open(f + ".new", "w").write(s); os.replace(f + ".new", f)
 def tacit(*a, **k): return subprocess.run([T, *a], capture_output=True, text=True, **k)
 def events(f): return [json.loads(l) for l in open(f)] if os.path.exists(f) else []
@@ -60,12 +61,13 @@ def month_end(lang, data):
 def worker(name, jobs):
     """One worker goes through its books in order, keeping its language. It is told which customers are wrong, never what is right.
     New words are kept only if month_end is right for at least as many customers, over all of this worker's books, as before."""
-    lang = f"{OUT}/grow/{name}/0.tac"; put(lang, GROW) if not os.path.exists(lang) else None; rows, draft, code = [], "", ""; wants = {j: read(open(f"{j}.want").read()) for j in jobs}; best = 0; every = sum(map(len, wants.values()))
+    lang = f"{OUT}/grow/{name}/0.tac"; put(lang, GROW) if not os.path.exists(lang) else None; rows, draft, code, last = [], "", "", ""; wants = {j: read(open(f"{j}.want").read()) for j in jobs}; best = 0; every = sum(map(len, wants.values()))
     for i, d in enumerate(jobs):
         want, note = open(f"{d}.want").read().strip(), "These are your first books.\n" if i == 0 else "You already have words from earlier books. Make sure they hold on these books too.\n" + draft + f"Over all your practice books, month_end now gives {best} of {every} balances right.\n"
+        last = ""
         for go in (1, 2):
             base = f"{OUT}/grow/{name}/{i + 1}.{go}"; data = f"{base}.books"
-            if not os.path.exists(f"{data}/note.txt"): shutil.copytree(d, data, dirs_exist_ok=True); put(f"{data}/note.txt", note)
+            if not os.path.exists(f"{data}/note.txt"): shutil.copytree(d, data, dirs_exist_ok=True); put(f"{data}/wrong.txt", last or "none yet"); put(f"{data}/note.txt", note)
             run(lang, data, f"{base}.jsonl", .6); g = tacit("grown", lang, f"{base}.jsonl")
             if g.returncode: print("!! cannot carry on", base, g.stderr[-300:], flush=True); return rows
             put(f"{base}.tac", g.stdout); new = f"{base}.tac"; score = sum(read(month_end(new, j)).get(c) == v for j, w in wants.items() for c, v in w.items()); undone = score < best
@@ -74,6 +76,7 @@ def worker(name, jobs):
             if res == "right" and mark(month_end(new, data), want) != "right": res = "right, but not by month_end"; note = "The total was right, but it must come from a word called month_end that takes nothing.\n"
             elif res == "wrong": bad = [c for c, v in wants[d].items() if read(got).get(c) != v]; note = f"Your last answer for these same books was wrong:\n{got}\nThese balances are wrong: {'; '.join(bad)}. Follow one of them through the files row by row, find which word does not follow the rules, and add a better version under the same name.\n"
             elif res == "stopped": note = "You ran out of steps on these same books before giving an answer. Your words are still here.\n"
+            last = got if res == "wrong" else last
             rows.append((os.path.basename(d), go, res, score, undone)); e = events(f"{base}.jsonl")
             # A whole answer that was turned away is worth keeping as a draft. Otherwise it dies with the conversation.
             for i2, x in enumerate(e):
@@ -118,7 +121,7 @@ def with_words(body, ws):
     n = ", ".join(named(w) for w in ws)
     return "\n".join(ws) + "\n" + (re.sub(r'""" using (\w+) requires', lambda m: f'""" using {m[1]}, {n} requires', body) if ws else body)
 TRAIN = [(w, i) for w in range(8) for i in range(4)]
-def sorts(w, i): a, b, c = K[w], K[(w + 1) % 8], K[(w + 3) % 8]; return [(a, b), (b, c), (a, c), (a, b, c)][i]
+def sorts(w, i): a, b, c = K[w], K[(w + 1) % 8], K[(w + 3) % 8]; return [(), (a,), (b, c), (a, b, c)][i]   # clean books first, then one kind of mess, then more
 def train():
     f = f"{OUT}/seeds.json"
     if not os.path.exists(f): put(f, json.dumps({"train": secrets.randbelow(10**9), "choose": secrets.randbelow(10**9)}))
