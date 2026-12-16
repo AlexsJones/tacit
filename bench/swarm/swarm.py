@@ -41,9 +41,14 @@ def spent(logs):
 def book(d, seed, kinds):
     if not os.path.exists(f"{d}.want"): put(f"{d}.want", books.make(d, seed, kinds) + "\n"); put(f"{d}.kinds", " | ".join(kinds))
     return open(f"{d}.want").read().strip()
+def within_budget():
+    """MOST is in dollars at the off-peak price, which is half the peak one. Reached: stop everything, and nothing is lost."""
+    most = float(os.environ.get("MOST", "9")); now = spent([os.path.join(a, f) for a, _, fs in os.walk(OUT) for f in fs if f.endswith(".jsonl")])["dollars at peak"] / 2
+    if now >= most: print(f"!! ${now:.2f} spent, and the agreed ceiling is ${most:.2f}. Stopped.", flush=True); os._exit(5)
 def run(prog, data, log, temp=0.0):
     cut(log)
     if done(log): return
+    within_budget()
     os.makedirs(os.path.dirname(log), exist_ok=True)
     for _ in range(3):
         p = tacit("run", prog, "--data", data, "--model", URL, "--out", log, "--temp", str(temp), "--policy", "eager", *(["--resume", log] if events(log) else []))
@@ -58,11 +63,11 @@ def month_end(lang, data):
     p = tacit("call", lang, "month_end", "--data", data)
     if p.returncode == 2 and "no such word" not in p.stderr: raise SystemExit(f"{lang}: {p.stderr[:400]}")
     return p.stdout.strip() if p.returncode == 0 else None
-def worker(name, jobs):
+def worker(name, jobs, upto=None):
     """One worker goes through its books in order, keeping its language. It is told which customers are wrong, never what is right.
     New words are kept only if month_end is right for at least as many customers, over all of this worker's books, as before."""
     lang = f"{OUT}/grow/{name}/0.tac"; put(lang, GROW) if not os.path.exists(lang) else None; rows, draft, code, last = [], "", "", ""; wants = {j: read(open(f"{j}.want").read()) for j in jobs}; best = 0; every = sum(map(len, wants.values()))
-    for i, d in enumerate(jobs):
+    for i, d in enumerate(jobs[:upto]):
         want, note = open(f"{d}.want").read().strip(), "These are your first books.\n" if i == 0 else "You already have words from earlier books. Make sure they hold on these books too.\n" + draft + f"Over all your practice books, month_end now gives {best} of {every} balances right.\n"
         last = ""
         for go in (1, 2):
@@ -87,6 +92,7 @@ def worker(name, jobs):
             note += f"Over all your practice books, month_end now gives {best} of {every} balances right.\n" + ("Your last changes made that worse, so they were undone.\n" if undone else "")
             print(f"{name} {os.path.basename(d)} try {go}: {res:8} turns {sum(x['event'] == 'turn' for x in e):2} words +{sum(x['event'] == 'coin' for x in e)} refused {sum(x['event'] == 'refused word' for x in e)} dropped {sum(x['event'] == 'dropped word' for x in e)} | {score} of {every} balances{' UNDONE' if undone else ''}", flush=True)
             if res == "right": break
+        put(f"{OUT}/grow/{name}/kept-{i + 1:02}.tac", open(lang).read())
     put(f"{OUT}/grow/{name}/final.tac", open(lang).read()); return rows
 def pool(f, jobs, n=8):
     with cf.ThreadPoolExecutor(n) as ex: return list(ex.map(lambda j: f(*j), jobs))
@@ -130,7 +136,12 @@ def judge(lang, ds):
     """How many books a language's own month_end gets right. No model."""
     return [mark(month_end(lang, d), open(f"{d}.want").read()) for d in ds]
 BOOKS = [f"{OUT}/train/w{w}-{i}" for w, i in TRAIN]
-if DO == "grow": train(); pool(worker, [(f"w{w}", [f"{OUT}/train/w{w}-{i}" for i in range(4)]) for w in range(8)])
+if DO == "grow":
+    train(); jobs = lambda w: [f"{OUT}/train/w{w}-{i}" for i in range(4)]
+    first = sum(any(x[2] == "right" for x in rows) for rows in pool(lambda w: worker(f"w{w}", jobs(w), 1), [(w,) for w in range(8)]))
+    print(f"== {first} of 8 workers got their first, clean set right", flush=True)
+    if first < 3: print("!! fewer than three. Stopped, as agreed.", flush=True); sys.exit(3)
+    pool(worker, [(f"w{w}", jobs(w)) for w in range(8)]); print("== grown", flush=True)
 if DO == "lone": train(); worker("lone", [f"{OUT}/train/w{w}-{i}" for i in range(4) for w in range(8)])
 def together():
     """Every worker's month_end on every worker's books, and where they part ways. Nothing here says who is right."""
