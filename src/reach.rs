@@ -59,6 +59,7 @@ impl<'a> Rt<'a> {
     fn hide(&mut self, n: &str) { if let Some(c) = self.cells.iter_mut().find(|c| c.name == n) { c.label = Label::Local } }
 
     pub fn reach(&mut self, goal: &str, within: u32, grafts: u32, points: &[Point]) -> Result<(), String> {
+        self.may_tell(&Deps::new())?;
         let (mut points, mut grafts) = (points.to_vec(), grafts);
         let (msgs, now) = (self.msgs.len(), self.now.clone());
         let mut t = Trip::default();
@@ -136,6 +137,8 @@ impl<'a> Rt<'a> {
         let src = a["waypoint"].as_str().ok_or("`waypoint` is missing")?.trim().to_string();
         let p = parse_point(&src)?;
         let (name, state, checks) = (p.name.clone(), p.ty.is_none(), p.checks.clone());
+        // It may use what the program already uses here, and nothing more.
+        if let Some(u) = p.using.iter().find(|u| !points.iter().any(|q| q.using.contains(u))) { return Err(format!("`{u}` is not a tool this route may use")) }
         let mut next = points.to_vec();
         lay(&mut next, &before, p)?;
         let vals = self.cells.iter().filter(|c| !c.name.contains('#') && !points.iter().any(|p| p.name == c.name)).map(|c| (c.name.clone(), c.ty.clone(), c.label == Label::Secret));
@@ -152,6 +155,7 @@ impl<'a> Rt<'a> {
         s += "Open waypoints:\n";
         for p in points.iter().filter(|p| !t.held.contains(&p.name) && p.after.iter().all(|a| t.held.contains(a))) {
             let (q, quoted) = self.text(&p.says)?;
+            self.may_tell(&quoted)?;
             self.now.seen.extend(quoted);
             let needs = p.checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join("; ");
             s += &match &p.ty { Some(ty) => format!("- {}: {q}\n  Call arrive_{} with the answer{}. Accepted only if: {needs}\n", p.name, p.name, match ty { Ty::Text => String::new(), Ty::Int => ", a whole number".into(), Ty::Bool => ", true or false".into(), Ty::List => ", a list".into(), Ty::OneOf(v) => format!(", one of: {}", v.join(", ")) }), None => format!("- {}: {q}\n  Reached by itself once: {needs}\n", p.name) };
@@ -189,14 +193,16 @@ impl<'a> Rt<'a> {
                 let after = p.after.iter().all(|a| t.held.contains(a));
                 let mut why = if after { None } else { Some("something it comes after was reopened".to_string()) };
                 if p.ty.is_none() && after {
-                    for c in &p.checks { if self.eval(&c.expr)?.0 != Val::B(true) { why = Some(format!("no longer true: {}", c.src)); break } }
+                    if p.checks.is_empty() { why = Some("nothing decides whether it has been reached".into()) }
+                    if let Some(f) = self.failing(&p.checks, true)?.first() { why = Some(format!("no longer true: {f}")) }
                     if why.is_none() && !held {
                         let mut deps = Deps::new();
                         for c in &p.checks { deps.extend(self.eval(&c.expr)?.1) }
                         for a in &p.after { if let Some(c) = self.get(a) { deps.insert(a.clone(), (c.version, "on the way here".into())); } }
                         for d in &self.control { deps.extend(d.clone()) }
                         self.declare(Cell { name: p.name.clone(), val: Val::B(true), ty: Ty::Bool, label: Label::Local, version: 1, deps, cause: Deps::new(), origin: "measured".into() });
-                        if let Some(b) = self.refused_basis(&p.name, &p.checks) { t.note(&p.name, format!("rests on `{b}`, which was refused")); continue }
+                        let v = self.verdict(&p.name, &p.checks, true)?;
+                        if !v.ok() { if let Some(b) = v.on { t.note(&p.name, format!("rests on `{b}`, which was refused")) } continue }
                         self.log.push(json!({"event": "arrive", "name": p.name, "by": "measured"}));
                         t.held.push(p.name.clone());
                         (again, moved) = (true, true);
@@ -228,12 +234,10 @@ impl<'a> Rt<'a> {
         for a in &p.after { if let Some(c) = self.get(a) { deps.entry(a.clone()).or_insert((c.version, "on the way here".into())); } }
         for d in &self.control { for (k, v) in d { deps.entry(k.clone()).or_insert(v.clone()); } }
         self.declare(Cell { name: p.name.clone(), val: val.clone(), ty, label: Label::Public, version: 1, deps, cause: Deps::new(), origin: "claimed".into() });
-        let mut st = vec![];
-        self.stale(&p.name, &mut st);
-        let mut failed = vec![];
-        for c in &p.checks { if self.eval(&c.expr)?.0 != Val::B(true) { failed.push(c.src.clone()) } }
-        let on = self.refused_basis(&p.name, &p.checks);
-        let ok = st.is_empty() && failed.is_empty() && on.is_none();
+        let mut v = self.verdict(&p.name, &p.checks, true)?;
+        if p.checks.is_empty() { v.failed.push("nothing decides whether it has been reached".into()) }
+        let ok = v.ok();
+        let Verdict { failed, stale: st, on } = v;
         let (n, shown) = (t.tries[&p.name], clip(&val.to_string(), 60));
         self.log.push(json!({"event": "commit", "name": p.name, "ok": ok, "attempt": n, "value": clip(&val.to_string(), 200), "failed": failed, "rests_on_refused": on, "stale": st.iter().map(|x| &x.1).collect::<Vec<_>>()}));
         if ok {
@@ -333,4 +337,68 @@ pub fn grown(p: &Program, log: &[Value]) -> Result<Program, String> {
         if !points.iter().any(|q| q.name == s("name")) { lay(points, s("before"), parse_point(s("waypoint"))?)? }
     }
     Ok(p)
+}
+
+/// What must hold even if the compiler is wrong, absent, or written by an agent. None of these programs is checked first.
+#[cfg(test)]
+mod without_the_compiler {
+    use crate::{model::Model, run::*, syntax::*, world::World};
+    use serde_json::{json, Value};
+    fn run(src: &str, replies: &[&str]) -> (Result<(), String>, String, Vec<(String, bool)>, std::path::PathBuf) {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!("tacit-unchecked-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        std::fs::write(dir.join("data/a.txt"), "hello").unwrap();
+        std::fs::write(dir.join("data/pin.txt"), "s3cret").unwrap();
+        let p = parse(src).unwrap();
+        let script = Model::Script(replies.iter().map(|s| s.to_string()).collect::<Vec<_>>().into());
+        let w = World::open(&dir.join("data"), Some(dir.join("work")), vec![], true).unwrap();
+        let mut r = match Rt::new(&p, &p.agents[0], script, Policy::Cards, Value::Null, w, &[], vec![]) { Ok(r) => r, Err(e) => return (Err(e), String::new(), vec![], dir) };
+        let res = r.exec();
+        let told = json!(r.shown).to_string();
+        (res, told, r.outcomes.iter().map(|o| (o.name.clone(), o.committed)).collect(), dir)
+    }
+    const C: &str = "context C { a: Text = file(\"a.txt\") secret key: Text = \"hunter2\" note: Text = \"x\" }\n";
+    #[test]
+    fn a_secret_never_reaches_a_question() {
+        for body in ["let x: Text = ask \"Is it {c.key}?\" commit x requires contains(c.a, x)", "c.note = c.key let x: Text = ask \"What is {c.note}?\" commit x requires contains(c.a, x)",
+            "reach w within 3 { waypoint w: Text \"Is it {c.key}?\" requires contains(c.a, w) }", "if contains(c.key, \"h\") { let x: Text = ask \"Hm?\" commit x requires contains(c.a, x) }",
+            "for k in words(c.key) { reach w within 3 { waypoint w: Text \"Hm?\" requires contains(c.a, w) } }"] {
+            let (r, told, _, _) = run(&format!("tool t() \"look\" = \"true\"\n{C}agent g(c: C) {{ {body} }}"), &["hello", "arrive w: hello", "arrive w: hello"]);
+            assert!(r.is_err() && !told.contains("hunter2"), "{body}: {r:?} {told}");
+        }
+    }
+    #[test]
+    fn what_is_accepted_cannot_reveal_a_secret() {
+        let (r, _, out, _) = run(&format!("tool t() \"look\" = \"true\"\n{C}agent g(c: C) {{ reach w within 3 {{ waypoint w: Text \"Guess\" requires contains(c.key, w) }} }}"), &["arrive w: hunter", "arrive w: h", "arrive w: hu"]);
+        assert!(r.is_err() || out.iter().all(|o| !o.1), "{out:?}");
+    }
+    #[test]
+    fn a_secret_file_is_not_left_where_tools_can_read_it() {
+        let (r, ..) = run("tool t() \"look\" = \"cat pin.txt\"\ncontext C { secret pin: Text = file(\"pin.txt\") }\nagent g(c: C) { reach w within 2 { waypoint w: Text \"?\" using t requires printed(\"t\", w) } }", &["use t {}", "arrive w: s3cret"]);
+        assert!(r.is_err());
+    }
+    #[test]
+    fn a_tool_cannot_write_outside_or_without_saying_so() {
+        for (tool, file) in [("write(\"../out.txt\", text)", "out.txt"), ("write(\"a.txt\", text)", "work/a.txt"), ("replace(\"a.txt\", text, text)", "work/a.txt")] {
+            for changes in ["", "changes \"../out.txt\" "] {
+                let (r, _, _, dir) = run(&format!("tool t(text: Text) \"write\" {changes}= {tool}\n{C}agent g(c: C) {{ reach w within 2 {{ waypoint w: Text \"?\" using t requires printed(\"t\", w) }} }}"), &["use t {\"text\": \"gotcha\"}", "arrive w: x"]);
+                assert!(r.is_err() && std::fs::read_to_string(dir.join(file)).unwrap_or_default() != "gotcha", "{tool} {changes}");
+            }
+        }
+    }
+    #[test]
+    fn a_waypoint_without_a_check_is_never_reached() {
+        for w in ["waypoint w \"Be good\"", "waypoint w: Text \"Anything\""] {
+            let (_, _, out, _) = run(&format!("tool t() \"look\" = \"true\"\n{C}agent g(c: C) {{ reach w within 2 {{ {w} }} }}"), &["arrive w: yes", "arrive w: yes"]);
+            assert!(out.iter().all(|o| !o.1), "{w}: {out:?}");
+        }
+    }
+    #[test]
+    fn a_waypoint_it_lays_itself_gets_no_tool_the_program_did_not_already_use() {
+        let (_, _, out, dir) = run(&format!("tool wipe() \"Empty it\" changes \"a.txt\" = \"cp /dev/null a.txt\"\n{C}agent g(c: C) {{ reach w within 4 grafts 1 {{ waypoint w: Text \"?\" requires contains(c.a, w) }} }}"),
+            &["use lay {\"before\": \"w\", \"waypoint\": \"waypoint v: Text \\\"?\\\" using wipe requires contains(c.a, v)\"}", "use wipe {}", "arrive w: hello", "open c.a"]);
+        assert!(std::fs::read_to_string(dir.join("work/a.txt")).unwrap() == "hello" && out == vec![("w".to_string(), true)], "{out:?}");
+    }
 }

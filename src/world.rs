@@ -49,6 +49,10 @@ impl World {
         Ok((s, Some(e)))
     }
     pub fn act(&mut self, t: &Tool, args: &BTreeMap<String, String>, approved: bool) -> Result<Did, String> {
+        // Whatever the compiler did or did not say: only inside the workspace, and only what was declared.
+        let writes = match &t.body { Body::Replace(f, ..) | Body::Write(f, _) => Some(f), Body::Run(_) => None };
+        if let Some(f) = t.changes.iter().chain(writes).find(|f| !inside(f)) { return Err(format!("KERNEL: `{}` would change {f:?}, outside the workspace", t.name)) }
+        if let Some(f) = writes.filter(|f| !t.changes.contains(f)) { return Err(format!("KERNEL: `{}` would change {f:?} without saying so", t.name)) }
         // The same name and arguments mean nothing if the tool behind them has changed.
         let key = if self.kernel >= 2 { json!([t.name, args, crate::grow::id(&show_tool(t))]) } else { json!([t.name, args]) };
         if let Some(e) = self.next("act", &key)? {

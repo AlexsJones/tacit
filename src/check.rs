@@ -149,11 +149,12 @@ impl Checker<'_> {
                     }
                     if let Some(r) = s.secret_in(expr).or(at.hidden.map(String::from)) { if !s.secret.contains(cell) { self.add("E-SECRET", true, l, format!("`{r}` is secret but `{cell}` is visible to the model"), "mark the target `secret`") } }
                 }
-                Kind::Commit { name, checks, .. } => {
+                Kind::Commit { name, checks, revise } => {
                     if !asked.contains_key(name) { self.add("E-COMMIT", true, l, format!("`{name}` was not asked in this block"), "commit a belief next to the `ask` it came from") }
                     committed.insert(name.clone());
                     if checks.is_empty() { self.add("W-UNCHECKED", false, l, format!("`{name}` is committed with no checks"), "add `requires ...`") }
                     for c in checks {
+                        if let (Some(r), true) = (s.secret_in(&c.expr), *revise > 0) { self.add("E-SECRET", true, l, format!("each refusal would tell the model something about `{r}`, which is secret"), "check against something public, or drop `else revise`") }
                         match s.infer(&c.expr, None) { Err((k, m)) => self.add(k, true, l, m, ""), Ok(Ty::Bool) => {}, Ok(t) => self.add("E-TYPE", true, l, format!("check `{}` is {t}, not Bool", c.src), "") }
                         if !all(&c.expr).contains(name) { self.add("W-VACUOUS", false, l, format!("check `{}` does not mention `{name}`, so no answer can fail it", c.src), "check the answer itself") }
                     }

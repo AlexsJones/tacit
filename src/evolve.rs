@@ -91,7 +91,17 @@ fn wants(dir: &Path, case: &str) -> Result<Value, String> {
 }
 fn cell(name: &str, val: Val, ty: Ty, label: Label) -> Cell { Cell { name: name.into(), val, ty, label, version: 1, deps: Deps::new(), cause: Deps::new(), origin: String::new() } }
 fn value(v: &Value) -> Val { match v { Value::Number(n) => Val::I(n.as_i64().unwrap_or(0)), Value::Bool(b) => Val::B(*b), v => Val::S(v.as_str().unwrap_or("").into()) } }
-fn holds(r: &Rt, c: &[&Check]) -> Result<bool, String> { for x in c { if r.eval(&x.expr)?.0 != Val::B(true) { return Ok(false) } } Ok(true) }
+/// The expected answers are in the store only while a goal is being read, so no program can ever see them.
+fn knowing<'a, T>(r: &mut Rt<'a>, want: &Value, f: impl FnOnce(&mut Rt<'a>) -> Result<T, String>) -> Result<T, String> {
+    let n = r.cells.len();
+    for (k, v) in want.as_object().ok_or("want must be an object")? { r.cells.push(cell(&format!("want.{k}"), value(v), Ty::Text, Label::Local)) }
+    let out = f(r);
+    r.cells.truncate(n);
+    out
+}
+fn holds(r: &mut Rt, want: &Value, c: &[&Check]) -> Result<bool, String> {
+    knowing(r, want, |r| { for x in c { if r.eval(&x.expr)?.0 != Val::B(true) { return Ok(false) } } Ok(true) })
+}
 fn about<'g>(g: &'g [Goal], agent: &str, belief: &str) -> Vec<&'g Check> {
     g.iter().filter(|g| g.agent == agent).flat_map(|g| &g.accept).filter(|c| { let mut v = vec![]; check::refs(&c.expr, &mut v); v.iter().any(|x| x == belief) }).collect()
 }
@@ -145,7 +155,6 @@ pub fn arena<'a>(p: &'a Program, g: &[Goal], cases: &Path, want: &Path, case: &s
     let ag = p.agents.first().ok_or("no agent")?;
     let w = wants(want, case)?;
     let mut r = Rt::new(p, ag, Model::Script(Default::default()), Policy::None, Value::Null, crate::world::World::plain(cases.join(case)), &[], vec![])?;
-    for (k, v) in w.as_object().ok_or("want must be an object")? { r.declare(cell(&format!("want.{k}"), value(v), Ty::Text, Label::Local)) }
     for s in &ag.body {
         match &s.kind {
             Kind::Let { name, ty, expr, .. } if is_ask(expr) => r.declare(cell(name, value(&w[name]), ty.clone().unwrap_or(Ty::Text), Label::Public)),
@@ -166,7 +175,11 @@ pub fn arena<'a>(p: &'a Program, g: &[Goal], cases: &Path, want: &Path, case: &s
     let goal = about(g, &ag.name, belief);
     if goal.is_empty() { return Err(format!("no goal says what `{belief}` should be")) }
     let mut a = Arena { rt: r, belief: belief.into(), truth, tried: tries.len(), wrong: vec![], holes: vec![], strict: 0 };
-    let good = a.passing(&goal.iter().map(|c| &c.expr).collect::<Vec<_>>(), &tries)?;
+    let n = a.rt.cells.len();
+    for (k, v) in w.as_object().ok_or("want must be an object")? { a.rt.cells.push(cell(&format!("want.{k}"), value(v), Ty::Text, Label::Local)) }
+    let good = a.passing(&goal.iter().map(|c| &c.expr).collect::<Vec<_>>(), &tries);
+    a.rt.cells.truncate(n);
+    let good = good?;
     a.wrong = tries.into_iter().filter(|x| !good.contains(x)).collect();
     let checks = checks_of(p, belief);
     let wrong = std::mem::take(&mut a.wrong);
@@ -200,18 +213,34 @@ pub fn judge(p: &Program, g: &[Goal], want: &Path, log: &str) -> Result<Value, S
     let case = data.file_name().ok_or("no case")?.to_string_lossy().into_owned();
     let ag = p.agents.first().ok_or("no agent")?;
     let mut r = Rt::new(p, ag, Model::Script(Default::default()), Policy::None, Value::Null, crate::world::World::plain(data), &[], vec![])?;
-    for (k, v) in wants(want, &case)?.as_object().ok_or("want must be an object")? { r.declare(cell(&format!("want.{k}"), value(v), Ty::Text, Label::Local)) }
+    let w = wants(want, &case)?;
     let (mut right, mut wrong, mut refused, mut detail) = (0, 0, 0, vec![]);
     for s in &ag.body {
         let Kind::Commit { name, .. } = &s.kind else { continue };
         let last = ev.iter().rev().find(|e| e["event"] == "commit" && e["name"] == json!(name));
         let (val, ok) = last.map_or((String::new(), false), |e| (e["value"].as_str().unwrap_or("").into(), e["ok"] == true));
         r.declare(cell(name, Val::S(val.clone()), Ty::Text, Label::Public));
-        let good = holds(&r, &about(g, &ag.name, name))?;
+        let good = holds(&mut r, &w, &about(g, &ag.name, name))?;
         let verdict = if !ok { refused += 1; "refused" } else if good { right += 1; "right" } else { wrong += 1; "WRONG" };
         let mine = |k: &'static str| ev.iter().filter(move |e| e["event"] == k && e["ask"] == json!(name));
         detail.push(json!({"belief": name, "value": val, "verdict": verdict, "turns": mine("turn").count(), "settled": mine("settle").last().is_some_and(|e| e["settled"] == true)}));
     }
     let t = |k: &str| ev.iter().filter(|e| e["event"] == "turn").map(|e| e[k].as_u64().unwrap_or(0)).sum::<u64>();
     Ok(json!({"case": case, "right": right, "wrong": wrong, "refused": refused, "turns": ev.iter().filter(|e| e["event"] == "turn").count(), "prompt": t("prompt"), "detail": detail}))
+}
+
+#[cfg(test)]
+mod unseen_answers {
+    use super::*;
+    /// A program that slipped past the compiler still cannot name an expected answer while it is being judged.
+    #[test]
+    fn a_program_cannot_read_the_expected_answer() {
+        let d = std::env::temp_dir().join(format!("tacit-want-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("c/00")).unwrap(); std::fs::create_dir_all(d.join("w")).unwrap();
+        std::fs::write(d.join("c/00/a.txt"), "hello world").unwrap(); std::fs::write(d.join("w/00.json"), "{\"x\": \"hello\"}").unwrap();
+        let p = crate::syntax::parse("context C { a: Text = file(\"a.txt\") }\nagent g(c: C) { let x: Text = ask \"?\" commit x requires x == want.x }").unwrap();
+        let g = crate::syntax::parse("goal for g { accept x == want.x }").unwrap().goals;
+        let r = arena(&p, &g, &d.join("c"), &d.join("w"), "00", "x", &[]);
+        assert!(matches!(&r, Err(e) if e.contains("want.x")), "{:?}", r.err());
+    }
 }

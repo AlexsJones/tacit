@@ -23,10 +23,15 @@ pub struct Outcome { pub name: String, pub committed: bool, pub attempts: u32, p
 #[derive(Default)]
 pub struct Cost { pub turns: u64, pub prompt: u64, pub cached: u64, pub output: u64, pub reads: u64, pub peak: u64, pub acts: u64 }
 
+/// Why something was not accepted: checks that were false, what it rested on that has moved, and a refused answer underneath it.
+pub struct Verdict { pub failed: Vec<String>, pub stale: Vec<(String, String)>, pub on: Option<String> }
+impl Verdict { pub fn ok(&self) -> bool { self.failed.is_empty() && self.stale.is_empty() && self.on.is_none() } }
+
 pub struct Rt<'a> {
     pub cells: Vec<Cell>, pub outcomes: Vec<Outcome>, pub cost: Cost, pub log: Vec<Value>,
     pub tools: Vec<Tool>, pub world: World, pub approved: Vec<String>,
     /** fields to look at again when the world changes */ pub watched: Vec<(String, Expr)>,
+    /** everything the model was ever sent, kept for tests */ #[cfg(test)] pub shown: Vec<Value>,
     traced: bool, /** the rules this recording was made under; old ones keep theirs */ pub kernel: u64, /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
     agent: &'a Agent, model: Model, policy: Policy, plan: Value,
     pub msgs: Vec<Value>, pub now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
@@ -51,11 +56,13 @@ pub fn grep(t: &str, pat: &str) -> Vec<String> {
 
 impl<'a> Rt<'a> {
     pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, world: World, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
-        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
+        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), #[cfg(test)] shown: vec![], kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
             now: Mark::default(), marks: BTreeMap::new(), asks: 0, after, tainted: BTreeMap::new(), control: vec![] };
         for f in &p.contexts.iter().find(|c| c.name == agent.ctx).ok_or("no such context")?.fields {
             let name = format!("{}.{}", agent.param, f.name);
             let over = with.iter().find(|(n, _)| *n == name);
+            // Any tool could read it there.
+            if f.label == Label::Secret && !r.tools.is_empty() && show_expr(&f.init).contains("file(") { return Err(format!("KERNEL: `{name}` is secret, and its file would be within reach of every tool")) }
             let val = match if over.is_none() { r.load(&f.init)? } else { None } { Some(v) => { r.watched.push((name.clone(), f.init.clone())); v } None => r.eval(over.map_or(&f.init, |x| &x.1))?.0 };
             r.declare(Cell { name, val, ty: f.ty.clone(), label: f.label, version: 1, deps: Deps::new(), cause: Deps::new(), origin: f.src.clone() });
         }
@@ -63,6 +70,24 @@ impl<'a> Rt<'a> {
         Ok(r)
     }
     pub fn get(&self, n: &str) -> Option<&Cell> { self.cells.iter().find(|c| c.name == n) }
+    /// These rules hold whatever the compiler did or did not say about a program.
+    pub fn secret_among(&self, d: &Deps) -> Option<String> { d.keys().find(|k| self.get(k).is_some_and(|c| c.label == Label::Secret)).cloned() }
+    /// Nothing secret may reach a model: not its value, and not by whether something is asked.
+    pub fn may_tell(&self, d: &Deps) -> Result<(), String> {
+        match self.secret_among(d).or_else(|| self.control.iter().find_map(|c| self.secret_among(c))) { Some(s) => Err(format!("KERNEL: `{s}` is secret and must not reach a model")), None => Ok(()) }
+    }
+    /// The checks that are false. With `told`, the model learns the result, so a check may not look at a secret.
+    pub fn failing(&self, checks: &[Check], told: bool) -> Result<Vec<String>, String> {
+        let mut out = vec![];
+        for c in checks { let (v, d) = self.eval(&c.expr)?; if told { self.may_tell(&d)? } if v != Val::B(true) { out.push(c.src.clone()) } }
+        Ok(out)
+    }
+    /// The only thing that decides whether an answer is accepted or a waypoint reached.
+    pub fn verdict(&self, name: &str, checks: &[Check], told: bool) -> Result<Verdict, String> {
+        let mut stale = vec![];
+        self.stale(name, &mut stale);
+        Ok(Verdict { failed: self.failing(checks, told)?, stale, on: self.refused_basis(name, checks) })
+    }
     pub fn declare(&mut self, c: Cell) {
         self.tainted.remove(&c.name);
         // Programs with waypoints also record what a value really became, how each thing it rests on was seen, and what caused it.
@@ -76,6 +101,7 @@ impl<'a> Rt<'a> {
         let (val, mut deps) = self.eval(e)?;
         for d in &self.control { deps.extend(d.clone()) }
         let c = self.get(n).ok_or(format!("no such value `{n}`"))?;
+        if let (Some(s), true) = (self.secret_among(&deps), c.label != Label::Secret) { return Err(format!("KERNEL: `{s}` is secret, and `{n}` is not")) }
         // A value built from its own previous version rests on whatever that version rested on.
         if deps.remove(n).is_some() { for (d, v) in &c.deps { deps.entry(d.clone()).or_insert(v.clone()); } }
         let c = Cell { name: n.into(), val, ty: c.ty.clone(), label: c.label, version: c.version, deps, cause: Deps::new(), origin: "assignment".into() };
@@ -194,6 +220,7 @@ impl<'a> Rt<'a> {
     /// One model turn, recorded before anything is done about it.
     pub fn turn(&mut self, tools: &Value, site: &str, max: u32) -> Result<Reply, String> {
         self.keep()?;
+        #[cfg(test)] self.shown.extend(self.msgs.iter().cloned());
         // Everything that could sway the choice: what was said, what was on offer, and how much it could say.
         let req = if self.kernel >= 2 { hash(&json!([self.msgs, tools, max])) } else { hash(&json!(self.msgs)) };
         let r = match self.model.turn(&self.msgs, tools, site, max, &req) {
@@ -223,6 +250,7 @@ impl<'a> Rt<'a> {
     fn ask(&mut self, site: &str, parts: &[Part], ty: &Ty, feedback: &str) -> Result<(Val, Deps), String> {
         let news = self.publish();
         let (q, quoted) = self.text(parts)?;
+        self.may_tell(&quoted)?;
         self.now.seen.extend(quoted);
         let mut pre = String::new();
         for h in self.plan[format!("{}/{site}", self.agent.name)].as_array().cloned().unwrap_or_default() {
@@ -402,10 +430,13 @@ impl<'a> Rt<'a> {
         Ok(stopped)
     }
     /// Whatever a branch or loop could have assigned rests on what decided it, even if it was not assigned.
-    fn decided(&mut self, by: &Deps, blocks: &[&[Stmt]]) {
+    fn decided(&mut self, by: &Deps, blocks: &[&[Stmt]]) -> Result<(), String> {
         let mut names = vec![];
         for b in blocks { assigned(b, &mut names) }
+        // Not setting a value the model can see would tell it what was decided.
+        if let (Some(s), Some(c)) = (self.secret_among(by), self.cells.iter().find(|c| names.contains(&c.name) && c.label != Label::Secret)) { return Err(format!("KERNEL: `{s}` is secret, and `{}` would reveal it", c.name)) }
         for c in self.cells.iter_mut().filter(|c| names.contains(&c.name)) { for (k, v) in deciding(by) { if k != c.name { c.deps.entry(k).or_insert(v); } } }
+        Ok(())
     }
     pub fn exec(&mut self) -> Result<(), String> {
         let r = self.block(&self.agent.body).map(|_| ());
@@ -427,14 +458,14 @@ impl<'a> Rt<'a> {
                         if self.scoped(Some(c), body)? { break }
                     }
                     self.control.pop();
-                    self.decided(&deps, &[body]);
+                    self.decided(&deps, &[body])?;
                 }
                 Kind::If { cond, then, other } => {
                     let (v, deps) = self.eval(cond)?;
                     self.control.push(deciding(&deps));
                     let stopped = self.scoped(None, if v == Val::B(true) { then } else { other })?;
                     self.control.pop();
-                    self.decided(&deps, &[then, other]);
+                    self.decided(&deps, &[then, other])?;
                     if stopped { return Ok(true) }
                 }
                 Kind::Reach { goal, within, grafts, points } => self.reach(goal, *within, *grafts, points)?,
@@ -448,15 +479,13 @@ impl<'a> Rt<'a> {
         let idx = |n: &str| body.iter().position(|s| matches!(&s.kind, Kind::Let { name, .. } if name == n));
         let mut notes = vec![];
         for attempt in 1.. {
-            let mut st = vec![];
-            self.stale(name, &mut st);
-            let mut res = vec![];
-            for c in checks { res.push((c.src.clone(), self.eval(&c.expr)?.0 == Val::B(true))) }
-            let failed: Vec<_> = res.iter().filter(|r| !r.1).map(|r| r.0.clone()).collect();
             // Nothing may be built on an answer that was refused, however good it looks by itself.
-            let on = self.refused_basis(name, checks);
+            let v = self.verdict(name, checks, revise > 0)?;
+            let ok = v.ok();
+            let Verdict { failed, stale: st, on } = v;
+            let mut left = failed.clone();
+            let res: Vec<(String, bool)> = checks.iter().map(|c| (c.src.clone(), match left.iter().position(|f| *f == c.src) { Some(i) => { left.remove(i); false } None => true })).collect();
             if let Some(b) = &on { notes.push(format!("attempt {attempt}: rests on `{b}`, which was refused")) }
-            let ok = st.is_empty() && failed.is_empty() && on.is_none();
             let value = self.get(name).unwrap().val.to_string();
             self.log.push(json!({"event": "commit", "name": name, "ok": ok, "attempt": attempt, "value": clip(&value, 200), "failed": failed, "rests_on_refused": on, "stale": st.iter().map(|x| &x.1).collect::<Vec<_>>()}));
             for s in &st { notes.push(format!("attempt {attempt}: stale, {}", s.1)) }
