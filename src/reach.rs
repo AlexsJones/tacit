@@ -402,3 +402,36 @@ mod without_the_compiler {
         assert!(std::fs::read_to_string(dir.join("work/a.txt")).unwrap() == "hello" && out == vec![("w".to_string(), true)], "{out:?}");
     }
 }
+
+/// A tool written as code: what it is given stays data, and it can only look.
+#[cfg(test)]
+mod code_tools {
+    use crate::{model::Model, run::*, syntax::*, world::World};
+    use serde_json::Value;
+    fn run(tool: &str, replies: &[&str]) -> (Result<(), String>, Vec<(String, bool)>, std::path::PathBuf) {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!("tacit-code-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(dir.join("data")).unwrap(); std::fs::write(dir.join("data/a.txt"), "hello").unwrap();
+        let src = format!("{tool}\ntool other() \"look\" = \"true\"\ncontext C {{ a: Text = file(\"a.txt\") }}\nagent g(c: C) {{ reach w within 3 {{ waypoint w: Text \"?\" using t, other requires printed(\"other\", \"t\", w) }} }}");
+        let p = parse(&src).unwrap();
+        assert_eq!(show(&parse(&show(&p)).unwrap()), show(&p), "what is printed reads back the same");
+        let w = World::open(&dir.join("data"), Some(dir.join("work")), vec![], true).unwrap();
+        let mut r = Rt::new(&p, &p.agents[0], Model::Script(replies.iter().map(|s| s.to_string()).collect::<Vec<_>>().into()), Policy::Cards, Value::Null, w, &[], vec![]).unwrap();
+        let res = r.exec();
+        (res, r.outcomes.iter().map(|o| (o.name.clone(), o.committed)).collect(), dir)
+    }
+    const T: &str = "tool t(x: Text) \"look\" = python \"import sys\\nprint(len(sys.argv[1]), '{x}')\"";
+    #[test]
+    fn arguments_are_data_not_code() {
+        // Quotes, braces and newlines in an argument do nothing but be counted. Braces in the code are left alone.
+        let (r, out, _) = run(T, &["use t {\"x\": \"');import os\\n{x}\"}", "arrive w: 16"]);
+        assert!(r.is_ok() && out == vec![("w".to_string(), true)], "{r:?} {out:?}");
+    }
+    #[test]
+    fn code_cannot_change_files() {
+        let (_, _, dir) = run("tool t(x: Text) \"look\" = python \"import sys\\nopen('a.txt','w').write(sys.argv[1])\"", &["use t {\"x\": \"gotcha\"}", "arrive w: 1"]);
+        assert_eq!(std::fs::read_to_string(dir.join("work/a.txt")).unwrap(), "hello");
+        let (r, _, dir) = run("tool t(x: Text) \"look\" changes \"a.txt\" = python \"import sys\\nopen('a.txt','w').write(sys.argv[1])\"", &["use t {\"x\": \"gotcha\"}", "arrive w: 1"]);
+        assert!(r.is_err() && std::fs::read_to_string(dir.join("work/a.txt")).unwrap() == "hello");
+    }
+}

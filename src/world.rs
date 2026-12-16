@@ -50,7 +50,8 @@ impl World {
     }
     pub fn act(&mut self, t: &Tool, args: &BTreeMap<String, String>, approved: bool) -> Result<Did, String> {
         // Whatever the compiler did or did not say: only inside the workspace, and only what was declared.
-        let writes = match &t.body { Body::Replace(f, ..) | Body::Write(f, _) => Some(f), Body::Run(_) => None };
+        let writes = match &t.body { Body::Replace(f, ..) | Body::Write(f, _) => Some(f), Body::Run(_) | Body::Python(_) => None };
+        if matches!(t.body, Body::Python(_)) && !t.changes.is_empty() { return Err(format!("KERNEL: `{}` is code that only looks, so it cannot change files", t.name)) }
         if let Some(f) = t.changes.iter().chain(writes).find(|f| !inside(f)) { return Err(format!("KERNEL: `{}` would change {f:?}, outside the workspace", t.name)) }
         if let Some(f) = writes.filter(|f| !t.changes.contains(f)) { return Err(format!("KERNEL: `{}` would change {f:?} without saying so", t.name)) }
         // The same name and arguments mean nothing if the tool behind them has changed.
@@ -97,13 +98,14 @@ impl World {
                     n => Ok((false, format!("Nothing changed: that text appears {n} times in {f}. Include more of the lines around it."))),
                 }
             }
-            Body::Run(p) => {
+            Body::Run(_) | Body::Python(_) => {
                 // Each argument stays one argument, whatever is in it. No shell is involved.
                 let (mut argv, mut open): (Vec<String>, bool) = (vec![], false);
-                for x in p { match x {
+                if let Body::Python(code) = &t.body { argv = ["python3", "-I", "-c", code].map(String::from).to_vec(); argv.extend(t.params.iter().map(|(n, _)| args[n].clone())) }
+                if let Body::Run(p) = &t.body { for x in p { match x {
                     Part::Lit(l) => for (i, w) in l.split(' ').enumerate() { if i > 0 { open = false } if !w.is_empty() { if open { argv.last_mut().unwrap().push_str(w) } else { argv.push(w.into()) } open = true } },
                     Part::Ref(r) => { if open { argv.last_mut().unwrap().push_str(&args[r]) } else { argv.push(args[r].clone()) } open = true }
-                } }
+                } } }
                 for f in &t.changes { let f = self.dir.join(f); if !f.exists() { std::fs::write(&f, "").map_err(|e| e.to_string())? } }
                 let dir = self.dir.canonicalize().map_err(|e| e.to_string())?;
                 let mut c = Command::new("timeout");

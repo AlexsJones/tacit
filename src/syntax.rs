@@ -43,7 +43,7 @@ pub enum Kind {
 #[derive(Clone, Debug)]
 pub struct Point { pub name: String, pub ty: Option<Ty>, pub says: Vec<Part>, pub after: Vec<String>, pub using: Vec<String>, pub checks: Vec<Check>, /** steps allowed on the way here, and which earlier answer to doubt when they run out */ pub within: Option<(u32, Option<String>)>, pub line: usize }
 #[derive(Clone, Debug)]
-pub enum Body { Run(Vec<Part>), Replace(String, String, String), Write(String, String) }
+pub enum Body { Run(Vec<Part>), Replace(String, String, String), Write(String, String), /** code that only looks; its parameters arrive as sys.argv[1:] */ Python(String) }
 /// `changes` is the whole of what it may alter. Everything else is read-only to it, and it has no network.
 #[derive(Clone, Debug)]
 pub struct Tool { pub name: String, pub params: Vec<(String, Ty)>, pub says: String, pub changes: Vec<String>, pub approval: bool, pub body: Body, pub line: usize }
@@ -238,7 +238,9 @@ impl P<'_> {
             else { break }
         }
         self.want("=")?;
-        let body = if let T::Str(_) = self.peek() { Body::Run(parts(&self.str()?)) } else {
+        let body = if let T::Str(_) = self.peek() { Body::Run(parts(&self.str()?)) } else if self.is("python") {
+            self.id()?; Body::Python(self.str()?)
+        } else {
             let l = self.line();
             let f = self.id()?; self.want("(")?; let path = self.str()?; self.want(",")?; let a = self.id()?;
             let b = match f.as_str() { "replace" => { self.want(",")?; Body::Replace(path, a, self.id()?) } "write" => Body::Write(path, a), _ => return Err(format!("line {l}: a tool is a command in quotes, replace(\"file\", old, new) or write(\"file\", text)")) };
@@ -334,7 +336,7 @@ pub fn show_tool(t: &Tool) -> String {
     let lit = |s: &str| quote(&[Part::Lit(s.into())]);
     format!("tool {}({}) {}{}{} = {}\n", t.name, t.params.iter().map(|(n, t)| format!("{n}: {t}")).collect::<Vec<_>>().join(", "), lit(&t.says),
         if t.changes.is_empty() { String::new() } else { format!(" changes {}", t.changes.iter().map(|c| lit(c)).collect::<Vec<_>>().join(", ")) }, if t.approval { " needs approval" } else { "" },
-        match &t.body { Body::Run(p) => quote(p), Body::Replace(f, a, b) => format!("replace({}, {a}, {b})", lit(f)), Body::Write(f, a) => format!("write({}, {a})", lit(f)) })
+        match &t.body { Body::Run(p) => quote(p), Body::Python(c) => format!("python {}", lit(c)), Body::Replace(f, a, b) => format!("replace({}, {a}, {b})", lit(f)), Body::Write(f, a) => format!("write({}, {a})", lit(f)) })
 }
 /// Tools, contexts and agents only: tests and goals are not part of what evolves.
 pub fn show(p: &Program) -> String {

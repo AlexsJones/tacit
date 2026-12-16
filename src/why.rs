@@ -64,7 +64,7 @@ pub fn why(p: &Program, log: &[Value], goal: Option<&str>) -> Result<Story, Stri
                 let mut on = vec![];
                 refs(&c.expr, &mut on);
                 let mut on: Vec<String> = on.into_iter().filter(|r| *r != p.name).filter_map(|r| then[&k].get(&r).cloned()).collect();
-                if let Expr::Call(f, a) = &c.expr { if f == "printed" { let tool = format!("{}#", show_expr(&a[0]).trim_matches('"')); on.extend(m.from.iter().map(|x| x.0.clone()).filter(|d| d.starts_with(&tool) && made.get(d).is_some_and(|x| x.value.contains(&m.value)))) } }
+                if let Expr::Call(f, a) = &c.expr { if f == "printed" { let tools: Vec<String> = a[..a.len() - 1].iter().map(|t| format!("{}#", show_expr(t).trim_matches('"'))).collect(); on.extend(m.from.iter().map(|x| x.0.clone()).filter(|d| tools.iter().any(|t| d.starts_with(t)) && made.get(d).is_some_and(|x| x.value.contains(&m.value)))) } }
                 on.dedup();
                 o += &format!("    {}{}\n", show_expr(&c.expr), if on.is_empty() { String::new() } else { format!("   [{}]", on.iter().map(|d| format!("{}{}", say(d), if p.ty.is_some() && !m.from.iter().any(|f| f.0 == *d) { ", which the model had not read" } else { "" })).collect::<Vec<_>>().join(", ")) });
                 follow.extend(on.into_iter().map(|d| (d, "checked against")));

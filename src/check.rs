@@ -45,10 +45,12 @@ impl Scope {
             Expr::Call(f, a) => {
                 if f == "file" && !self.tools.is_empty() { return Err(("E-TOOL", "in a program with tools, `file(...)` must be the whole value of a context field, so it can be watched".into())) }
                 if f == "printed" {
-                    let Some(Expr::Str(p)) = a.first() else { return Err(("E-TYPE", "`printed` takes a tool's name in quotes, then a value".into())) };
-                    if let [Part::Lit(t)] = &p[..] { if !self.tools.contains(t) { return Err(("E-NAME", format!("no tool `{t}`"))) } }
-                    if a.len() != 2 { return Err(("E-TYPE", "`printed` takes a tool's name and a value".into())) }
-                    self.infer(&a[1], None)?;
+                    let Some((x, names)) = a.split_last().filter(|(_, n)| !n.is_empty()) else { return Err(("E-TYPE", "`printed` takes one or more tool names in quotes, then a value".into())) };
+                    for n in names { match n {
+                        Expr::Str(p) if matches!(&p[..], [Part::Lit(t)] if self.tools.contains(t)) => {}
+                        n => return Err(("E-NAME", format!("no tool {}", show_expr(n)))),
+                    } }
+                    self.infer(x, None)?;
                     return Ok(Ty::Bool);
                 }
                 // Looking for nothing finds nothing, so no answer could ever pass.
@@ -205,7 +207,8 @@ pub fn check(p: &Program) -> Vec<Diag> {
         let l = t.line;
         if p.tools[..i].iter().any(|u| u.name == t.name) || ["search", "open", "answer"].contains(&t.name.as_str()) || t.name.starts_with("arrive_") { d.add("E-NAME", true, l, format!("the tool name `{}` is taken", t.name), "pick another name") }
         for c in &t.changes { if !crate::world::inside(c) { d.add("E-TOOL", true, l, format!("`{}` would change {c:?}, which is outside the workspace", t.name), "use a path inside it") } }
-        let uses: Vec<&String> = match &t.body { Body::Run(p) => p.iter().filter_map(|x| if let Part::Ref(r) = x { Some(r) } else { None }).collect(), Body::Replace(_, a, b) => vec![a, b], Body::Write(_, a) => vec![a] };
+        let uses: Vec<&String> = match &t.body { Body::Run(p) => p.iter().filter_map(|x| if let Part::Ref(r) = x { Some(r) } else { None }).collect(), Body::Replace(_, a, b) => vec![a, b], Body::Write(_, a) => vec![a], Body::Python(_) => t.params.iter().map(|(n, _)| n).collect() };
+        if matches!(t.body, Body::Python(_)) && !t.changes.is_empty() { d.add("E-TOOL", true, l, format!("`{}` is code that only looks, so it cannot change files", t.name), "use a command in quotes for a tool that changes things") }
         for u in &uses { if !t.params.iter().any(|(n, _)| n == *u) { d.add("E-NAME", true, l, format!("`{}` uses `{u}`, which it is not given", t.name), "add it to the parameters") } }
         for (n, _) in &t.params { if !uses.contains(&n) { d.add("W-UNUSED", false, l, format!("`{}` ignores `{n}`", t.name), "use it or drop it") } }
         if let Body::Replace(f, ..) | Body::Write(f, _) = &t.body { if !t.changes.contains(f) { d.add("E-TOOL", true, l, format!("`{}` writes {f:?} without saying so", t.name), &format!("add `changes {f:?}`")) } }

@@ -151,7 +151,7 @@ impl<'a> Rt<'a> {
                     "mentions" => Val::B(!v[1].is_empty() && v[0].split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_')).any(|w| w == v[1])),
                     "like" => Val::B(like(&v[0], &v[1])),
                     // Did that tool, in this run, really print this?
-                    "printed" => { let (tool, want) = (format!("{}#", v[0]), v[1].trim()); Val::B(!want.is_empty() && self.cells.iter().any(|c| c.name.starts_with(&tool) && { let t = c.val.to_string(); t.lines().any(|l| l.trim() == want) || t.split(|c: char| c.is_whitespace() || "()[]{},;:=\"'|".contains(c)).any(|w| w.trim_end_matches('.') == want) })) }
+                    "printed" => { let (want, by) = v.split_last().ok_or("printed needs a value")?; let want = want.trim(); Val::B(!want.is_empty() && self.cells.iter().any(|c| by.iter().any(|t| c.name.starts_with(&format!("{t}#"))) && { let t = c.val.to_string(); t.lines().any(|l| l.trim() == want) || t.split(|c: char| c.is_whitespace() || "()[]{},;:=\"'|".contains(c)).any(|w| w.trim_end_matches('.') == want) })) }
                     "words" => Val::L(words(&v[0])),
                     "rows" => Val::L(v[0].lines().filter(|l| !l.trim().is_empty()).map(String::from).collect()),
                     "first" => Val::S(v[0].lines().next().unwrap_or("").into()),
