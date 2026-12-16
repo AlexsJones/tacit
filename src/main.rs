@@ -8,6 +8,8 @@ tacit run FILE --model URL  run for real  [--policy cards|eager|none] [--data DI
                             [--work DIR] keep the changed files  [--approve TOOL,..] let these tools act
                             [--resume LOG] carry on a run that was cut short
 tacit plan FILE --model URL  let a model lay the waypoints to the goal, and print the program  [--out LOG]
+tacit fork LOG TURN [CHOICE] --model URL --out LOG2   go back to a turn, choose differently, and carry on from there
+                            CHOICE is an answer, or {\"tool\": ..., \"args\": {...}}; without one the model chooses again  [--seed N] [--temp T]
 tacit why LOG [WAYPOINT]    how the run got there, worked out from the recording with no model  [--json]
 tacit grown FILE LOG        the program as a run left it, with the waypoints it gave itself
 tacit replay LOG [FILE]     re-run a recording with no model; names the first thing that would change
@@ -113,18 +115,42 @@ fn main() {
             } }
             if weak > 0 { exit(1) }
         }
-        "run" | "plan" => {
+        "run" | "plan" | "fork" => {
+            // A fork is a recording up to one turn, a different choice there, and then whatever follows.
+            let (mut f, mut fork, mut parent, mut data) = (f.clone(), Value::Null, vec![], None);
+            if pos[0] == "fork" {
+                parent = read_log(&f).unwrap_or_else(|e| die(&e));
+                let n: usize = pos.get(2).and_then(|n| n.parse().ok()).unwrap_or_else(|| die("fork LOG TURN [CHOICE]"));
+                let at = parent.iter().enumerate().filter(|(_, e)| e["event"] == "turn").nth(n.max(1) - 1).map(|x| x.0).unwrap_or_else(|| die(&format!("the recording has no turn {n}")));
+                let was = json!({"tool": parent[at]["tool"], "args": parent[at]["args"]});
+                let choice = pos.get(3).map(|c| serde_json::from_str::<Value>(c).ok().filter(|v| v["tool"].is_string()).unwrap_or_else(|| {
+                    if !parent[at]["tool"].as_str().unwrap_or("").starts_with("arrive_") { die(&format!("turn {n} was not an answer, so give the whole choice: {{\"tool\": ..., \"args\": {{...}}}}")) }
+                    json!({"tool": parent[at]["tool"], "args": {"value": c}})
+                }));
+                fork = json!({"of": grow::id(&lines(&parent)), "turn": n, "was": was, "now": choice});
+                f = parent[0]["program"].as_str().unwrap_or("").into();
+                let mut cut = parent[..at].to_vec();
+                if let Some(c) = choice { cut.push(json!({"event": "turn", "ask": parent[at]["ask"], "request": parent[at]["request"], "tool": c["tool"], "args": c["args"], "forced": true})) }
+                if cut[0]["by"]["program"].as_str().is_some_and(|i| i != grow::id(&syntax::show(&load(&f).1))) { die("the program has changed since this was recorded") }
+                data = Some(PathBuf::from(parent[0]["data"].as_str().unwrap_or(".")));
+                parent = cut;
+            }
+            let f = &f;
             let (_, p) = load(f); if !report(f, &p, true) { exit(1) }
             let plan = o("plan").map_or(Value::Null, |x| serde_json::from_str(&std::fs::read_to_string(x).unwrap_or_else(|e| die(&e.to_string()))).unwrap_or_else(|e| die(&e.to_string())));
             let (url, seed) = (o("model").unwrap_or_else(|| die("--model URL is required")).to_string(), o("seed").and_then(|s| s.parse().ok()).unwrap_or(1));
-            let past = o("resume").map_or(vec![], |l| read_log(l).unwrap_or_else(|e| die(&e)));
+            let past = o("resume").map_or(std::mem::take(&mut parent), |l| read_log(l).unwrap_or_else(|e| die(&e)));
             let of = |k: &[&str]| past.iter().filter(|e| k.contains(&e["event"].as_str().unwrap_or(""))).cloned().collect::<Vec<_>>();
             let seed: u64 = seed;
             let at: String = url.clone();
-            let model = if past.is_empty() { Model::Live { url, seed } } else { Model::Resume { past: of(&["turn"]).into(), url, seed } };
-            let by = past.first().map_or_else(|| if reach::has_reach(&p.agents[0].body) { json!({"model": model::name(&at), "seed": seed, "program": grow::id(&syntax::show(&p))}) } else { Value::Null }, |h| h["by"].clone());
-            let x = Extra { past: of(&["file", "act"]), by, replay: false, planning: pos[0] == "plan", work: o("work").map(PathBuf::from), approved: o("approve").map_or(vec![], |s| s.split(',').map(String::from).collect()), sink: o("out").or(o("resume")).map(PathBuf::from) };
-            let (log, r, res) = record(f, &p, model, pol, plan, dir(f), x).unwrap_or_else(|e| die(&e));
+            let head = if o("resume").is_some() { past.first().cloned() } else { None };
+            if let Some(h) = &head { fork = h["fork"].clone() }
+            let temp: f64 = o("temp").and_then(|t| t.parse().ok()).or(head.as_ref().and_then(|h| h["by"]["temp"].as_f64())).unwrap_or(0.0);
+            let seed = head.as_ref().and_then(|h| h["by"]["seed"].as_u64()).unwrap_or(seed);
+            let model = if past.is_empty() { Model::Live { url, seed, temp } } else { Model::Resume { past: of(&["turn"]).into(), url, seed, temp } };
+            let by = head.map_or_else(|| if reach::has_reach(&p.agents[0].body) { json!({"model": model::name(&at), "seed": seed, "temp": temp, "program": grow::id(&syntax::show(&p))}) } else { Value::Null }, |h| h["by"].clone());
+            let x = Extra { past: of(&["file", "act"]), by, fork, replay: false, planning: pos[0] == "plan", work: o("work").map(PathBuf::from), approved: o("approve").map_or(vec![], |s| s.split(',').map(String::from).collect()), sink: o("out").or(o("resume")).map(PathBuf::from) };
+            let (log, r, res) = record(f, &p, model, pol, plan, data.unwrap_or_else(|| dir(f)), x).unwrap_or_else(|e| die(&e));
             if pos[0] == "plan" {
                 if let Err(e) = res { eprintln!("stopped: {e}"); exit(1) }
                 print!("{}", syntax::show(&reach::grown(&p, &log).unwrap_or_else(|e| die(&e)))); return
@@ -151,7 +177,7 @@ fn main() {
                 let name = file.clone().unwrap_or_else(|| h["program"].as_str().unwrap_or("").into());
                 let (_, p) = load(&name); if !report(&name, &p, true) { exit(1) }
                 let model = Model::Replay(rec.iter().filter(|e| e["event"] == "turn").cloned().collect());
-                let x = Extra { past: rec.iter().filter(|e| e["event"] == "file" || e["event"] == "act").cloned().collect(), replay: true, by: h["by"].clone(), planning: h["planning"] == true, approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
+                let x = Extra { past: rec.iter().filter(|e| e["event"] == "file" || e["event"] == "act").cloned().collect(), replay: true, by: h["by"].clone(), fork: h["fork"].clone(), planning: h["planning"] == true, approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
                 let (log, r, res) = record(h["program"].as_str().unwrap_or(""), &p, model, policy(h["policy"].as_str().unwrap_or("cards")), h["plan"].clone(), PathBuf::from(h["data"].as_str().unwrap_or(".")), x).unwrap_or_else(|e| die(&e));
                 if logs.len() == 1 { r.outcomes.iter().for_each(show) }
                 // Text form: a number survives a round trip through JSON only as text.

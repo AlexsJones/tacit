@@ -200,7 +200,7 @@ impl<'a> Rt<'a> {
         };
         self.cost.turns += 1; self.cost.prompt += r.prompt; self.cost.cached += r.cached; self.cost.output += r.output; self.cost.peak = self.cost.peak.max(r.prompt);
         self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": r.tool, "args": r.args, "prompt": r.prompt, "cached": r.cached, "output": r.output}));
-        if self.traced { let e = self.log.last_mut().unwrap(); if !r.forks.is_null() { e["forks"] = r.forks.clone() } if r.ms > 0 { e["ms"] = json!(r.ms) } }
+        if self.traced { let e = self.log.last_mut().unwrap(); if !r.forks.is_null() { e["forks"] = r.forks.clone() } if r.ms > 0 { e["ms"] = json!(r.ms) } if r.forced { e["forced"] = json!(true) } }
         let id = format!("c{}", self.msgs.len());
         self.msgs.push(json!({"role": "assistant", "content": "", "tool_calls": [{"id": id, "type": "function", "function": {"name": r.tool, "arguments": r.args.to_string()}}]}));
         Ok(r)
@@ -505,13 +505,14 @@ pub fn like(s: &str, shape: &str) -> bool {
 }
 /// What a run may be given beyond its program and data.
 #[derive(Default)]
-pub struct Extra { /** what an earlier recording says happened outside the model */ pub past: Vec<Value>, /** repeat only, never act */ pub replay: bool, pub planning: bool, /** which model, seed and program this was */ pub by: Value, pub work: Option<PathBuf>, pub approved: Vec<String>, pub sink: Option<PathBuf> }
+pub struct Extra { /** what an earlier recording says happened outside the model */ pub past: Vec<Value>, /** repeat only, never act */ pub replay: bool, pub planning: bool, /** which model, seed and program this was */ pub by: Value, /** the recording this one left, and where */ pub fork: Value, pub work: Option<PathBuf>, pub approved: Vec<String>, pub sink: Option<PathBuf> }
 /// Run an agent and return its full recording: a header, then every event in order.
 pub fn record<'a>(file: &str, p: &'a Program, model: Model, policy: Policy, plan: Value, data: PathBuf, x: Extra) -> Result<(Vec<Value>, Rt<'a>, Result<(), String>), String> {
     let ag = p.agents.first().ok_or("no agent")?;
     let mut head = json!({"event": "run", "program": file, "policy": format!("{policy:?}").to_lowercase(), "data": data, "plan": plan});
     if !p.tools.is_empty() { head["approved"] = json!(x.approved) }
     if !x.by.is_null() { head["by"] = x.by }
+    if !x.fork.is_null() { head["fork"] = x.fork }
     if x.planning { head["planning"] = json!(true) }
     let world = if p.tools.is_empty() { World::plain(data) } else { World::open(&data, x.work, x.past, !x.replay)? };
     let mut r = Rt::new(p, ag, model, policy, plan, world, &[], vec![])?;
