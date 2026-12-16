@@ -2,7 +2,7 @@
 import json, os, subprocess
 BOX = "bwrap --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib64 /lib64 --symlink usr/lib /lib --proc /proc --dev /dev --tmpfs /tmp --unshare-all --die-with-parent --clearenv --setenv PATH /usr/bin".split()
 def score(kind, case, log, base, tmp):
-    """right, wrong (the harness accepted it and it is not so), or stopped (it never arrived)"""
+    """right, wrong (the program accepted it and it is not so), or stopped (it never arrived)"""
     ev = [json.loads(l) for l in open(log)]
     goal = {"repair": "done", "reconcile": "owed", "diagnose": "owner"}[kind]
     arrived = any(e["event"] == "arrive" and e["name"] == goal for e in ev)

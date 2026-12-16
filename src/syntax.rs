@@ -35,7 +35,7 @@ pub enum Kind {
     If { cond: Expr, then: Vec<Stmt>, other: Vec<Stmt> },
     Yield(Expr),
     Stop,
-    /// Free movement: inference picks the way, the harness decides arrival.
+    /// Free movement: inference picks the way, the program decides arrival.
     /// `grafts` is how many waypoints the program may add to itself while it runs.
     Reach { goal: String, within: u32, grafts: u32, points: Vec<Point> },
 }
