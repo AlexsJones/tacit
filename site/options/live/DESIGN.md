@@ -3,12 +3,13 @@
 **The idea:** the whole page is one living culture in a dish, and each idea on it is a state of that same material: searching, feeding, settling, trailing, withering.
 
 ## What I keep, and why
-The culture (Physarum walkers on the GPU, glossy blue veins), Piazzolla with Martian Mono, the pale agar ground, labels set on the picture instead of a key, and pressing to stir. The opening is the strongest thing on the page, and everything else should look like more of it. I am evolving the page, not replacing it.
+The culture (Physarum walkers on the GPU, glossy blue veins), the pale agar ground, labels set on the picture instead of a key, and pressing to stir. The opening is the strongest thing on the page, and everything else should look like more of it. I am evolving the page, not replacing it.
 
 ## Type
-- **Piazzolla** (serif) is the human voice: headings, prose, and anything *asked*. A question put to an agent is set in italic Piazzolla even inside code, because it is speech.
-- **Martian Mono, condensed** is the machine: what is *worked out*. Labels on figures, code, section marks.
-- Sizes stay as they are: h1 44 to 98, h2 32 to 54, body 17.5 to 18.5, labels 12.5 to 13.
+Chosen by Alex on 16 December 2026, from five sets in `../fonts`: "Clear".
+- **Instrument Sans** is the human voice: headings, prose, and anything *asked*. A question put to an agent is set in its italic even inside code, because it is speech.
+- **JetBrains Mono** is the machine: what is *worked out*. Labels on figures, code, section marks. Its ligatures are off, so code looks exactly as it is typed.
+- Sizes: h1 44 to 98, h2 31 to 50, body 17, labels 12.5 to 13.
 
 ## Colour: one job each
 | colour | job |

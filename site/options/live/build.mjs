@@ -15,9 +15,9 @@ const font = (fam, file, weight, style = 'normal', extra = '') => {
   return `@font-face{font-family:${fam};src:url(data:font/woff2;base64,${b64}) format('woff2');font-weight:${weight};font-style:${style};font-display:swap${extra}}`;
 };
 const fonts = [
-  font('Piazzolla', 'piazzolla/files/piazzolla-latin-standard-normal.woff2', '100 900'),
-  font('Piazzolla', 'piazzolla/files/piazzolla-latin-standard-italic.woff2', '100 900', 'italic'),
-  font('Martian', 'martian-mono/files/martian-mono-latin-standard-normal.woff2', '100 800', 'normal', ';font-stretch:75% 112.5%'),
+  font('Instrument', 'instrument-sans/files/instrument-sans-latin-wght-normal.woff2', '400 700'),
+  font('Instrument', 'instrument-sans/files/instrument-sans-latin-wght-italic.woff2', '400 700', 'italic'),
+  font('JetBrains', 'jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2', '100 800'),
 ].join('\n');
 
 // the programs, exactly as in their source files
