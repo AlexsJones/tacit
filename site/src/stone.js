@@ -361,11 +361,28 @@ function vnoise(s, y, cells) {
   return a + (b - a) * uy;
 }
 
-// height of the broken top along the ring, with one corner knocked off
+// height of the broken top along the ring
 function topAt(s) {
-  const ds = Math.min(s, 3 - s);
-  const lost = 0.66 * Math.pow(Math.max(0, 1 - ds / 0.36), 1.5);
-  return FH - 0.11 - 0.075 * ring(s, 0, 5) - 0.03 * ring(s, 5, 9) - lost;
+  return FH - 0.11 - 0.075 * ring(s, 0, 5) - 0.03 * ring(s, 5, 9);
+}
+
+// one corner (between the English face and the glyph face) is broken off along a rough plane;
+// walls and top are both clipped to it, so the fracture is one solid face
+const CUT_D = [Math.sin(-Math.PI / 3), Math.cos(-Math.PI / 3)]; // towards that corner
+const CUT_E = [CUT_D[1], -CUT_D[0]];
+function noise2(x, z) {
+  const i0 = Math.floor(x), j0 = Math.floor(z), fx = x - i0, fz = z - j0;
+  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+  const h = (i, j) => hash(i + 1000, j + 2000);
+  const a = h(i0, j0) + (h(i0 + 1, j0) - h(i0, j0)) * ux;
+  const b = h(i0, j0 + 1) + (h(i0 + 1, j0 + 1) - h(i0, j0 + 1)) * ux;
+  return a + (b - a) * uz;
+}
+function cutAt(x, z) {
+  const d = x * CUT_D[0] + z * CUT_D[1], e = x * CUT_E[0] + z * CUT_E[1];
+  const u = (d - 0.6) / 0.56; // 0 where the break starts, 1 at the old corner
+  const rough = (noise2(x * 7, z * 7) - 0.5) * 0.05 + (noise2(x * 2.5 + 9, z * 2.5) - 0.5) * 0.06;
+  return FH - 0.11 - 0.5 * u - 0.08 * e + rough;
 }
 
 // a point on the rounded-triangle cross-section; s runs 0..3 around it
@@ -411,7 +428,7 @@ function rockGeometry() {
   cols.forEach((s0) => {
     const s = s0 % 3;
     const p = section(s);
-    const H = topAt(s);
+    const H = Math.min(topAt(s), cutAt(p.x, p.z));
     let topPt = null;
     for (let r = 0; r <= NR; r++) {
       const y = Y0 + ((H - Y0) * r) / NR;
@@ -431,7 +448,7 @@ function rockGeometry() {
       tan.push(p.nz, 0, -p.nx);
       if (r === NR) topPt = [p.x + p.nx * d, yy, p.z + p.nz * d];
     }
-    tops.push({ p: topPt, s: s0 });
+    tops.push({ p: topPt, s: s0, hu: topAt(s) });
   });
   for (let c = 0; c < NCOL - 1; c++)
     for (let r = 0; r < NR; r++) {
@@ -440,14 +457,17 @@ function rockGeometry() {
     }
   // the rough top surface, sloping in from the broken rim
   const base = pos.length / 3;
-  const hc = tops.reduce((a, t) => a + t.p[1], 0) / tops.length - 0.06;
+  const hc = tops.reduce((a, t) => a + t.hu, 0) / tops.length + 0.02;
   for (let k = 0; k <= K; k++) {
     const f = k / (K + 1);
     tops.forEach((t) => {
       const e = Math.pow(f, 0.85);
-      const rough = (vnoise(t.s % 3, k * 0.9, 40) - 0.5) * 0.09 * Math.sin(f * Math.PI);
+      const x = t.p[0] * (1 - e), z = t.p[2] * (1 - e);
+      const rough = ((noise2(x * 5, z * 5) - 0.5) * 0.08 + (noise2(x * 13, z * 13) - 0.5) * 0.03) * Math.sin(f * Math.PI);
       const dip = k === 0 ? -0.012 : 0;
-      pos.push(t.p[0] * (1 - e), t.p[1] + (hc - t.p[1]) * f + rough + dip, t.p[2] * (1 - e));
+      // the top as if unbroken, then the fracture plane takes the corner off
+      const y = k === 0 ? t.p[1] + dip : Math.min(t.hu + (hc - t.hu) * f + rough, cutAt(x, z));
+      pos.push(x, y, z);
       sv.push(t.s, 5);
       tan.push(1, 0, 0);
     });
@@ -531,9 +551,11 @@ void main(){
   vec3 N = normalize(vN);
   vec3 T = normalize(vT - N*dot(vT,N));
   vec3 Bt = cross(N, T);
-  float nzA = texture2D(uNoise, vec2(s*0.9, v*1.6)).r;
-  float nzF = texture2D(uNoise, vec2(s*4.0, v*7.0)).r;
-  float nzG = texture2D(uNoise, vec2(s*1.7+0.3, v*2.3)).g;
+  // noise coordinates: around the ring on the sides, in world space on the broken top
+  vec2 nc = cap ? vW.xz*0.55 + 0.37 : vec2(s, v);
+  float nzA = texture2D(uNoise, nc*vec2(0.9, 1.6)).r;
+  float nzF = texture2D(uNoise, nc*vec2(4.0, 7.0)).r;
+  float nzG = texture2D(uNoise, nc*vec2(1.7, 2.3) + 0.3).g;
   // atlas coordinates, with derivatives taken before any branch
   float face = clamp(floor(s), 0.0, 2.0);
   float span = 3.0*(1.0-2.0*uM);
@@ -570,9 +592,11 @@ void main(){
   vec3 alb = mix(rock, floorCol, cut);
   float polish = 1.0 - cut;
   if (cap) {
-    // the broken top: paler, rough, with sand settled on it
-    alb = vec3(0.06,0.057,0.053)*(0.65+0.7*nzF);
-    alb = mix(alb, uSand*0.7, smoothstep(0.45, 0.75, nzA)*0.65*max(N.y,0.0));
+    // the broken top: paler, rough, with sand settled in its hollows
+    float c1 = texture2D(uNoise, vW.xz*1.1 + vW.y*0.31).r;
+    float c2 = texture2D(uNoise, vW.xz*4.3 + vW.y*0.7).r;
+    alb = vec3(0.05,0.048,0.045)*(0.6+0.8*c2) + vec3(0.02,0.018,0.016)*c1;
+    alb = mix(alb, uSand*(0.55+0.25*c2), smoothstep(0.55, 0.8, c1)*0.5*smoothstep(0.6, 0.95, N.y));
     polish = 0.0;
   }
   // lighting: one low sun, sky above, warm sand below
@@ -829,6 +853,7 @@ export function startStone({ host, canvas, onFace, onReady }) {
   }
 
   function resize() {
+    if (!host.clientWidth) return;
     const w = host.clientWidth, h = host.clientHeight;
     const pr = Math.min(devicePixelRatio || 1, w > 900 ? 1.25 : 1.5);
     renderer.setPixelRatio(pr);
@@ -1000,6 +1025,8 @@ export function startStone({ host, canvas, onFace, onReady }) {
     turn, show, scripts: SCRIPTS,
     // for screenshots and tests: set an exact angle in degrees, optionally with spin
     set(deg, spin = 0) { touched = true; target = null; vel = 0; rot = (-deg * Math.PI) / 180; dustT = 1; shake = spin; kick(); },
+    // for close-up checks: move the camera; call with no arguments to restore it
+    view(p, look) { if (!p) { resize(); return; } camera.position.set(...p); camera.lookAt(...look); kick(); },
   };
 }
 
