@@ -15,29 +15,30 @@ void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)
 /* ---------------- page culture ---------------- */
 const PAGE_UPDATE = GLSL_HEAD + `
 uniform sampler2D uA, uT, uM; uniform vec2 uD, uO;
-uniform float uTop, uBot, uFront, uFrontier, uSA, uRA, uSO, uSS, uDown, uThr; uniform uint uSeed; uniform int uActive;
+uniform float uTop, uBot, uFront, uFrontier, uSA, uRA, uSO, uSS, uDown, uThr, uBlock, uPrevBase, uBase; uniform uint uSeed; uniform int uActive;
 out vec4 o;
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   float a = float(hashu(uint(i.x) * 73856093u ^ uint(i.y) * 19349663u)) / 4294967295.0, b = float(hashu(uint(i.x + 1.0) * 73856093u ^ uint(i.y) * 19349663u)) / 4294967295.0;
   float c = float(hashu(uint(i.x) * 73856093u ^ uint(i.y + 1.0) * 19349663u)) / 4294967295.0, d = float(hashu(uint(i.x + 1.0) * 73856093u ^ uint(i.y + 1.0) * 19349663u)) / 4294967295.0;
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
 float frontAt(vec2 p){ return uFront + 9.0 * sin(p.x * 0.051 + 1.3) + 26.0 * (vn(p * 0.07) - 0.5) + 14.0 * (vn(p * 0.19 + 9.0) - 0.5); }
-bool blocked(vec2 p){ return p.x < 1.0 || p.y < 1.0 || p.x > uD.x - 1.0 || p.y > min(uD.y - 1.0, frontAt(p)) || texture(uM, p / uD).r > 0.5; }
+bool blocked(vec2 p){ return p.x < 1.0 || p.y < 1.0 || p.x > uD.x - 1.0 || p.y > min(uD.y - 1.0, frontAt(p)) || (uBlock > 0.5 && texture(uM, p / uD).r > 0.5); }
 float sens(vec2 p, vec2 from){ if (blocked(p)) return -10.0; return texture(uT, p / uD).r - 2.5 * texture(uM, p / uD).b + uDown * (p.y - from.y); }
 void main(){
   ivec2 c = ivec2(gl_FragCoord.xy); vec4 a = texelFetch(uA, c, 0);
+  a.y += uPrevBase;
   int id = c.y * textureSize(uA, 0).x + c.x;
-  if (id >= uActive) { o = vec4(a.xyz, -1.0); return; }
+  if (id >= uActive) { o = vec4(a.x, a.y - uBase, a.z, -1.0); return; }
   uint s = hashu(uint(id) * 1664525u + uSeed);
   if (a.w <= 0.0 || a.y < uTop || a.y > uBot || blocked(a.xy)) {
     float hi = min(uBot, uFront), lo = uTop;
     for (int i = 0; i < 10; i++) {
       float yl = (i % 2 == 0) ? max(lo, hi - uFrontier) : lo;
       vec2 p = vec2(rnd(s) * uD.x, mix(yl, hi, rnd(s)));
-      if (!blocked(p) && texture(uT, p / uD).r > uThr) { o = vec4(p, rnd(s) * 6.2831853, 60.0 + rnd(s) * 260.0); return; }
+      if (!blocked(p) && texture(uT, p / uD).r > uThr) { o = vec4(p.x, p.y - uBase, rnd(s) * 6.2831853, 60.0 + rnd(s) * 260.0); return; }
     }
-    if (uO.y >= uTop && uO.y <= uBot) { o = vec4(uO + (vec2(rnd(s), rnd(s)) - 0.5) * 3.0, rnd(s) * 6.2831853, 40.0 + rnd(s) * 200.0); return; }
-    o = vec4(a.xyz, -1.0); return;
+    if (uO.y >= uTop && uO.y <= uBot) { vec2 q = uO + (vec2(rnd(s), rnd(s)) - 0.5) * 3.0; o = vec4(q.x, q.y - uBase, rnd(s) * 6.2831853, 40.0 + rnd(s) * 200.0); return; }
+    o = vec4(a.x, a.y - uBase, a.z, -1.0); return;
   }
   float h = a.z; vec2 p = a.xy;
   float F = sens(p + vec2(cos(h), sin(h)) * uSO, p);
@@ -48,14 +49,14 @@ void main(){
   h += (rnd(s) - 0.5) * 0.3;
   vec2 np = p + vec2(cos(h), sin(h)) * uSS;
   if (blocked(np)) { h = rnd(s) * 6.2831853; np = p; }
-  o = vec4(np, h, a.w - 1.0);
+  o = vec4(np.x, np.y - uBase, h, a.w - 1.0);
 }`;
 const PAGE_DEPOSIT_VS = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D uA; uniform vec2 uD; uniform int uActive;
+uniform sampler2D uA; uniform vec2 uD; uniform int uActive; uniform float uBase;
 void main(){
   ivec2 sz = textureSize(uA, 0); int id = gl_VertexID;
-  vec4 a = texelFetch(uA, ivec2(id % sz.x, id / sz.x), 0);
+  vec4 a = texelFetch(uA, ivec2(id % sz.x, id / sz.x), 0); a.y += uBase;
   gl_PointSize = 1.0;
   if (id >= uActive || a.w <= 0.0) { gl_Position = vec4(9.0, 9.0, 0.0, 1.0); return; }
   gl_Position = vec4(a.xy / uD * 2.0 - 1.0, 0.0, 1.0);
@@ -64,7 +65,7 @@ const DEPOSIT_FS = `#version 300 es
 precision highp float; uniform vec4 uDep; flat in vec4 vC; out vec4 o; void main(){ o = uDep * vC; }`;
 const PAGE_DEPOSIT_VS2 = PAGE_DEPOSIT_VS.replace('void main(){', 'flat out vec4 vC;\nvoid main(){ vC = vec4(1.0);');
 const PAGE_DIFFUSE = GLSL_HEAD + `
-uniform sampler2D uT, uM; uniform vec2 uD; uniform float uDecay, uFood, uEst, uMix; uniform vec3 uPtr;
+uniform sampler2D uT, uM; uniform vec2 uD; uniform float uDecay, uFood, uEst, uMix, uBlock; uniform vec3 uPtr;
 out vec4 o;
 void main(){
   vec2 px = 1.0 / uD, uv = gl_FragCoord.xy * px;
@@ -73,11 +74,11 @@ void main(){
   vec4 m = texture(uM, uv);
   float t = mix(c.r, b.r, uMix) * (1.0 - uDecay) + m.g * uFood;
   vec2 d = gl_FragCoord.xy - uPtr.xy; t += uPtr.z * exp(-dot(d, d) / 5.0);
-  t *= 1.0 - m.r; t = min(t, 40.0);
-  o = vec4(t, mix(c.g, t, uEst) * (1.0 - m.r), 0.0, 1.0);
+  t *= 1.0 - m.r * uBlock; t = min(t, 40.0);
+  o = vec4(t, mix(c.g, t, uEst), 0.0, 1.0);
 }`;
 const PAGE_DISPLAY = GLSL_HEAD + `
-uniform sampler2D uT, uM; uniform vec2 uD, uView; uniform float uScroll, uScale, uK, uFront, uCalm;
+uniform sampler2D uT, uM; uniform vec2 uD, uView; uniform float uScroll, uScale, uK, uFront, uCalm, uTime, uHide;
 out vec4 o;
 float vh(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   float a = float(hashu(uint(i.x) * 73856093u ^ uint(i.y) * 19349663u)) / 4294967295.0;
@@ -107,33 +108,45 @@ void main(){
   vec3 col = mix(vec3(0.42, 0.33, 0.58), vec3(0.50, 0.62, 0.48), mot);
   float al = (abs(mot - 0.5) * 0.10 + (grain - 0.5) * 0.04) * calm; al = max(al, 0.0);
   vec4 acc = vec4(col * al, al);
-  // phase-contrast halo just outside the culture
-  float halo = smoothstep(0.015, 0.06, v) * (1.0 - smoothstep(0.08, 0.2, v));
-  acc = mix(acc, vec4(vec3(0.97, 0.98, 0.93), 1.0) * 0.55, halo * 0.55);
-  // living plasmodium: pale lemon fans at the front, deeper ochre in established veins
-  float body = smoothstep(0.1, 0.5, v);
-  vec3 fresh = vec3(0.95, 0.86, 0.42), vein = vec3(0.89, 0.70, 0.11), old = vec3(0.73, 0.50, 0.05);
-  vec3 vc = mix(fresh, vein, smoothstep(0.2, 0.75, v));
-  vc = mix(vc, old, smoothstep(0.35, 0.95, e) * 0.85);
-  float rim = smoothstep(0.06, 0.16, v) * (1.0 - smoothstep(0.18, 0.4, v));
-  vc = mix(vc, vec3(0.42, 0.31, 0.05), rim * 0.55);
+  // a faint phase ring just outside the culture, kept quiet
+  float halo = smoothstep(0.012, 0.05, v) * (1.0 - smoothstep(0.06, 0.16, v));
+  acc = mix(acc, vec4(vec3(0.97, 0.98, 0.93), 1.0) * 0.3, halo * 0.22);
+  // growing edge: a thin fan; behind it, veins of many widths, translucent at the core
+  float fan = smoothstep(uFront * uScale - 220.0, uFront * uScale, page.y);
+  float wave = sin(uTime * 0.7 - (page.y * 0.9 + page.x * 0.4) * 0.011);
+  float vv = v * (1.0 + 0.06 * wave);
+  float thread = smoothstep(0.035, 0.09, vv) * (1.0 - smoothstep(0.1, 0.2, vv));
+  float body = smoothstep(mix(0.12, 0.06, fan), mix(0.5, 0.3, fan), vv);
+  vec3 fresh = vec3(0.96, 0.88, 0.48), vein = vec3(0.90, 0.71, 0.12), old = vec3(0.74, 0.51, 0.06);
+  vec3 vc = mix(fresh, vein, smoothstep(0.25, 0.8, vv));
+  vc = mix(vc, old, smoothstep(0.35, 0.95, e) * 0.8);
+  float rim = smoothstep(0.08, 0.2, vv) * (1.0 - smoothstep(0.22, 0.45, vv));
+  vc = mix(vc, vec3(0.45, 0.32, 0.05), rim * 0.5);
   vec3 n = normalize(vec3(-gx * 0.6, gy * 0.6, 1.0));
-  float spec = pow(max(dot(n, normalize(vec3(-0.5, 0.6, 0.65))), 0.0), 18.0);
-  vc += spec * 0.28 * body;
-  float va = body * (0.62 + 0.36 * smoothstep(0.3, 0.9, v));
+  float spec = pow(max(dot(n, normalize(vec3(-0.5, 0.6, 0.65))), 0.0), 22.0);
+  vc += spec * 0.16 * body;
+  vc *= 1.0 + 0.05 * wave * body;
+  float core = smoothstep(0.55, 0.95, vv);
+  float va = body * mix(0.78, 0.92, rim) * (1.0 - 0.2 * core) * mix(1.0, 0.75, fan);
+  float ta = thread * 0.32 * (1.0 - body);
+  acc = vec4(vec3(0.78, 0.62, 0.18) * ta, ta) + acc * (1.0 - ta);
   acc = vec4(vc * va, va) + acc * (1.0 - va);
+  // on a phone the culture passes under the words: hide it there
+  float under = uHide * smoothstep(0.15, 0.7, texture(uM, uv).r);
+  acc *= 1.0 - under;
   o = acc;
 }`;
 
 /* ---------------- the dish: several colonies, one per channel ---------------- */
 const DISH_UPDATE = GLSL_HEAD + `
 uniform sampler2D uA, uT, uM; uniform vec2 uD, uGoal, uO;
-uniform vec4 uSA4, uRA4, uSO4, uGW4, uAlive; uniform float uSS; uniform uint uSeed;
+uniform vec4 uSA4, uRA4, uSO4, uGW4, uAlive, uWX4, uWY4; uniform float uSS, uWW; uniform uint uSeed;
 out vec4 o;
 float ch(vec4 v, int c){ return c == 0 ? v.r : c == 1 ? v.g : c == 2 ? v.b : v.a; }
 bool blocked(vec2 p){ return length(p - uD * 0.5) > uD.x * 0.475 || texture(uM, p / uD).r > 0.5; }
+vec2 way(int c){ return vec2(ch(uWX4, c), ch(uWY4, c)); }
 float sens(vec2 p, int c, float gw){ if (blocked(p)) return -10.0; vec4 t = texture(uT, p / uD); float own = ch(t, c);
-  return own - 0.75 * (t.r + t.g + t.b + t.a - own) - gw * length(p - uGoal); }
+  return own - 2.2 * (t.r + t.g + t.b + t.a - own) - gw * length(p - uGoal) - uWW * length(p - way(c)); }
 void main(){
   ivec2 cc = ivec2(gl_FragCoord.xy); ivec2 sz = textureSize(uA, 0); vec4 a = texelFetch(uA, cc, 0);
   int id = cc.y * sz.x + cc.x; int c = id % 4;
@@ -210,18 +223,24 @@ void main(){
   acc = mix(acc, vec4(vec3(1.0) * 0.6, 0.6), ridgeEdge * 0.6);
   vec4 g = texture(uG, uv), t = texture(uT, uv);
   vec3 cs[4]; cs[0] = uC0; cs[1] = uC1; cs[2] = uC2; cs[3] = uC3;
+  float tv[4]; tv[0] = t.r; tv[1] = t.g; tv[2] = t.b; tv[3] = t.a;
+  float gv[4]; gv[0] = g.r; gv[1] = g.g; gv[2] = g.b; gv[3] = g.a;
+  float al[4]; al[0] = uAlive.r; al[1] = uAlive.g; al[2] = uAlive.b; al[3] = uAlive.a;
+  // dead colonies: a pale print of where they went
   for (int i = 0; i < 4; i++) {
-    float gi = i == 0 ? g.r : i == 1 ? g.g : i == 2 ? g.b : g.a;
-    float ti = i == 0 ? t.r : i == 1 ? t.g : i == 2 ? t.b : t.a;
-    float gv = smoothstep(0.08, 0.6, 1.0 - exp(-gi * 0.25)) * 0.2;
-    acc = vec4(cs[i] * 0.75 * gv, gv) + acc * (1.0 - gv);
-    float v = 1.0 - exp(-ti * 0.2);
-    float a = smoothstep(0.06, 0.45, v) * (0.55 + 0.4 * smoothstep(0.4, 0.95, v));
-    vec3 col = mix(cs[i] * 1.12, cs[i] * 0.72, smoothstep(0.35, 0.95, v));
-    float halo = smoothstep(0.02, 0.06, v) * (1.0 - smoothstep(0.08, 0.18, v));
-    acc = mix(acc, vec4(vec3(0.98) * 0.5, 0.5), halo * 0.4);
-    acc = vec4(col * a, a) + acc * (1.0 - a);
+    if (al[i] > 0.5) continue;
+    float pv = smoothstep(0.1, 0.6, 1.0 - exp(-gv[i] * 0.3)) * 0.34;
+    vec3 pc = mix(cs[i], vec3(0.97, 0.97, 0.94), 0.62);
+    acc = vec4(pc * pv, pv) + acc * (1.0 - pv);
   }
+  // living colonies: each pixel belongs to the strongest one, so stains never mix to grey
+  int best = 0; float bv = -1.0;
+  for (int i = 0; i < 4; i++) { float x = tv[i] * (al[i] > 0.5 ? 1.0 : 0.25); if (x > bv) { bv = x; best = i; } }
+  float v = 1.0 - exp(-bv * 0.2);
+  vec3 cb = best == 0 ? uC0 : best == 1 ? uC1 : best == 2 ? uC2 : uC3;
+  float a = smoothstep(0.08, 0.42, v) * (0.6 + 0.35 * smoothstep(0.4, 0.95, v));
+  vec3 col = mix(cb * 1.08, cb * 0.7, smoothstep(0.35, 0.95, v));
+  acc = vec4(col * a, a) + acc * (1.0 - a);
   // goal and source wells
   o = acc * inside;
 }`;
@@ -229,8 +248,16 @@ void main(){
 function makeGL(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, powerPreference: 'low-power' });
   if (!gl) return null;
-  if (!gl.getExtension('EXT_color_buffer_float')) return null;
+  const full = gl.getExtension('EXT_color_buffer_float');
+  const half = full || gl.getExtension('EXT_color_buffer_half_float');
+  if (!half) return null;
   gl.getExtension('EXT_float_blend');
+  // render a test pixel into a 32-bit float target; many phones cannot
+  let f32 = false;
+  if (full) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 1, 1, 0, gl.RGBA, gl.FLOAT, null);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    f32 = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteTexture(t); }
+  gl.__f32 = f32 && !/[?&]half/.test(location.search);
   return gl;
 }
 function program(gl, vs, fs) {
@@ -243,7 +270,8 @@ function program(gl, vs, fs) {
 }
 function texture(gl, w, h, kind, data = null, filter = gl.NEAREST) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-  const f = { f32: [gl.RGBA32F, gl.FLOAT], f16: [gl.RGBA16F, gl.HALF_FLOAT], u8: [gl.RGBA8, gl.UNSIGNED_BYTE] }[kind];
+  if (kind === 'agents') kind = gl.__f32 ? 'f32' : 'f16';
+  const f = { f32: [gl.RGBA32F, gl.FLOAT], f16: [gl.RGBA16F, gl.FLOAT], u8: [gl.RGBA8, gl.UNSIGNED_BYTE] }[kind];
   gl.texImage2D(gl.TEXTURE_2D, 0, f[0], w, h, 0, gl.RGBA, f[1], data);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -309,7 +337,7 @@ class Engine {
     for (let i = 0; i < n; i++) { a[i * 4] = origin[0] + (Math.random() - 0.5) * 2; a[i * 4 + 1] = origin[1] + (Math.random() - 0.5) * 2; a[i * 4 + 2] = Math.random() * Math.PI * 2; a[i * 4 + 3] = Math.random() * 200; }
     this.page = {
       W, H, n, origin,
-      A: texture(gl, agentsW, agentsH, 'f32', a), B: texture(gl, agentsW, agentsH, 'f32', a),
+      A: texture(gl, agentsW, agentsH, 'agents', a), B: texture(gl, agentsW, agentsH, 'agents', a), base: 0,
       T: texture(gl, W, H, 'f16', null, gl.LINEAR), U: texture(gl, W, H, 'f16', null, gl.LINEAR),
       M: texture(gl, W, H, 'u8', null, gl.LINEAR),
     };
@@ -323,18 +351,19 @@ class Engine {
   pageStep(o) {
     const P = this.page, p = this.p;
     const band = [0, Math.max(0, Math.floor(o.top) - 2), P.W, Math.ceil(o.bot - o.top) + 4];
-    use(this.gl, p.pUpdate, { uD: [P.W, P.H], uO: P.origin, uTop: o.top, uBot: o.bot, uFront: o.front, uFrontier: o.frontier, uSA: 0.5, uRA: 0.42, uSO: 8.0, uSS: 1.0, uDown: o.down, uThr: 0.6, uSeed: this.nextSeed(), uActive: o.active }, { uA: P.A, uT: P.T, uM: P.M });
+    use(this.gl, p.pUpdate, { uD: [P.W, P.H], uO: P.origin, uTop: o.top, uBot: o.bot, uFront: o.front, uFrontier: o.frontier, uSA: 0.5, uRA: 0.42, uSO: 8.0, uSS: 1.0, uDown: o.down, uThr: 0.6, uSeed: this.nextSeed(), uActive: o.active, uBlock: o.block, uPrevBase: P.base, uBase: o.base }, { uA: P.A, uT: P.T, uM: P.M });
     this.draw(P.B.fb, P.B.w, P.B.h);
     [P.A, P.B] = [P.B, P.A];
-    use(this.gl, p.pDeposit, { uD: [P.W, P.H], uActive: o.active, uDep: [o.dep, 0, 0, 0] }, { uA: P.A });
+    P.base = o.base;
+    use(this.gl, p.pDeposit, { uD: [P.W, P.H], uActive: o.active, uDep: [o.dep, 0, 0, 0], uBase: o.base }, { uA: P.A });
     this.points(P.T.fb, P.W, P.H, P.n);
-    use(this.gl, p.pDiffuse, { uD: [P.W, P.H], uDecay: 0.09, uFood: 1.6, uEst: 0.006, uMix: 0.4, uPtr: o.ptr }, { uT: P.T, uM: P.M });
+    use(this.gl, p.pDiffuse, { uD: [P.W, P.H], uDecay: 0.09, uFood: 1.6, uEst: 0.006, uMix: 0.4, uPtr: o.ptr, uBlock: o.block }, { uT: P.T, uM: P.M });
     this.draw(P.U.fb, P.W, P.H, band);
     [P.T, P.U] = [P.U, P.T];
   }
   pageDisplay(o) {
     const gl = this.gl, P = this.page;
-    use(gl, this.p.pDisplay, { uD: [P.W, P.H], uView: [o.vw, o.vh], uScroll: o.scroll, uScale: o.scale, uK: o.k, uFront: o.front, uCalm: 0.85 }, { uT: P.T, uM: P.M });
+    use(gl, this.p.pDisplay, { uD: [P.W, P.H], uView: [o.vw, o.vh], uScroll: o.scroll, uScale: o.scale, uK: o.k, uFront: o.front, uCalm: 0.85, uTime: o.time, uHide: o.hide }, { uT: P.T, uM: P.M });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     this.draw(null, this.canvas.width, this.canvas.height);
@@ -348,7 +377,7 @@ class Engine {
     for (let i = 0; i < n; i++) { a[i * 4] = origin[0]; a[i * 4 + 1] = origin[1]; a[i * 4 + 2] = Math.random() * Math.PI * 2; a[i * 4 + 3] = 1 + Math.random() * 160; }
     const D = this.dish = {
       N, n, origin, goal,
-      A: texture(gl, agentsSide, agentsSide, 'f32', a), B: texture(gl, agentsSide, agentsSide, 'f32', a),
+      A: texture(gl, agentsSide, agentsSide, 'agents', a), B: texture(gl, agentsSide, agentsSide, 'agents', a),
       T: texture(gl, N, N, 'f16', null, gl.LINEAR), U: texture(gl, N, N, 'f16', null, gl.LINEAR),
       G: texture(gl, N, N, 'f16', null, gl.LINEAR), H: texture(gl, N, N, 'f16', null, gl.LINEAR),
       M: texture(gl, N, N, 'u8', null, gl.LINEAR), probe: texture(gl, 1, 1, 'u8'), pack: texture(gl, N, N, 'u8'),
@@ -358,7 +387,7 @@ class Engine {
   }
   dishStep(o, ghost) {
     const D = this.dish, p = this.p, gl = this.gl;
-    use(gl, p.dUpdate, { uD: [D.N, D.N], uGoal: D.goal, uO: D.origin, uSA4: o.sa, uRA4: o.ra, uSO4: o.so, uGW4: o.gw, uAlive: o.alive, uSS: 0.6, uSeed: this.nextSeed() }, { uA: D.A, uT: D.T, uM: D.M });
+    use(gl, p.dUpdate, { uD: [D.N, D.N], uGoal: D.goal, uO: D.origin, uSA4: o.sa, uRA4: o.ra, uSO4: o.so, uGW4: o.gw, uAlive: o.alive, uWX4: o.wx, uWY4: o.wy, uWW: o.ww, uSS: 0.6, uSeed: this.nextSeed() }, { uA: D.A, uT: D.T, uM: D.M });
     this.draw(D.B.fb, D.B.w, D.B.h); [D.A, D.B] = [D.B, D.A];
     use(gl, p.dDeposit, { uD: [D.N, D.N], uAlive: o.alive, uDep: [o.dep, o.dep, o.dep, o.dep] }, { uA: D.A });
     this.points(D.T.fb, D.N, D.N, D.n);

@@ -131,6 +131,11 @@ code{font-size:.8em;color:var(--violet);font-weight:500;overflow-wrap:anywhere}
 .unseen-counts b{font:500 32px/1.1 var(--serif);min-width:54px}
 .n-right{color:var(--ochre)} .n-none{color:var(--ink-3)} .n-wrong{color:var(--eosin)}
 .caveat{color:var(--ink-2);font-size:16.5px}
+.pair{padding:0 var(--gut);margin-top:58px;max-width:720px}
+.pair-fig{margin:18px 0 14px;max-width:440px}
+.pair-fig svg{width:100%;height:auto;display:block}
+.lab.w{white-space:normal;width:11em}
+.lab.l.w{text-align:right}
 
 /* scene 3 */
 .swarm-grid{margin-top:14px}
@@ -262,6 +267,10 @@ pre .c{color:#4f5f4a}
   .unseen-h{grid-column:1 / -1}
   .unseen-fig{grid-row:2 / span 3;margin:8px 0}
   .unseen-counts{margin-top:20px}
+  .pair{margin-left:var(--gut);padding:0;max-width:1000px;display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);column-gap:50px}
+  .pair > h3,.pair > p:first-of-type{grid-column:1 / -1}
+  .pair-fig{grid-column:1;grid-row:3 / span 3;margin:8px 0}
+  .pair .unseen-counts,.pair .claim,.pair .caveat{grid-column:2}
   .swarm-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:clamp(30px,4vw,80px);padding:0 var(--gut);align-items:start}
   .dish-fig{position:sticky;top:5vh;padding:0}
   .swarm-text{padding:0;margin-top:6vh}
