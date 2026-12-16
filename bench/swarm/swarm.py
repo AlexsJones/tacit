@@ -59,9 +59,9 @@ def month_end(lang, data):
     return p.stdout.strip() if p.returncode == 0 else None
 def worker(name, jobs):
     """One worker goes through its books in order, keeping its language. It is only ever told whether its total was right."""
-    lang = f"{OUT}/grow/{name}/0.tac"; put(lang, GROW) if not os.path.exists(lang) else None; rows = []
+    lang = f"{OUT}/grow/{name}/0.tac"; put(lang, GROW) if not os.path.exists(lang) else None; rows, draft, code = [], "", ""
     for i, d in enumerate(jobs):
-        want, note = open(f"{d}.want").read().strip(), "These are your first books.\n" if i == 0 else "You already have words from earlier books. Make sure they hold on these books too.\n"
+        want, note = open(f"{d}.want").read().strip(), "These are your first books.\n" if i == 0 else "You already have words from earlier books. Make sure they hold on these books too.\n" + draft
         for go in (1, 2):
             base = f"{OUT}/grow/{name}/{i + 1}.{go}"; data = f"{base}.books"
             if not os.path.exists(f"{data}/note.txt"): shutil.copytree(d, data, dirs_exist_ok=True); put(f"{data}/note.txt", note)
@@ -72,6 +72,12 @@ def worker(name, jobs):
             elif res == "wrong": note = f"Your last answer for these same books was wrong:\n{got}\nOne of your words does not follow the rules here. Find out what it gets wrong, and add a better version under the same name.\n"
             elif res == "stopped": note = "You ran out of steps on these same books before giving an answer. Your words are still here.\n"
             rows.append((os.path.basename(d), go, res)); e = events(f"{base}.jsonl")
+            # A whole answer that was turned away is worth keeping as a draft. Otherwise it dies with the conversation.
+            for i2, x in enumerate(e):
+                if x["event"] == "turn" and x["tool"] == "coin" and x["args"].get("name") == "month_end": code = x["args"].get("code", "")
+                if x["event"] == "refused word" and x["name"] == "month_end": draft = f"Your last draft of month_end was turned away: {x['why']}\nHere it is, to mend:\n{code}\n"
+                if x["event"] == "coin" and x["name"] == "month_end": draft = ""
+            if res != "right": note += draft
             print(f"{name} {os.path.basename(d)} try {go}: {res:8} turns {sum(x['event'] == 'turn' for x in e):2} words +{sum(x['event'] == 'coin' for x in e)} refused {sum(x['event'] == 'refused word' for x in e)} dropped {sum(x['event'] == 'dropped word' for x in e)}", flush=True)
             if res == "right": break
     put(f"{OUT}/grow/{name}/final.tac", open(lang).read()); return rows
@@ -203,6 +209,6 @@ if DO == "pilot":
     for d in ds: print(os.path.basename(d), mark(answer(f"{d}.plain.jsonl"), open(f"{d}.want").read()), "|", open(f"{d}.kinds").read(), "| turns", sum(e["event"] == "turn" for e in events(f"{d}.plain.jsonl")))
     print("plain", spent([f"{d}.plain.jsonl" for d in ds]))
 if DO == "pilot-grow":
-    for w in (0, 1): [book(f"{OUT}/pilot/w{w}-{i}", f"{OUT}w{w}{i}", [K[w], K[w + 1], K[(w + 3) % 8]][:2 + i]) for i in range(2)]
-    pool(worker, [(f"p{w}", [f"{OUT}/pilot/w{w}-{i}" for i in range(2)]) for w in (0, 1)])
-    print("grow", spent([f"{OUT}/grow/p{w}/{f}" for w in (0, 1) for f in os.listdir(f"{OUT}/grow/p{w}") if f.endswith(".jsonl")]))
+    for w in (0, 1, 2): [book(f"{OUT}/pilot/w{w}-{i}", f"{OUT}w{w}{i}", sorts(w, i)) for i in range(2)]
+    pool(worker, [(f"p{w}", [f"{OUT}/pilot/w{w}-{i}" for i in range(2)]) for w in (0, 1, 2)])
+    print("grow", spent([f"{OUT}/grow/p{w}/{f}" for w in (0, 1, 2) for f in os.listdir(f"{OUT}/grow/p{w}") if f.endswith(".jsonl")]))

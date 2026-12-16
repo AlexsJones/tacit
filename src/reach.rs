@@ -28,7 +28,7 @@ It can read files but not change them. Someone else will write their own version
     if kernel >= 5 {
         let d = v["function"]["description"].as_str().unwrap().to_string() + " State the rule itself, not only the forms you have seen so far. Words can use other words: `import words`, then words.NAME(a, b) returns what NAME prints, as text. \
 Make small words that each do one job, and build bigger ones from them. To improve a word, add it again under the same name: the new version replaces the old one everywhere.";
-        v["function"]["description"] = json!(d);
+        v["function"]["description"] = json!(if kernel >= 6 { d + " To read the code of a word, `open` it by name." } else { d });
     }
     v
 }
@@ -43,6 +43,7 @@ fn uses(t: &Tool, n: &str) -> bool { [match &t.body { Body::Python(c) => c.as_st
 fn calls(code: &str, n: &str) -> bool {
     code.match_indices("words.").any(|(i, _)| code[i + 6..].split(|c: char| !c.is_ascii_alphanumeric() && c != '_').next() == Some(n)) || code.lines().any(|l| l.contains("from words import") && names(l, n))
 }
+fn same_number(a: &str, b: &str) -> bool { matches!((a.parse::<f64>(), b.parse::<f64>()), (Ok(x), Ok(y)) if x == y) }
 fn names(text: &str, n: &str) -> bool { text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w == n) }
 
 #[derive(Default)]
@@ -122,7 +123,7 @@ impl<'a> Rt<'a> {
             let mut offered = self.offer(&claims, &usable, &t.held, if grafts > 0 { &ahead } else { &[] });
             if coins > 0 && !self.planning { offered.as_array_mut().unwrap().push(coin_card(self.kernel)) }
             let r = self.turn(&offered, goal, if coins > 0 { 2000 } else { 600 })?;
-            let sign = (format!("{} {}", r.tool, r.args), self.cells.iter().filter(|c| !c.name.contains('#')).map(|c| c.version.to_string()).collect::<Vec<_>>().join(","));
+            let sign = (format!("{} {}{}", r.tool, r.args, if self.kernel >= 6 { self.world.vocabulary() } else { String::new() }), self.cells.iter().filter(|c| !c.name.contains('#')).map(|c| c.version.to_string()).collect::<Vec<_>>().join(","));
             let again = before.iter().filter(|b| **b == sign).count();
             before.push(sign);
             let reply = if again > 0 {
@@ -201,17 +202,36 @@ impl<'a> Rt<'a> {
         macro_rules! no { ($($x:tt)*) => { return Ok(Err(format!($($x)*))) } }
         let first = match self.each(&t, takes, examples)? { Ok(o) => o, Err((g, e)) => no!("your code failed when given {g:?}:\n{e}") };
         let write = json!([{"type": "function", "function": {"name": "write_code", "description": "The complete script.", "parameters": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}}}]);
+        // They go on from their own last script. Starting afresh every time would only trade old mistakes for new ones.
+        let before = if self.kernel < 6 { None } else { self.seconds.get(&t.name).cloned().or(self.tools.iter().find(|w| w.name == t.name).and_then(|w| w.twin.clone().map(|c| (w.params.len(), c)))).filter(|b| b.0 == takes.len()) };
+        let ask = match before { Some((_, code)) => format!("{ask}\n\nYou wrote this for an earlier description of the same thing. Keep what is right, and change whatever the description above, the rules or the data call for:\n{code}"), None => ask };
         let kept = std::mem::replace(&mut self.msgs, vec![json!({"role": "system", "content": SECOND}), json!({"role": "user", "content": ask})]);
-        let mut done = Err(String::new());
-        for _ in 0..3 {
+        let mut done: Result<(String, Vec<String>), String> = Err(String::new());
+        let (mut crashes, mut looks) = (0, if self.kernel >= 6 { 2 } else { 0 });
+        loop {
             let r = match self.turn(&write, &format!("{goal}: a second version of {}", t.name), 2000) { Ok(r) => r, Err(e) => { self.msgs = kept; return Err(e) } };
             let code = r.args["code"].as_str().unwrap_or("").trim_matches('\n').to_string();
             let two = Tool { body: Body::Python(code.clone()), ..t.clone() };
             let said = if code.trim().is_empty() { Err((vec![], "there was no code".to_string())) } else { match self.each(&two, takes, examples) { Ok(x) => x, Err(e) => { self.msgs = kept; return Err(e) } } };
-            match said {
-                Ok(o) => { done = Ok((code, o)); break }
-                Err((g, e)) => { let id = self.msgs.last().unwrap()["tool_calls"][0]["id"].clone(); self.msgs.push(json!({"role": "tool", "tool_call_id": id, "content": format!("Your script failed when given {g:?}:\n{e}\nCorrect it and send the complete script again.")})); done = Err(e) }
-            }
+            let reply = match said {
+                Ok(o) => {
+                    if self.kernel >= 6 { self.seconds.insert(t.name.clone(), (takes.len(), code.clone())); }
+                    let part = examples.iter().zip(&first).zip(&o).find(|((_, x), y)| x != y).map(|(((g, _), x), y)| (g.clone(), same_number(x, y), y.clone()));
+                    done = Ok((code, o));
+                    let Some((g, near, y)) = part.filter(|_| looks > 0) else { break };
+                    looks -= 1;
+                    // They learn that the two differ, and where. Not what the other one printed.
+                    format!("Your script runs. Given {g:?}, it printed:\n{}\nSomeone else wrote their own version from the same description, and {}. Either of you may be wrong. Check yours step by step against the rules and the data, then send the complete script again: corrected if you find a mistake, unchanged if you are sure.", clip(&y, 700), if near { "it gives the same number written in a different way. Look at the format the description asks for" } else { "it prints something different there" })
+                }
+                Err((g, e)) => {
+                    if done.is_ok() { break }
+                    done = Err(e.clone()); crashes += 1;
+                    if crashes == 3 { break }
+                    format!("Your script failed when given {g:?}:\n{e}\nCorrect it and send the complete script again.")
+                }
+            };
+            let id = self.msgs.last().unwrap()["tool_calls"][0]["id"].clone();
+            self.msgs.push(json!({"role": "tool", "tool_call_id": id, "content": reply}));
         }
         self.msgs = kept;
         let (twin, second) = match done { Ok(x) => x, Err(e) => no!("someone else tried three times to write this from `says` alone, and their script kept failing. Say more exactly what it is given and what it prints. Their last error:\n{e}") };
@@ -759,7 +779,7 @@ mod words {
     fn a_word_that_is_wrong_on_its_examples_does_not_get_in() {
         let rest = s(&["open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b"]);
         let go = |q: Vec<String>| { let (_, _, log) = run(P, &[q, rest.clone()].concat()); assert_eq!(has(&log, "coin"), 0); why(&log) };
-        assert!(go(vec![coin("total", CARELESS, good()), second(CAREFUL)]).contains("do not agree"));
+        assert!(go(vec![coin("total", CARELESS, good()), second(CAREFUL), second(CAREFUL), second(CAREFUL)]).contains("do not agree"));
         // Both agree, and the one who proposed it was wrong about the answer.
         assert!(go(vec![coin("total", CAREFUL, json!([{"given": ["a.csv"], "prints": "15"}, {"given": ["b.csv"], "prints": "3"}])), second(CAREFUL)]).contains("both versions print"));
         assert!(go(vec![coin("total", CAREFUL, json!([]))]).contains("at least one")); assert!(go(vec![coin("total", "pass", json!([{"given": ["a.csv"]}])), second("pass")]).contains("print nothing"));
@@ -768,7 +788,7 @@ mod words {
     #[test]
     fn agreement_is_enough_when_the_answer_is_not_known() {
         let unsure = json!([{"given": ["b.csv"]}]);
-        let mut q = vec![coin("total", CARELESS, unsure.clone()), second(CAREFUL), coin("total", CAREFUL, unsure), second(CAREFUL)];
+        let mut q = vec![coin("total", CARELESS, unsure.clone()), second(CAREFUL), second(CAREFUL), second(CAREFUL), coin("total", CAREFUL, unsure), second(CAREFUL)];
         q.extend(s(&["use total {\"path\": \"a.csv\"}", "arrive first: 15", "use total {\"path\": \"b.csv\"}", "arrive second: 1002"]));
         let (ok, out, log) = run(P, &q); assert!(ok && out.iter().all(|o| o.1), "{out:?}"); assert_eq!((has(&log, "refused word"), has(&log, "coin")), (1, 1));
     }
@@ -834,7 +854,7 @@ mod words {
         let g = grown(&parse(P).unwrap(), &log).unwrap(); assert_eq!(g.tools.iter().filter(|t| t.name == "total").count(), 1); assert!(show(&g).contains("DictReader"));
         // A worse one is turned away, and the old one stays.
         let g = show(&g).replace("within 12", "within 9");
-        let mut q = vec![coin("total", CARELESS, good()), second(CAREFUL)]; q.extend(s(&["use total {\"path\": \"b.csv\"}"])); q.extend(idle(7));
+        let mut q = vec![coin("total", CARELESS, good()), second(CAREFUL), second(CAREFUL), second(CAREFUL)]; q.extend(s(&["use total {\"path\": \"b.csv\"}"])); q.extend(idle(7));
         let (_, _, log) = run(&g, &q); assert_eq!((has(&log, "coin"), has(&log, "refused word"), has(&log, "dropped word")), (0, 1, 0)); assert!(log.iter().any(|e| e["event"] == "act" && e["output"] == "1002"));
     }
     #[test]
@@ -862,5 +882,21 @@ mod words {
         // Three crashes and the word is turned away. A first version that does not run is turned away before anyone else is asked.
         let (_, _, log) = run(P, &[vec![coin("total", CAREFUL, good()), second(crash), second(crash), second(crash)], idle(12)].concat()); assert!(why(&log).contains("three times")); assert_eq!(has(&log, "coin"), 0);
         let (_, _, log) = run(P, &[vec![coin("total", crash, good())], idle(12)].concat()); assert!(why(&log).contains("your code failed")); assert!(!log.iter().any(|e| e["tool"] == "write_code"));
+    }
+    #[test]
+    fn the_second_author_may_look_again_and_keeps_their_script() {
+        // Wrong at first, right on a second look.
+        let mut q = vec![coin("total", CAREFUL, good()), second(CARELESS), second(CAREFUL)];
+        q.extend(s(&["use total {\"path\": \"a.csv\"}", "arrive first: 15", "use total {\"path\": \"b.csv\"}", "arrive second: 1002"]));
+        let (ok, out, log) = run(P, &q); assert!(ok && out.iter().all(|o| o.1), "{out:?} {}", why(&log)); assert_eq!(has(&log, "refused word"), 0);
+        // Sure of the wrong one: turned away. Asked again later, they go on from the script they had.
+        let q = [vec![coin("total", CAREFUL, good()), second(CARELESS), second(CARELESS), second(CARELESS), coin("total", CAREFUL, json!([{"given": ["b.csv"]}])), second(CAREFUL), "open total".into()], idle(9)].concat();
+        let (_, _, log) = run(P, &q); assert_eq!((has(&log, "refused word"), has(&log, "coin")), (1, 1));
+        let p = parse(P).unwrap(); let (_, r, _) = record("p", &p, Model::Script(q.into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap();
+        let all: Vec<&str> = r.shown.iter().filter_map(|m| m["content"].as_str()).collect();
+        let look = all.iter().find(|c| c.contains("Either of you may be wrong")).unwrap(); assert!(look.contains("1001") || look.contains("printed"), "{look}"); assert!(!look.contains("1002") && !look.contains("DictReader"), "{look}");
+        assert!(all.iter().any(|c| c.contains("You wrote this for an earlier description") && c.contains("splitlines") && !c.contains("DictReader")));
+        // The driver can read the code of a word that got in.
+        assert!(all.iter().any(|c| c.contains("The code of the word `total`") && c.contains("DictReader")));
     }
 }
