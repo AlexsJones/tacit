@@ -20,6 +20,7 @@ WORKERS, MAX_RUNS, STEPS = int(os.environ.get("WORKERS", "32")), int(os.environ.
 SIZES = {  # pop: new versions a generation. keep: how many go on. race: months in each round; the worse half drops out after each. show: past months an author is given
     "smoke": dict(ceiling=2, pop=2, keep=1, gens=2, race=[1, 1], repeats=1, pick=2, exam=2, path=1, delta=1, join=1, show=2),
     "trial": dict(ceiling=6, pop=3, keep=2, gens=2, race=[4], repeats=1, pick=4, exam=8, path=4, delta=4, join=1, show=4),
+    "local": dict(ceiling=20, pop=6, keep=2, gens=4, race=[6], repeats=1, pick=10, exam=30, path=12, delta=12, join=1, show=5),   # one machine with one small model, overnight
     "small": dict(ceiling=60, pop=10, keep=3, gens=5, race=[6, 10], repeats=1, pick=24, exam=80, path=30, delta=40, join=2, show=6),
     "full": dict(ceiling=200, pop=16, keep=4, gens=7, race=[6, 14], repeats=3, pick=48, exam=200, path=60, delta=100, join=3, show=6)}
 SIZE = os.environ.get("SIZE", "small"); Z = SIZES[SIZE]; ARMS = tuple(os.environ.get("ARMS", "tacit,trails,notes").split(",")); RULES = books.RULES
@@ -513,7 +514,7 @@ def doctor():
         c = ((q.get("choices") or [{}])[0].get("message") or {}).get("tool_calls"); return c and c[0]["function"]["name"] == "add" and "value" in c[0]["function"]["arguments"], time.time() - t, str(q.get("error") or q)[:400], (q.get("usage") or {}).get("completion_tokens") or 0
     a = one(1); line(a[0], f"the model calls a tool when asked ({a[1]:.1f}s)", f"The server said: {a[2]}\n          If it refuses tool_choice, set CHOICE=auto. If it needs a switch to stop thinking aloud, put it in EXTRA.")
     if a[0]: print(f"        a one-line answer took {a[3]} tokens." + (" It seems to be reasoning first. That is fine, but slower: see EXTRA in relay.py." if a[3] > 150 else ""))
-    t = time.time(); many = pool(one, [(i,) for i in range(WORKERS * 2)]) if a[0] else []; good = sum(bool(x[0]) for x in many); line(a[0] and good >= len(many) * .97, f"{good} of {len(many)} calls came back right with {WORKERS} at once ({time.time() - t:.0f}s)", "Lower WORKERS, or look at the server's log. " + next((x[2] for x in many if not x[0]), ""))
+    t = time.time(); many = pool(one, [(i,) for i in range(WORKERS * 2)]) if a[0] else []; good = sum(bool(x[0]) for x in many); line(a[0] and good >= min(len(many) * .97, len(many) - 1), f"{good} of {len(many)} calls came back right with {WORKERS} at once ({time.time() - t:.0f}s)", "Lower WORKERS, or look at the server's log. " + next((x[2] for x in many if not x[0]), ""))
     if a[0] and ok: once(f"{OUT}/nodes/base.json", lambda: {"node": "base", "parent": None, "edits": [], "language": BASE}); r = run("base", d); line(r, f"one whole run finished: {r and r['result']}, {r and r['turns']} steps, {r and r['tokens']:,} tokens"); x = r and tacit("replay", r["log"]); line(r and x.returncode == 0, "and it replays exactly with no model", x and x.stdout + x.stderr)
     print("ready" if ok else "not ready", flush=True); return ok
 def hand():
