@@ -5,7 +5,7 @@ _made = types.ModuleType("words")
 def _same(a, b):
     try: return float(a) == float(b)
     except ValueError: return False
-def _word(name, takes, first, second, easy=False):
+def _word(name, takes, first, second, easy=True):
     both, seen = [compile(c, name, "exec") for c in (first, second)], {}
     def run(code, args):
         was, out, why = sys.argv, io.StringIO(), None
