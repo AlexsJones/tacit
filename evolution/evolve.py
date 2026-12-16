@@ -20,6 +20,7 @@ OUT, DO = os.path.abspath(sys.argv[1]), sys.argv[2]; URL = os.environ.get("MODEL
 WORKERS, MAX_RUNS, STEPS = int(os.environ.get("WORKERS", "32")), int(os.environ.get("MAX_RUNS", "0")), int(os.environ.get("STEPS", "24"))
 SIZES = {  # pop: new versions a generation. keep: how many go on. race: books in each round; the worse half drops out after each
     "smoke": dict(pop=2, keep=1, gens=1, race=[1, 1], repeats=1, pick=2, exam=3, delta=2, level=2),
+    "trial": dict(pop=4, keep=2, gens=2, race=[2, 2], repeats=1, pick=4, exam=6, delta=3, level=2),   # two generations, so that trails can be seen
     "small": dict(pop=10, keep=3, gens=4, race=[4, 8], repeats=1, pick=24, exam=120, delta=60, level=16),
     "medium": dict(pop=20, keep=5, gens=6, race=[6, 10, 16], repeats=2, pick=48, exam=240, delta=120, level=32),
     "full": dict(pop=32, keep=6, gens=8, race=[6, 12, 24], repeats=4, pick=96, exam=400, delta=240, level=48)}
