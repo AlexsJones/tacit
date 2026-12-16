@@ -7,7 +7,7 @@ tacit = os.environ.get("TACIT", f"{root}/target/release/tacit"); KINDS = ("repai
 def ask(msgs):
     """msgs: the conversation so far. Returns text, tokens in, tokens out, dollars (or None), model."""
     if kind == "deepseek":
-        body = json.dumps({"model": model, "messages": msgs, "max_tokens": 32000}).encode()
+        body = json.dumps({"model": model, "messages": msgs, "max_tokens": 64000}).encode()
         r = urllib.request.Request("https://api.deepseek.com/chat/completions", body, {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["DEEPSEEK_API_KEY"].strip()})
         d = json.load(urllib.request.urlopen(r, timeout=1200)); u = d["usage"]
         return d["choices"][0]["message"]["content"], u["prompt_tokens"], u["completion_tokens"], None, d.get("model", model)
