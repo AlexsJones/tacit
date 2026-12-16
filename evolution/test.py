@@ -56,6 +56,8 @@ told = e.GOAL + json.dumps(e.ABOUT) + json.dumps(e.EDIT); assert not any(x in to
 # An author is told how the balances it printed compare with what was signed off.
 flat = "\n".join(f"{c}: {p / 100:.2f}" for c, p in z["want"].items()); c0 = next(iter(z["want"])); assert "6 of 6 balances right." == e.warmer(d, flat) and e.warmer(d, "nothing yet") == "" and e.warmer(d, str({c: __import__("decimal").Decimal(p) / 100 for c, p in z["want"].items()})).startswith("6 of 6")
 assert f"5 of 6 balances right. {c0} is 25.00 too low." == e.warmer(d, flat.replace(f"{c0}: {z['want'][c0] / 100:.2f}", f"{c0}: {(z['want'][c0] - 2500) / 100:.2f}")); assert "SIGNED OFF\n" in e.files(d)
+for odd in ("Ash & Co, , ,", "Ash & Co ... -", "".join(f"{c}, ,\n" for c in z["want"]), "\n".join(f"{c}: ," for c in z["want"])): assert e.warmer(d, odd) == ""   # a lone comma once stopped a whole swarm
+assert e.warmer(d, "\n".join(f"| {c} | £{p / 100:,.2f}. |" for c, p in z["want"].items())) == "6 of 6 balances right."; was, e.author, loud, e.say = e.author, lambda *a: 1 / 0, e.say, lambda *a: None; assert e.steady("x", "base", [], "tacit", []) is None; e.author, e.say = was, loud
 r = {"log": "/nowhere", "result": "wrong", "bad": [c0], "got": {**z["want"], c0: 100}, "book": d}; assert f"Wrong: {c0} 1.00, signed off {z['want'][c0] / 100:.2f}" in e.story(r)
 # One mistake does not cost an author the edits that work, in whatever order they come.
 some = [W("big", "import words\ndef big(): return words.a() + 1", sign="big() -> Int"), W("c", "def c(x): return int(x)", ["no"]), W("a", "def a(): return 1", sign="a() -> Int")]; assert [x["name"] for x in e.working(e.BASE, some, "tacit", d)] == ["a", "big"] and e.working(e.BASE, "nonsense", "tacit", d) == []
@@ -85,6 +87,18 @@ tr = e.strongest(e.lay({}, {"t-none": RS("0000"), "t-calls": RS("1111")}, 1)); a
 K = e.change(e.BASE, [{"op": "take", "name": "top", "because": "x"}], "trails", d, None, tr); assert {n for _, n in e.parts(K)} == {"top", "good"} and e.mark(K, "word", "top") == e.mark(e.lang("t-calls"), "word", "top"); assert "in your language already" in e.signs(K, tr)
 try: e.change(e.BASE, [{"op": "take", "name": "top"}], "trails", d); raise AssertionError("taken without a trail")
 except ValueError as x: assert "no trail of `top`" in str(x)
+# Small slips of form cost nothing, and what works is kept at once. Real authors had found five house rules, and lost most of them to these.
+M = e.change(e.BASE, [W("half", "def half(d):\n    return d + d", [], "half(amount: Money) -> Money", ["result == amount * 2"])], "tacit", d); x = M["words"][0]; assert x["signature"] == "half(d: Money) -> Money" and x["always"] == ["result == d * 2"] and x["example"] == ["100.00"]
+M = e.change(e.BASE, [W("a", "def a(): return 1", sign="a() -> Int"), W("b2", "def b2():\n    a = 'a('\n    return a", sign="b2() -> Text"), W("c", "def c():\n    return a() + 1", sign="c() -> Int")], "tacit", d); by = {x["name"]: x for x in M["words"]}; assert "words.a()" in by["c"]["code"] and by["c"]["gives"] == "2" and "words" not in by["b2"]["code"], by
+refused([W("t", "def t(rows): return 1", ["x"], "t(rows: Table) -> Int")], "reads the files itself"); refused([W("r", "from decimal import Decimal\ndef r(): return Decimal('0.8519')", sign="r() -> Money")], "has no type of its own")
+N, ok, back = e.take_in(e.BASE, [W("a", "def a(): return 1", sign="a() -> Int"), W("bad", "print(")], "tacit", [d]); assert [x["name"] for x in ok] == ["a"] and "Kept: `a`." in back and "Not kept:\n- bad:" in back and "now has the word `a`; agents asked" in back, back
+N, ok, back = e.take_in(N, [W("bad", "import words\ndef bad(): return words.a() + 1", sign="bad() -> Int")], "tacit", [d]); assert {n for _, n in e.parts(N)} == {"a", "bad"} and "Not kept" not in back and e.take_in(N, "nonsense", "tacit", [d])[0] == N and e.take_in(N, [], "tacit", [d])[1] == []
+# A whole author, with a scripted model: one edit works and one does not, the draft can be tried, and what was kept is the version, also when the steps run out.
+say = [("done", {}), ("send", {"edits": [W("a", "def a(): return 1", sign="a() -> Int"), W("bad", "print(")]}), ("try", {"month": "all", "code": "import words; print('GOT', words.a())"}), ("done", {})]; heard = []
+def scripted(msgs, tools): heard.append(msgs[-1]["content"]); n, a = say[min(len(heard) - 1, len(say) - 1)]; return {"usage": {}, "choices": [{"message": {"tool_calls": [{"id": "x", "function": {"name": n, "arguments": json.dumps(a)}}]}}]}
+e.base(); was, e.talk = e.talk, scripted; runs = [{"log": "/nowhere", "result": "wrong", "near": .5, "bad": [], "got": {}, "book": e.book("talk", i), "turns": 1, "tokens": 1} for i in range(3)]
+assert e.author("s1", "base", runs, "tacit", []) == "s1" and "nothing to leave behind" in heard[1] and "Kept: `a`" in heard[2] and heard[3].count("GOT 1") == 3; say = say[1:2]; heard = []; assert e.author("s2", "base", runs, "tacit", []) == "s2" and [x["name"] for x in e.get(f"{e.OUT}/nodes/s2.json")["edits"]] == ["a"] and len(heard) == e.AUTHOR
+say = [("done", {})]; heard = []; assert e.author("s3", "base", runs, "tacit", []) is None and "have not left anything behind" in "".join(heard); e.talk = was
 # The hand-written languages: the best one works everything out but the reading, and is right on every kind of month. Its cuts still compile.
 import perfect, solve
 for n, L in perfect.LANGUAGES.items(): e.put(f, e.show(L)); c = e.tacit("check", f); assert c.returncode == 0, (n, c.stdout)

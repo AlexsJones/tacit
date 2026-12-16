@@ -1,6 +1,6 @@
 # The plan, written before any run
 
-Written on 16 December 2026, before any model had seen this task. `report.py` applies these rules by itself. If you change one, say so in `NOTES.md`.
+Written on 16 December 2026. The marks for success were set before any model had seen this task. A small check with another model came after that, to find faults in the experiment itself: 62 runs on the hand-written languages and one small swarm. It changed how checks and questions are worded and how authors send their work, and none of the marks. `report.py` applies these rules by itself. If you change one, say so in `NOTES.md`.
 
 ## The question
 Can a swarm find out what nobody wrote down, keep it in a language, and can we show how it got there?
@@ -56,6 +56,7 @@ Authors now see the signed-off balances of past months. In earlier trials they w
 - Trails are laid by each **balance** that is exactly right, and not only by whole months. Close does not count. With seven rules to find, a whole month says nothing until several are known.
 - Versions are ranked by balances right, for the same reason. The exam's verdict still uses whole months.
 - Authors may say which word works out the goal. The goal's question, its check and the signed-off answers stay out of their reach.
+- What an author sends is kept as soon as it works, one edit at a time, and can be tried on the past months before it leaves. In a small check, real authors had found five of the seven rules and lost most of them to slips of form.
 - Workers have 40 steps and not 24. The report counts those who ran out.
 - Tacit itself has not changed. It is version 15, and stays so until this has a result.
 

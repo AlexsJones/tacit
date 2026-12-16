@@ -77,7 +77,7 @@ def write(e):
     for n in way | set(some):
         for x in (".json", ".author.json"):
             if os.path.exists(f"{OUT}/nodes/{n}{x}"): e.put(f"{F}/authors/{n}{x}", open(f"{OUT}/nodes/{n}{x}").read())
-    for n in ("ceiling.json", "exam.json", "path.json", "delta.json", "join.json", "frozen.json", "frozen-join.json", "evolve.log", "server.txt"):
+    for n in ("ceiling.json", "exam.json", "path.json", "delta.json", "join.json", "frozen.json", "frozen-join.json", "evolve.log"):
         if os.path.exists(f"{OUT}/{n}"): e.put(f"{F}/numbers/{n}", open(f"{OUT}/{n}").read())
     for g in os.listdir(f"{OUT}/grown") if os.path.isdir(f"{OUT}/grown") else []: e.put(f"{F}/numbers/{g}", open(f"{OUT}/grown/{g}").read())
     e.put(f"{F}/numbers/runs.jsonl", "".join(json.dumps({"language": r["log"].split("/runs/")[1].split("/")[0], "month": r["book"].split("/books/")[1], **{k: r[k] for k in ("result", "near", "rules", "plain", "turns", "tokens", "fresh", "seconds")}}, ensure_ascii=False) + "\n" for r in res))

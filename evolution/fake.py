@@ -14,10 +14,11 @@ def reply(q):
     names = [t["function"]["name"] for t in q["tools"]]; text = "\n".join(str(m.get("content") or "") for m in q["messages"][:2]); last = q["messages"][-1]
     if names == ["add", "say"]: return "add", {"value": "1+1"}
     if "send" in names:
+        if "Kept: " in str(last.get("content")) and last["role"] == "tool": return "done", {}
         rule = random.choice(list(NAMES))
-        if "'notes'" in str(q["tools"][-1]): return "send", {"edits": [{"op": "notes", "text": (text.split("THE NOTES NOW\n")[1].split("\n\nHOW FRESH")[0].replace("(none yet)", "") + f"\nKNOWS {rule}.").strip(), "because": "two months"}]}
+        if "'notes'" in str(q["tools"]): return "send", {"edits": [{"op": "notes", "text": (text.split("THE NOTES NOW\n")[1].split("\n\nHOW FRESH")[0].replace("(none yet)", "") + f"\nKNOWS {rule}.").strip(), "because": "two months"}]}
         if "try" in names and random.random() < .2 and last["role"] == "user": return "try", {"month": "all", "code": SOLVE + "print(solve('.'))"}
-        shown = re.findall(r"^- \w+ `(\w+)`, strength", text, re.M)
+        shown = [n for n, rest in re.findall(r"^- \w+ `(\w+)`, strength (.*)", text, re.M) if "in your language already" not in rest]
         if shown and random.random() < .6: return "send", {"edits": [{"op": "take", "name": n, "because": "its trail is strong"} for n in shown[:3]]}
         if random.random() < .1: return "send", {"edits": [{"op": "word", "name": "broken", "says": "x", "code": "print(", "because": "x"}]}
         return "send", {"edits": [W(random.choice([*NAMES.values(), "idle", "idle"]))]}
