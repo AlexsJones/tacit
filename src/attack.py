@@ -32,7 +32,10 @@ def value(t, n, row, i):
         return rows[row[f]][c] or ""
     return messy(r.choice([g[i] for g in start])) if start else None
 out = {"word": name, "tried": 0, "gave": 0, "failed": [], "broke": None, "unnoticed": [], "noticed": [], "notes": []}
-types = sig["takes"]; seen, good, broke, failed = set(), [], [], {}; end = time.time() + 12
+types = sig["takes"]
+try: [words._column(c) for t in (*types, sig["gives"]) for c in re.findall(r"\w+\.\w+", t) if not t.startswith('"')]
+except LookupError as e: print(json.dumps({**out, "error": f"{name}: {e}"})); sys.exit(0)
+seen, good, broke, failed = set(), [], [], {}; end = time.time() + 12
 if not start and any(t == "Text" for t in types): out["notes"].append("a value that is plain Text can only be tried with a call to start from. Written as a column, like bank.reference, every value there can be tried")
 else:
     for k in range(most * 4):
@@ -44,9 +47,6 @@ else:
             got = judged(*copy.deepcopy(given))
             if out["tried"] <= 20 and judged(*copy.deepcopy(given))[1] != got[1]: broke.append((got[0], got[1], "the same call gives the same result")); continue
         except words._Broke as e: failed.setdefault("a word it uses broke its own rule", []).append((given, str(e).split("\n")[1][:400])); continue
-        except LookupError as e:
-            if "the type " in str(e) or "has no column" in str(e): print(json.dumps({**out, "error": str(e)})); sys.exit(0)
-            failed.setdefault(type(e).__name__, []).append((given, str(e))); continue
         except SystemExit: failed.setdefault("SystemExit", []).append((given, "it tried to stop the program")); continue
         except Exception as e: failed.setdefault(type(e).__name__, []).append((given, str(e))); continue
         (broke if got[2] else good).append(got)

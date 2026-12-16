@@ -103,6 +103,19 @@ impl Checker<'_> {
             for u in &p.using { if !self.tools.iter().any(|t| t.name == *u) { self.add("E-NAME", true, l, format!("no tool `{u}`"), "declare it with `tool`") } }
             let before = before(points, &p.name);
             if before.contains(&p.name) { self.add("E-REACH", true, l, format!("`{}` comes after itself", p.name), "break the circle") }
+            if let Some(Expr::Call(w, args)) = &p.by {
+                let mut inner = s.clone(); for q in points { if before.contains(&q.name) { inner.ty.insert(q.name.clone(), q.ty.clone().unwrap_or(Ty::Bool)); } }
+                match self.tools.iter().find(|t| t.name == *w && t.gives.is_some()) {
+                    None => self.add("E-NAME", true, l, format!("`{}` is to be worked out by `{w}`, which is not a word with a signature", p.name), "give the word one: `tool NAME(x: TYPE) -> TYPE ...`"),
+                    Some(t) => {
+                        let gives = t.gives.clone().unwrap();
+                        if !p.ty.as_ref().is_some_and(|ty| same(ty, &gives)) { self.add("E-TYPE", true, l, format!("`{w}` gives {gives}, and `{}` is {}", p.name, p.ty.as_ref().map_or("a state, with no answer".into(), |t| t.to_string())), "they must be the same") }
+                        if args.len() != t.params.len() { self.add("E-TYPE", true, l, format!("`{w}` takes {} value(s), got {}", t.params.len(), args.len()), "") }
+                        for (x, (n, want)) in args.iter().zip(&t.params) { match inner.infer(x, None) { Err((k, m)) => self.add(k, true, l, m, "give it an earlier waypoint, a field or a value"), Ok(got) => if !same(&got, want) { self.add("E-TYPE", true, l, format!("`{n}` of `{w}` is {want}, got {got}"), "") } } }
+                        if let Some(r) = args.iter().find_map(|x| inner.secret_in(x)) { self.add("E-SECRET", true, l, format!("the answer would be worked out from `{r}`, which is secret, and then shown"), "use something public") }
+                    }
+                }
+            }
             if p.checks.is_empty() { self.add("E-REACH", true, l, format!("nothing decides whether `{}` has been reached", p.name), "add `requires ...`") }
             if let Some((n, back)) = &p.within {
                 if *n == 0 { self.add("E-REACH", true, l, format!("`{}` allows no steps", p.name), "allow some") }

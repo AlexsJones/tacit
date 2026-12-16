@@ -52,6 +52,7 @@ struct Trip { held: Vec<String>, tries: BTreeMap<String, u32>, notes: BTreeMap<S
     /** altered files as they were on arriving at each waypoint, and when each one opened */ at: BTreeMap<String, BTreeMap<String, String>>,
     /** steps spent since a waypoint opened */ spent: BTreeMap<String, u32>,
     /** answers that led nowhere */ dead: BTreeMap<String, Vec<String>>,
+    /** words that were tried for a waypoint and did not work, on this state of things */ vain: std::collections::BTreeSet<String>,
     /** what was done on the current leg */ did: Vec<String> }
 impl Trip { fn note(&mut self, n: &str, s: String) { self.notes.entry(n.into()).or_default().push(s) } }
 
@@ -98,6 +99,7 @@ impl<'a> Rt<'a> {
         let (mut setting_out, mut before): (bool, Vec<(String, String)>) = (true, vec![]);
         for step in 0..=within {
             if !self.planning && self.measure(&points, &mut t)? { setting_out = true }
+            while !self.planning && self.work_out(&points, &mut t)? { self.measure(&points, &mut t)?; setting_out = true }
             if t.held.iter().any(|h| h == goal) || step == within { break }
             for p in points.iter().filter(|p| !t.held.contains(&p.name)) {
                 if !p.after.iter().all(|a| t.held.contains(a)) { t.spent.remove(&p.name); t.at.remove(&p.name); continue }
@@ -438,6 +440,41 @@ impl<'a> Rt<'a> {
             if !again { return Ok(moved) }
         }
     }
+    /// A waypoint whose word is known is worked out, not asked. It costs no step. If the word fails, or its answer is refused, the waypoint is a question again.
+    fn work_out(&mut self, points: &[Point], t: &mut Trip) -> Result<bool, String> {
+        for p in points {
+            let Some(Expr::Call(w, a)) = &p.by else { continue };
+            if t.held.contains(&p.name) || !p.after.iter().all(|x| t.held.contains(x)) { continue }
+            let Some(tool) = self.tools.iter().find(|x| x.name == *w).cloned() else { continue };
+            let (mut args, mut on) = (serde_json::Map::new(), Deps::new());
+            for ((n, _), x) in tool.params.iter().zip(a) { let (v, d) = self.eval(x)?; args.insert(n.clone(), json!(v.to_string())); on.extend(d) }
+            let sign = format!("{} {} {} {}", p.name, json!(args), json!(self.world.now), self.world.vocabulary());
+            if t.vain.contains(&sign) { continue }
+            // It rests on what it was given, and on the files that it or a word it uses reads: not on what the driver happened to have seen.
+            let code: String = self.tools.iter().filter(|x| rests_on(&self.tools, &x.name).contains(w)).map(show_tool).collect();
+            let reads: Vec<(String, String)> = self.watched.iter().filter_map(|(n, e)| match e { Expr::Call(f, a) if f == "file" => a.first().and_then(|x| if let Expr::Str(q) = x { if let [Part::Lit(l)] = &q[..] { return Some((n.clone(), l.clone())) } None } else { None }), _ => None }).collect();
+            let named: Vec<&(String, String)> = reads.iter().filter(|(_, f)| code.contains(f.as_str()) || code.contains(&format!("{}.", f.trim_end_matches(".csv")))).collect();
+            for (n, _) in if named.is_empty() && code.contains("open(") { reads.iter().collect() } else { named } { if let Some(c) = self.get(n) { on.insert(n.clone(), (c.version, format!("read by {w}"))); } }
+            let was = self.now.clone();
+            let out = self.act(w, &Value::Object(args), &[])?;
+            let said = format!("{w}#{}", self.cost.acts);
+            on.insert(said.clone(), (1, "ran it".into())); self.now.seen = on;
+            let got = self.get(&said).map(|c| c.val.to_string()).filter(|_| !self.flops.contains(&said));
+            let (ok, why) = match got { Some(v) => { let (ok, say) = self.claim(p, &json!(v), t)?; (ok, say) } None => (false, out) };
+            self.now = was;
+            if ok {
+                if let Some(e) = self.log.iter_mut().rev().find(|e| e["event"] == "arrive" && e["name"] == p.name.as_str()) { e["by"] = json!(format!("computed by {w}")) }
+                t.news += &format!("{} was worked out by `{}`, without a step.\n", p.name, show_expr(p.by.as_ref().unwrap()));
+                return Ok(true);
+            }
+            t.vain.insert(sign);
+            self.log.push(json!({"event": "not computed", "name": p.name, "by": w, "why": clip(&why, 400)}));
+            t.note(&p.name, format!("`{w}` could not answer it"));
+            t.news += &format!("{} was to be worked out by `{w}`, which did not work here, so it is for you to find. What it said: {}\n\n", p.name, clip(why.trim(), 400));
+            return Ok(true);
+        }
+        Ok(false)
+    }
     fn claim(&mut self, p: &Point, v: &Value, t: &mut Trip) -> Result<(bool, String), String> {
         let ty = p.ty.clone().unwrap();
         let val = match typed(v, &ty) { Ok(v) => v, Err(e) => return Ok((false, e)) };
@@ -579,7 +616,7 @@ pub fn grown(p: &Program, log: &[Value]) -> Result<Program, String> {
             }
             Some("dropped word") => {
                 p.tools.retain(|t| t.name != s("name"));
-                fn forget(b: &mut [Stmt], n: &str) { for s in b { match &mut s.kind { Kind::Reach { points, .. } => for q in points { q.using.retain(|u| u != n) }, Kind::For { body, .. } => forget(body, n), Kind::If { then, other, .. } => { forget(then, n); forget(other, n) } _ => {} } } }
+                fn forget(b: &mut [Stmt], n: &str) { for s in b { match &mut s.kind { Kind::Reach { points, .. } => for q in points { q.using.retain(|u| u != n); if q.by.as_ref().is_some_and(|b| matches!(b, Expr::Call(f, _) if f == n)) { q.by = None } }, Kind::For { body, .. } => forget(body, n), Kind::If { then, other, .. } => { forget(then, n); forget(other, n) } _ => {} } } }
                 forget(&mut p.agents[0].body, s("name"));
                 continue
             }
@@ -1035,6 +1072,56 @@ mod words {
         let said: Vec<&str> = r.shown.iter().filter(|m| m["role"] == "user").filter_map(|m| m["content"].as_str()).collect();
         let two = said.iter().find(|m| m.contains("only this one small part")).expect("nobody was asked for a second version");
         for f in ["a.csv", "b.csv"] { assert!(two.contains(&format!("The file \"{f}\" starts:\nn,amt")), "the second author cannot see {f}: {two}"); }
+    }
+    const SPLIT: &str = "tool split(amount: Money, among: Count) -> List<Money> \"Share an amount equally. Pennies left over go to the first.\" always \"sum(result) == amount\", \"abs(result[0]) >= abs(result[-1])\" = python \"\"\"\nfrom decimal import Decimal\ndef split(amount, among):\n    pence, sign = abs(int(amount * 100)), -1 if amount < 0 else 1\n    share, odd = divmod(pence, among)\n    return [sign * Decimal(share + (odd if i == 0 else 0)) / 100 for i in range(among)]\n\"\"\" alone\n";
+    /// The word that spoiled a whole trial: it rounds first, so the odd penny can go to the last. Its one example, 100.00 among 3, is right.
+    fn careless_split() -> String { SPLIT.replace("divmod(pence, among)", "(pence * 2 + among) // (among * 2), 0; odd = pence - share * among") }
+    fn attack(src: &str, word: &str) -> Value { let p = parse(src).unwrap(); let mut w = crate::world::World::open(&data(), None, vec![], true).unwrap(); w.words = p.tools.clone(); w.attack(word, &json!([]), 300).unwrap() }
+    #[test]
+    fn a_signature_is_read_back_as_written_and_checked() {
+        let p = parse(SPLIT).unwrap(); let t = &p.tools[0]; assert_eq!(t.signature(), "split(amount: Money, among: Count) -> List<Money>"); assert_eq!(t.always.len(), 2); assert_eq!(show(&parse(&show(&p)).unwrap()), show(&p));
+        let bad = |from: &str, to: &str| crate::check::check(&parse(&SPLIT.replace(from, to)).unwrap()).into_iter().filter(|d| d.error).map(|d| d.msg).collect::<String>();
+        assert_eq!(bad("", ""), ""); assert!(bad("def split(", "def other(").contains("must define a function")); assert!(bad(" -> List<Money>", "").contains("does not say what it gives")); assert!(bad("-> List<Money>", "-> List").contains("what is in it")); assert!(bad("\"\"\" alone", "\"\"\"").contains("only a word"));
+        for (v, ty, want) in [(json!("7"), Ty::Money, Some("7.00")), (json!("-0.5"), Ty::Money, Some("-0.50")), (json!("-0.00"), Ty::Money, Some("0.00")), (json!(12.5), Ty::Money, Some("12.50")), (json!("0.125"), Ty::Money, None), (json!("£5"), Ty::Money, None), (json!("2026-02-29"), Ty::Date, None), (json!("2024-02-29"), Ty::Date, Some("2024-02-29")), (json!("0"), Ty::Count, None),
+            (json!({"b": "1", "a": 2}), Ty::Map(Box::new(Ty::Money)), Some("{\"a\":\"2.00\",\"b\":\"1.00\"}")), (json!("[\"1\"]"), Ty::Many(Box::new(Ty::Money)), Some("[\"1.00\"]")), (json!("x"), Ty::Many(Box::new(Ty::Money)), None)] {
+            assert_eq!(typed(&v, &ty).ok().map(|v| v.to_string()).as_deref(), want, "{v} as {ty}");
+        }
+    }
+    #[test]
+    fn attacking_a_word_finds_what_its_example_hid() {
+        let a = attack(SPLIT, "split"); assert!(a["broke"].is_null() && a["gave"].as_u64().unwrap() > 200, "{a}");
+        let b = attack(&careless_split(), "split"); assert!(b["broke"]["rule"].as_str().unwrap().contains("result[0]"), "{b}"); assert_eq!(b, attack(&careless_split(), "split"));
+        // A weak promise is kept by a wrong word. The attack says what would go unseen.
+        let weak = attack(&careless_split().replace(", \"abs(result[0]) >= abs(result[-1])\"", ""), "split"); assert!(weak["broke"].is_null() && json!(weak["unnoticed"]).to_string().contains("a penny moved from the first one to the last"), "{weak}");
+        // A column is a type: what comes out must really be there.
+        let col = |code: &str| attack(&format!("tool twice(n: a.n) -> List<a.n> \"x\" = python \"def twice(n): return {code}\" alone"), "twice"); assert!(col("[n, n]")["broke"].is_null()); assert!(col("[n + 'x']")["broke"]["rule"].as_str().unwrap().contains("not in the column"));
+        assert!(attack("tool q(n: a.zzz) -> Text \"x\" = python \"def q(n): return n\" alone", "q")["error"].as_str().unwrap().contains("It has: n, amt"));
+    }
+    #[test]
+    fn a_word_that_breaks_its_rule_in_use_is_stopped_and_removed() {
+        let p = |s: &str| parse(&format!("{s}{}", P.replace("\"python3 -I -c {code}\"", "python \"import sys\\nexec(sys.argv[1])\"").replace("using calc", "using calc, split"))).unwrap();
+        let hide = "use calc {\"code\": \"import words\\ntry: print(words.split(among=2, amount='587.55'))\\nexcept BaseException: print('hidden')\"}";
+        let go = |p: &Program| { let (log, r, _) = record("p", p, Model::Script(s(&[hide, "use split {\"amount\": \"587.55\", \"among\": 2}"]).into_iter().chain(idle(8)).collect::<Vec<_>>().into()), Policy::Eager, Value::Null, data(), x(vec![], false)).unwrap(); (log, json!(r.shown).to_string()) };
+        let outs = |l: &[Value]| l.iter().filter(|e| e["event"] == "act").map(|e| e["output"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let (log, _) = go(&p(SPLIT)); assert_eq!(outs(&log), ["[Decimal('293.78'), Decimal('293.77')]", "[\"293.78\",\"293.77\"]"]); 
+        let (log, shown) = go(&p(&careless_split())); let o = outs(&log); assert!(o.len() == 1 && o[0].contains("WORD BROKE ITS RULE: split") && !o[0].contains("hidden"), "{o:?}"); assert_eq!(has(&log, "dropped word"), 1); assert!(shown.contains("because it broke its own rule here"));
+    }
+    #[test]
+    fn a_waypoint_whose_word_is_known_is_worked_out_and_not_asked() {
+        let word = |code: &str| format!("tool total(only: Text) -> Int \"The total\" = python \"\"\"\nimport csv\ndef total(only): {code}\n\"\"\" alone\n");
+        let src = |code: &str| format!("{}{}", word(code), P.replace("waypoint first: Text \"", "waypoint first -> Int \"").replace("using calc requires printed(\"calc\", \"word\", first)", "using calc by total(\"x\") requires printed(\"calc\", \"word\", first)"));
+        let right = "return sum(int(r['amt'].replace(',', '')) for r in csv.DictReader(open('a.csv')))";
+        let p = parse(&src(right)).unwrap(); assert!(show(&p).contains(" by total(\"x\")"), "{}", show(&p)); assert_eq!(show(&parse(&show(&p)).unwrap()), show(&p)); assert!(!crate::check::check(&p).iter().any(|d| d.error), "{:?}", crate::check::check(&p).iter().map(|d| &d.msg).collect::<Vec<_>>());
+        let go = |p: &Program| record("p", p, Model::Script(idle(12).into()), Policy::Eager, Value::Null, data(), x(vec![], false)).unwrap().0;
+        let log = go(&p); let a: Vec<_> = log.iter().filter(|e| e["event"] == "arrive").collect(); assert!(a.len() == 1 && a[0]["by"] == "computed by total", "{a:?}");
+        // It was there before the first turn, and it rests on the file its word reads, and not on the other one.
+        let at = |k: &str| log.iter().position(|e| e["event"] == k).unwrap(); assert!(at("arrive") < at("turn")); let v = log.iter().find(|e| e["event"] == "value" && e["name"] == "first").unwrap(); assert!(v["seen"].get("c.a@1").is_some() && v["seen"].get("c.b@1").is_none(), "{v}");
+        // If the word fails, it is a question again, and the driver is told why.
+        let log = go(&parse(&src("return 1 / 0")).unwrap()); assert_eq!((has(&log, "not computed"), has(&log, "arrive")), (1, 0)); 
+        // Types must fit.
+        let odd = parse(&src(right).replace("-> Int \"The", "-> Money \"The")).unwrap(); assert!(crate::check::check(&odd).iter().any(|d| d.error && d.msg.contains("gives Money")));
+        // Without its word, the waypoint is still there, and asked.
+        let (left, _) = crate::compare::without(&p, "total").unwrap(); assert!(!show(&left).contains(" by ") && show(&left).contains("waypoint first"));
     }
     #[test]
     fn a_word_may_stand_alone_until_the_outcome_judges_it() {

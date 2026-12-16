@@ -20,6 +20,7 @@ pub fn why(p: &Program, log: &[Value], goal: Option<&str>) -> Result<Story, Stri
     for a in &p.agents { points(&a.body, &mut pts) }
     let (mut made, mut turns, mut leg): (BTreeMap<String, Made>, Vec<Turn>, usize) = (BTreeMap::new(), vec![Turn::default()], 0);
     let (mut last, mut then): (BTreeMap<String, String>, BTreeMap<String, BTreeMap<String, String>>) = Default::default();
+    let mut worked: BTreeMap<String, String> = BTreeMap::new();
     let (mut arrived, mut back): (Vec<(String, String)>, Vec<String>) = (vec![], vec![]);
     for e in log {
         let s = |k: &str| e[k].as_str().unwrap_or("").to_string();
@@ -35,7 +36,7 @@ pub fn why(p: &Program, log: &[Value], goal: Option<&str>) -> Result<Story, Stri
                 made.insert(k, Made { turn: t, leg, from: pairs(&e["seen"]), cause: pairs(&e["cause"]), value: s("value") });
             }
             "commit" if e["ok"] != true => turns[t].refused = e["failed"].as_array().into_iter().flatten().chain(e["stale"].as_array().into_iter().flatten()).map(|x| x.as_str().unwrap_or("").into()).collect(),
-            "arrive" => { leg += 1; arrived.push((s("name"), last.get(&s("name")).cloned().unwrap_or_default())) }
+            "arrive" => { if let Some(w) = s("by").strip_prefix("computed by ") { if let Some(k) = last.get(&s("name")) { worked.insert(k.clone(), w.into()); } } leg += 1; arrived.push((s("name"), last.get(&s("name")).cloned().unwrap_or_default())) }
             "back" => { leg += 1; back.push(format!("after turn {t}, {} gave up on {}", s("from"), if e["to"].is_null() { "that attempt".into() } else { format!("{} = {:?}", s("to"), clip(&made.get(last.get(&s("to")).unwrap_or(&String::new())).map_or(String::new(), |m| m.value.clone()), 40)) }));
                 for x in turns.iter_mut().filter(|x| x.leg + 1 == leg) { x.dead = true } }
             _ => {}
@@ -51,7 +52,7 @@ pub fn why(p: &Program, log: &[Value], goal: Option<&str>) -> Result<Story, Stri
         if !done.insert(k.clone()) { continue }
         let Some(m) = made.get(&k) else { continue };
         let point = pts.iter().find(|p| p.name == bare(&k));
-        if m.turn == 0 && point.is_none() { continue }
+        if m.turn == 0 && point.is_none() && !k.contains('#') { continue }
         let t = &turns[m.turn];
         path.insert(m.turn);
         let mut follow: Vec<(String, &str)> = vec![];
@@ -59,7 +60,7 @@ pub fn why(p: &Program, log: &[Value], goal: Option<&str>) -> Result<Story, Stri
         let mut looks = BTreeSet::new();
         for (d, how) in m.from.iter().chain(&m.cause) { if how.contains("opened") || how.contains("searched") { for (i, x) in turns.iter().enumerate().take(m.turn) { if x.read.as_deref() == Some(d) && x.leg == m.leg { looks.insert(i); } } } }
         if let Some(p) = point {
-            o += &if p.ty.is_some() { format!("{} = {:?}\n  turn {}: claimed, and accepted because\n", p.name, clip(&m.value, 70), m.turn) } else { format!("{}\n  became true after turn {}, because\n", p.name, m.turn) };
+            o += &if let Some(w) = worked.get(&k) { format!("{} = {:?}\n  worked out by the word `{w}`, with no model, and accepted because\n", p.name, clip(&m.value, 70)) } else if p.ty.is_some() { format!("{} = {:?}\n  turn {}: claimed, and accepted because\n", p.name, clip(&m.value, 70), m.turn) } else { format!("{}\n  became true after turn {}, because\n", p.name, m.turn) };
             for c in &p.checks {
                 let mut on = vec![];
                 refs(&c.expr, &mut on);

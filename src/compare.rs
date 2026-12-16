@@ -40,6 +40,6 @@ pub fn without(p: &Program, word: &str) -> Result<(Program, Vec<String>), String
     let gone = rests_on(&p.tools, word);
     let mut p = p.clone();
     p.tools.retain(|t| !gone.contains(&t.name));
-    for a in &mut p.agents { each(&mut a.body, &mut |q| q.using.retain(|u| !gone.contains(u))) }
+    for a in &mut p.agents { each(&mut a.body, &mut |q| { q.using.retain(|u| !gone.contains(u)); if q.by.as_ref().is_some_and(|b| matches!(b, Expr::Call(f, _) if gone.contains(f))) { q.by = None } }) }
     Ok((p, gone))
 }

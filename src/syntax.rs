@@ -48,7 +48,7 @@ pub enum Kind {
 }
 /// Somewhere a run can verifiably get to. With a type it holds an answer; without one it is a state of the world.
 #[derive(Clone, Debug)]
-pub struct Point { pub name: String, pub ty: Option<Ty>, pub says: Vec<Part>, pub after: Vec<String>, pub using: Vec<String>, pub checks: Vec<Check>, /** steps allowed on the way here, and which earlier answer to doubt when they run out */ pub within: Option<(u32, Option<String>)>, pub line: usize }
+pub struct Point { pub name: String, pub ty: Option<Ty>, pub says: Vec<Part>, pub after: Vec<String>, pub using: Vec<String>, pub checks: Vec<Check>, /** steps allowed on the way here, and which earlier answer to doubt when they run out */ pub within: Option<(u32, Option<String>)>, /** the word that answers it, and what that word is given. Nobody is asked unless it fails */ pub by: Option<Expr>, pub line: usize }
 #[derive(Clone, Debug)]
 pub enum Body { Run(Vec<Part>), Replace(String, String, String), Write(String, String), /** code that only looks; its parameters arrive as sys.argv[1:] */ Python(String) }
 /// `changes` is the whole of what it may alter. Everything else is read-only to it, and it has no network.
@@ -261,17 +261,23 @@ impl P<'_> {
         let line = self.line();
         self.want("waypoint")?;
         let name = self.id()?;
-        let ty = if self.eat(":") { Some(self.ty()?) } else { None };
+        // `paid(dates, bills) -> Map<Money>`: what it needs, and what it gives. The same as `paid: Map<Money> ... after dates, bills`.
+        let mut after = vec![];
+        if self.eat("(") { while !self.eat(")") { after.push(self.id()?); if !self.is(")") { self.want(",")? } } }
+        let ty = if self.eat(":") || self.eat("->") { Some(self.ty()?) } else { None };
         let says = parts(&self.str()?);
-        let (mut after, mut using, mut checks, mut within) = (vec![], vec![], vec![], None);
+        let (mut using, mut checks, mut within, mut by) = (vec![], vec![], None, None);
         loop {
             if self.eat("after") { after.extend(self.names()?) }
             else if self.eat("using") { using.extend(self.names()?) }
             else if self.eat("within") { let n = self.int()? as u32; within = Some((n, if self.eat("else") { Some(self.id()?) } else { None })) }
+            else if self.eat("by") { let l = self.line(); match self.expr()? { e @ Expr::Call(..) => by = Some(e), e => return Err(format!("line {l}: after `by` comes a word and what it is given, like `by paid_in(dates)`, not `{}`", show_expr(&e))) } }
             else if self.eat("requires") { checks.push(self.check()?); while self.eat(",") { checks.push(self.check()?) } }
             else { break }
         }
-        Ok(Point { name, ty, says, after, using, checks, within, line })
+        // What its word is given has to be there first.
+        if let Some(Expr::Call(_, a)) = &by { for x in a { if let Expr::Ref(r) = x { if !r.contains('.') && !after.contains(r) { after.push(r.clone()) } } } }
+        Ok(Point { name, ty, says, after, using, checks, within, by, line })
     }
     fn tool(&mut self, line: usize) -> R<Tool> {
         let name = self.id()?; self.want("(")?;
@@ -380,7 +386,7 @@ pub fn show_expr(e: &Expr) -> String {
 }
 pub fn show_point(p: &Point) -> String {
     let list = |k: &str, v: &[String]| if v.is_empty() { String::new() } else { format!(" {k} {}", v.join(", ")) };
-    format!("waypoint {}{} {}{}{}{}{}", p.name, p.ty.as_ref().map_or(String::new(), |t| format!(": {t}")), quote(&p.says), list("after", &p.after), list("using", &p.using), p.within.as_ref().map_or(String::new(), |(n, b)| format!(" within {n}{}", b.as_ref().map_or(String::new(), |b| format!(" else {b}")))),
+    format!("waypoint {}{} {}{}{}{}{}{}", p.name, p.ty.as_ref().map_or(String::new(), |t| format!(": {t}")), quote(&p.says), list("after", &p.after), list("using", &p.using), p.within.as_ref().map_or(String::new(), |(n, b)| format!(" within {n}{}", b.as_ref().map_or(String::new(), |b| format!(" else {b}")))), p.by.as_ref().map_or(String::new(), |b| format!(" by {}", show_expr(b))),
         if p.checks.is_empty() { String::new() } else { format!(" requires {}", p.checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join(", ")) })
 }
 pub fn show_tool(t: &Tool) -> String {
