@@ -23,7 +23,7 @@ fn coin_card() -> Value {
 It can read files but not change them. Someone else will write their own version from `says` alone, and both must agree every time, so say exactly what it reads, how messy values are handled, and the format it prints.",
         "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "takes": {"type": "array", "items": {"type": "string"}, "description": "parameter names; they arrive as sys.argv[1], sys.argv[2] and so on"},
             "says": {"type": "string", "description": "what it prints for what it is given"}, "code": {"type": "string", "description": "the whole script"},
-            "examples": {"type": "array", "description": "at least two, with different results you are sure of", "items": {"type": "object", "properties": {"given": {"type": "array", "items": {"type": "string"}}, "prints": {"type": "string"}}, "required": ["given", "prints"]}},
+            "examples": {"type": "array", "description": "calls to try it on, at least one, using real files or values. Add `prints` only where you already know the right result for certain; never guess it", "items": {"type": "object", "properties": {"given": {"type": "array", "items": {"type": "string"}}, "prints": {"type": "string"}}, "required": ["given"]}},
             "because": {"type": "string", "description": "what went wrong or was slow without it"}}, "required": ["name", "takes", "says", "code", "examples", "because"]}}})
 }
 
@@ -180,8 +180,8 @@ impl<'a> Rt<'a> {
         if code.trim().is_empty() { no!("`code` is missing") }
         let takes: Vec<String> = a["takes"].as_array().into_iter().flatten().map(|x| x.as_str().unwrap_or("").to_string()).collect();
         if let Some(t) = takes.iter().find(|t| !plain(t)) { no!("{t:?} is not a usable parameter name") }
-        let examples: Vec<(Vec<String>, String)> = a["examples"].as_array().into_iter().flatten().map(|e| (e["given"].as_array().into_iter().flatten().map(|x| x.as_str().map_or(x.to_string(), String::from)).collect(), e["prints"].as_str().map_or(e["prints"].to_string(), String::from).trim().to_string())).collect();
-        if examples.is_empty() || !takes.is_empty() && (examples.len() < 2 || examples.iter().all(|e| e.1 == examples[0].1)) { no!("give at least two examples that should print different things") }
+        let examples: Vec<(Vec<String>, Option<String>)> = a["examples"].as_array().into_iter().flatten().map(|e| (e["given"].as_array().into_iter().flatten().map(|x| x.as_str().map_or(x.to_string(), String::from)).collect(), if e["prints"].is_null() { None } else { Some(e["prints"].as_str().map_or(e["prints"].to_string(), String::from).trim().to_string()).filter(|x| !x.is_empty()) })).collect();
+        if examples.is_empty() { no!("give at least one call to try it on") }
         if let Some((g, _)) = examples.iter().find(|e| e.0.len() != takes.len()) { no!("the example {g:?} should have {} value(s)", takes.len()) }
         // The second author sees the files and the calls, never the code or the expected answers.
         let files: String = self.watched.iter().filter_map(|(n, e)| match e { Expr::Call(f, a) if f == "file" => self.get(n).map(|c| format!("\nThe file {} starts:\n{}\n", show_expr(&a[0]), c.val.to_string().lines().take(6).map(|l| clip(l, 200)).collect::<Vec<_>>().join("\n"))), _ => None }).collect();
@@ -197,12 +197,13 @@ impl<'a> Rt<'a> {
             let d = self.world.act(&t, &takes.iter().cloned().zip(given.iter().cloned()).collect(), false)?;
             let (ok, out) = (d.ok, d.output); self.log.push(d.event);
             if !ok { no!("on the example {given:?}: {out}\nA second version was written from `says` alone, without seeing yours. Correct your code, or say more exactly what it should print") }
-            if out.trim() != prints { no!("on the example {given:?} both versions print {:?}, but you said it should print {prints:?}", clip(&out, 300)) }
+            if out.trim().is_empty() { no!("on the example {given:?} both versions print nothing") }
+            if let Some(p) = prints.as_ref().filter(|p| out.trim() != **p) { no!("on the example {given:?} both versions print {:?}, but you were sure it should print {p:?}. Either `says` is not what you meant, or you were wrong. Leave `prints` out where you do not know", clip(&out, 300)) }
         }
         self.log.push(json!({"event": "coin", "goal": goal, "name": name, "tool": show_tool(&t), "examples": a["examples"], "because": text("because")}));
         self.tools.push(t);
         self.coined.push(name.clone());
-        Ok(Ok(format!("`{name}` is now part of the language. You can call it from any waypoint. A second version, written separately, agrees with it on your examples, and both will be run every time. If they ever differ, it is removed.")))
+        Ok(Ok(format!("`{name}` is now part of the language. You can call it from any waypoint. A second version, written separately, agrees with it on the calls you gave{}. Both will be run every time, and if they ever differ, it is removed.", if examples.len() == 1 { String::new() } else { format!(" ({})", examples.len()) })))
     }
     /// What is reached, what is open, and what would count.
     fn signpost(&mut self, points: &[Point], t: &Trip, goal: &str) -> Result<String, String> {
@@ -659,8 +660,15 @@ mod words {
         assert!(go(vec![coin("total", CARELESS, good()), second(CAREFUL)]).contains("do not agree"));
         // Both agree, and the one who proposed it was wrong about the answer.
         assert!(go(vec![coin("total", CAREFUL, json!([{"given": ["a.csv"], "prints": "15"}, {"given": ["b.csv"], "prints": "3"}])), second(CAREFUL)]).contains("both versions print"));
-        assert!(go(vec![coin("total", CAREFUL, json!([{"given": ["a.csv"], "prints": "15"}]))]).contains("at least two"));
+        assert!(go(vec![coin("total", CAREFUL, json!([]))]).contains("at least one")); assert!(go(vec![coin("total", "pass", json!([{"given": ["a.csv"]}])), second("pass")]).contains("print nothing"));
         assert!(go(vec![coin("contains", CAREFUL, good())]).contains("taken")); assert!(go(vec![coin("word", CAREFUL, good())]).contains("taken")); assert!(go(vec![coin("calc", CAREFUL, good())]).contains("taken"));
+    }
+    #[test]
+    fn agreement_is_enough_when_the_answer_is_not_known() {
+        let unsure = json!([{"given": ["b.csv"]}]);
+        let mut q = vec![coin("total", CARELESS, unsure.clone()), second(CAREFUL), coin("total", CAREFUL, unsure), second(CAREFUL)];
+        q.extend(s(&["use total {\"path\": \"a.csv\"}", "arrive first: 15", "use total {\"path\": \"b.csv\"}", "arrive second: 1002"]));
+        let (ok, out, log) = run(P, &q); assert!(ok && out.iter().all(|o| o.1), "{out:?}"); assert_eq!((has(&log, "refused word"), has(&log, "coin")), (1, 1));
     }
     #[test]
     fn one_disagreement_removes_a_word_and_reopens_what_rested_on_it() {
