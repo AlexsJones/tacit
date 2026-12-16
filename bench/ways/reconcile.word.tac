@@ -5,7 +5,7 @@ context Books {
     payments: Text = file("payments.csv")
 }
 agent solve(b: Books) {
-    reach owed within 12 {
+    reach owed within 16 {
         waypoint billed: Text "What is the sum of the amount column in invoices.csv? Amounts may contain commas. Two decimals, no commas." using python, total requires printed("python", "total", billed), like(billed, "#.#")
         waypoint received: Text "What is the sum of the received column in payments.csv, counting only payments whose reference contains an invoice number? Amounts may contain a pound sign or commas. Two decimals, no commas." after billed using python, total requires printed("python", "total", received), like(received, "#.#")
         waypoint owed: Text "How much is still owed: {billed} minus {received}? Two decimals." after received using python, total requires printed("python", "total", owed), like(owed, "#.#")

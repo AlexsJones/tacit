@@ -307,8 +307,12 @@ impl<'a> Rt<'a> {
         self.declare(Cell { name: said.clone(), val: Val::S(d.output.clone()), ty: Ty::Text, label: Label::Local, version: 1, deps: Deps::new(), cause: cause.clone(), origin: "printed".into() });
         self.now.seen.insert(said, (1, if d.ok { "ran it" } else { "ran it, and it failed" }.into()));
         if !d.wrote.is_empty() { self.refresh(&cause)? }
+        // A value's name is not a file's name, and an error about a missing file does not say so.
+        let muddled = if d.ok || self.kernel < 3 { String::new() } else {
+            self.watched.iter().filter_map(|(n, e)| match e { Expr::Call(f, a) if f == "file" && args.values().any(|v| v.contains(n.as_str())) => Some(format!("\n`{n}` is the name of a value, not a file. To a tool, its file is called {}.", show_expr(&a[0]))), _ => None }).collect()
+        };
         let news = self.publish();
-        Ok(format!("{}{}{}", if d.ok { "" } else { "It did not succeed.\n" }, if d.output.is_empty() { "(it printed nothing)".into() } else { ends(&d.output, SHOWN) }, if news.is_empty() { String::new() } else { format!("\n\n{}", news.trim_end()) }))
+        Ok(format!("{}{}{muddled}{}", if d.ok { "" } else { "It did not succeed.\n" }, if d.output.is_empty() { "(it printed nothing)".into() } else { ends(&d.output, SHOWN) }, if news.is_empty() { String::new() } else { format!("\n\n{}", news.trim_end()) }))
     }
 }
 /// How long to keep trying for a waypoint. One whose answers have been doubted is not searched for forever.
@@ -478,6 +482,17 @@ mod checks_that_look {
         // `down` has no owner, so the tool stops with an error, and the error text mentions the very word that was claimed.
         let (_, out, log) = run(&prog(OWNER, "requires contains(owner_of(root), owner)"), &["arrive root: down", "arrive owner: down"]);
         assert!(!out.iter().any(|o| o.0 == "owner" && o.1), "{out:?}"); assert!(json!(log).to_string().contains("it failed: KeyError"));
+    }
+    #[test]
+    fn using_a_values_name_as_a_file_is_explained() {
+        let t = "tool size(path: Text) \"How long a file is\" = python \"import sys; print(len(open(sys.argv[1]).read()))\"\n";
+        let (r, _, log) = run(&prog(t, "using size requires printed(\"size\", owner)"), &["arrive root: api", "use size {\"path\": \"c.config\"}", "use size {\"path\": \"config.txt\"}", "arrive owner: 37"]);
+        assert!(r.is_ok(), "{r:?}"); let _ = log;
+        let p = parse(&prog(t, "using size requires printed(\"size\", owner)")).unwrap();
+        let w = crate::world::World::open(&data(), None, vec![], true).unwrap();
+        let mut r = Rt::new(&p, &p.agents[0], Model::Script(["arrive root: api", "use size {\"path\": \"c.config\"}", "use size {\"path\": \"config.txt\"}", "arrive owner: 37"].map(String::from).to_vec().into()), Policy::Cards, Value::Null, w, &[], vec![]).unwrap();
+        let _ = r.exec();
+        assert!(json!(r.shown).to_string().contains("its file is called \\\"config.txt\\\""), "the model is told which file it is");
     }
     #[test]
     fn typing_the_answer_into_a_tool_is_not_evidence() {
