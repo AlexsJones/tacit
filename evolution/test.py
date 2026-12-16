@@ -14,6 +14,13 @@ assert [n for _, n in e.parts(L)] == ["rows", "dates", "pence", "twice"]
 # What comes out with a part, and what it needs.
 assert e.leaves_with(L, "pence") == {"pence", "twice"} and e.needs(L, ["twice"]) == {"twice", "pence"} and e.leaves_with(L, "rows") == {"rows"}
 assert e.without(L, ["rows"])["points"][0]["after"] == [] and e.show(e.without(L, [n for _, n in e.parts(L)])) == e.show(e.BASE)
+# A rule that is true of the example and of little else. Real authors wrote this one. The word is tried on the whole column its example stands in.
+import csv, glob
+at = e.book("messy", 0, {"kinds": 8, "size": 50}); back = next(v for r in csv.DictReader(open(f"{at}/bank.csv")) for v in r.values() if v and v[0] in "-(")
+money = W("paid", "from decimal import Decimal\ndef paid(s):\n    t = ''.join(c for c in s if c.isdigit() or c == '.')\n    return -Decimal(t) if s.strip()[0] in '-(' else Decimal(t)", [back], "paid(s: Text) -> Money", ["result < 0"])
+refused([money], "breaks its own promise"); bad = {}; fine = e.working(e.BASE, [money, W("same", "def same(s):\n    return s", ["x"], "same(s: Text) -> Text")], "tacit", [at], (), bad)
+assert [x["name"] for x in fine] == ["same"] and "breaks its own promise" in " ".join(bad.values()), (fine, bad)
+refused([W("early", "def early(s):\n    return s", ["x"], "early(s: Text) -> Text", ["early(s) == s"])], "other words as words.NAME")
 # Every cut still compiles, and the goal and its check are the same in all of them.
 d = e.book("test", 0, {"kinds": 3, "size": 26}); f = f"{e.OUT}/x.tac"
 for M in [L, e.BASE, *[e.without(L, [n]) for _, n in e.parts(L)], *[e.keep(L, e.needs(L, [n])) for _, n in e.parts(L)]]:

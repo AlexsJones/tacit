@@ -20,7 +20,7 @@ OUT, DO = os.path.abspath(sys.argv[1]), sys.argv[2]; URL = os.environ.get("MODEL
 WORKERS, MAX_RUNS, STEPS = int(os.environ.get("WORKERS", "32")), int(os.environ.get("MAX_RUNS", "0")), int(os.environ.get("STEPS", "24"))
 SIZES = {  # pop: new versions a generation. keep: how many go on. race: books in each round; the worse half drops out after each
     "smoke": dict(pop=2, keep=1, gens=1, race=[1, 1], repeats=1, pick=2, exam=3, delta=2, level=2),
-    "trial": dict(pop=4, keep=2, gens=2, race=[2, 2], repeats=1, pick=4, exam=6, delta=3, level=2),   # two generations, so that trails can be seen
+    "trial": dict(pop=4, keep=2, gens=2, race=[2, 2], repeats=1, pick=4, exam=6, delta=3, level=4),   # two generations, so that trails can be seen
     "small": dict(pop=10, keep=3, gens=4, race=[4, 8], repeats=1, pick=24, exam=120, delta=60, level=16),
     "medium": dict(pop=20, keep=5, gens=6, race=[6, 10, 16], repeats=2, pick=48, exam=240, delta=120, level=32),
     "full": dict(pop=32, keep=6, gens=8, race=[6, 12, 24], repeats=4, pick=96, exam=400, delta=240, level=48)}
@@ -47,7 +47,7 @@ FILES = "".join(f'    {n}: Text = file("{f}")\n' for n, f in (("period", "period
 BASE = {"points": [], "words": [], "notes": ""}
 
 # ---------------------------------------------------------------- files
-AUTHOR = int(os.environ.get("AUTHOR", 20))   # steps one author has
+AUTHOR, SEND = int(os.environ.get("AUTHOR", 20)), 8   # steps one author has, and how many of them are only for sending
 def put(f, s): os.makedirs(os.path.dirname(f), exist_ok=True); t = f"{f}.{threading.get_ident()}.new"; open(t, "w").write(s); os.replace(t, f)
 def get(f): return json.load(open(f))
 def once(f, make):
@@ -185,7 +185,7 @@ def change(L, edits, arm, d=None, tell=None, trail=()):
     new = {str(e.get("name")) for e in edits if e.get("op") == "word"}
     for x in [w for w in L["words"] if leaves_with(L, w["name"]) and needs(L, [w["name"]]) & new]:
         p = tacit("call", f, "python", f"import words\nprint('IT GIVES ' + repr(words.{x['name']}(*{x['example']!r})))", "--data", d[0]); out = p.stdout.strip()
-        if not out.startswith("IT GIVES ") and "\nIT GIVES " not in out: raise ValueError(f"`{x['name']}` failed on its example: {clip((out + ' ' + p.stderr).strip(), 900)}")
+        if not out.startswith("IT GIVES ") and "\nIT GIVES " not in out: raise ValueError(f"`{x['name']}` failed on its example: {clip((out + ' ' + p.stderr).strip(), 900)}" + (". A rule may use `result`, the values the word takes, and other words as words.NAME" if "working it out failed: NameError" in out else ""))
         x["gives"] = ("\n" + out).split("\nIT GIVES ", 1)[1]
         if x["gives"] == "None": raise ValueError(f"`{x['name']}` gave back None on its example. It must return its value, and not print it")
         x["gives"] = x["gives"] if len(x["gives"]) <= 240 else x["gives"][:240] + " ..."
@@ -196,16 +196,17 @@ def change(L, edits, arm, d=None, tell=None, trail=()):
         if tell is not None and x["name"] in new:
             fails = sorted((f for a in seen for f in a["failed"]), key=lambda f: -f["times"])[:2]; missed = [w for w in seen[0]["unnoticed"] if all(w in a["unnoticed"] for a in seen)]
             if fails: tell.append(f"`{x['name']}` gave nothing for some values it says it takes: " + "; ".join(f"given {f['given']}: {f['why']} ({f['times']} times)" for f in fails) + ".")
+            tell += [f"`{x['name']}`: {w}." for w in dict.fromkeys(w for a in seen for w in a.get("notes", []))] if not any(not a.get("notes") for a in seen) else []
             if missed: tell.append(f"If `{x['name']}` were wrong, none of its rules would notice if " + "; or if ".join(missed[:5]) + ".")
     return L
-def working(L, edits, arm, d, trail=()):
-    """The edits that can be used, each on top of the ones before it. One mistake should not cost an author everything else."""
-    ok = []
+def working(L, edits, arm, d, trail=(), why=None):
+    """The edits that can be used, each on top of the ones before it. One mistake should not cost an author everything else. `why` gets what is wrong with each of the others."""
+    ok = []; why = {} if why is None else why
     for _ in range(2):   # a word may use one that comes after it
         for e in edits if isinstance(edits, list) else []:
             if any(e is o for o in ok): continue
-            try: change(L, ok + [e], arm, d, None, trail); ok.append(e)
-            except (ValueError, TypeError, AttributeError): pass
+            try: change(L, ok + [e], arm, d, None, trail); ok.append(e); why.pop(id(e), None)
+            except (ValueError, TypeError, AttributeError) as x: why[id(e)] = f"{e.get('name') if isinstance(e, dict) else e}: {x}"
     return ok
 def lang(node): return get(f"{OUT}/nodes/{node}.json")["language"]
 def program(node):
@@ -261,7 +262,7 @@ def brief(rs): s = score(rs); return f"right {s[0]:4.0%}  balances right {s[1]:4
 ABOUT = {"tacit": '''You improve a language that other AI agents use to do a job. The language is a set of waypoints and words.
 - A WAYPOINT is something an agent has to reach on its way to the goal. It has a question (`ask`), which can also say how to go about it and what to watch out for, and checks the program makes before it accepts an answer. The goal, `balances`, is already there as the last waypoint, and you cannot change it. A waypoint of your own is worth having when it makes agents settle something they otherwise get wrong, or puts the work in a better order.
 - A WORD is a Python function that agents can call from their own Python, with `import words; words.name(...)`, or by name like a tool. It returns a value, and may read the files in the current folder. Words may use other words the same way. Standard library only.
-  It has a signature, such as `share(amount: Money, among: Count) -> List<Money>`, and rules that must ALWAYS be true of its result, such as `sum(result) == amount`. Both are checked every time it is used, and a word that breaks its promise is stopped, so agents can rely on what it gives. Before a word is accepted it is tried on hundreds of awkward values. Write the rules from the rules of the job, and not from your code: a good rule is one that a careless version of this word would break.
+  It has a signature, such as `share(amount: Money, among: Count) -> List<Money>`, and rules that must ALWAYS be true of its result, such as `sum(result) == amount`. Both are checked every time it is used, and a word that breaks its promise is stopped, so agents can rely on what it gives. Before a word is accepted it is tried on hundreds of awkward values. Write the rules from the rules of the job, and not from your code: a good rule is one that a careless version of this word would break. `result is not None` and the like do nothing, because the type says that already.
 - A waypoint can be answered `by` a word, such as `by: share_out(dates)`. Then it is worked out before any agent starts on it, and costs no steps. Agents are only asked if the word fails. That is the best end for a step you are sure of.
 Fresh agents, who remember nothing, will use your version on books that they and you have never seen, with other kinds of mess. They see the goal, the files, the waypoints and the words, and they have a Python tool and a limited number of steps. Only one thing counts: how often their final answer is completely right.
 Follow the rules of the job, and not only the cases in front of you. A word can be small, or do a whole part of the job: what counts is that agents get further in fewer steps. Remove what does not help: every waypoint costs steps, and so does every word that agents have to find out about. Look at what went wrong before you decide, and try your code on the real books with `try` before you send it.''',
@@ -270,9 +271,9 @@ Fresh agents, who remember nothing, will read your notes and work on books that 
 Follow the rules of the job, and not only the cases in front of you. Look at what went wrong before you decide, and try any code on the real books with `try` before you send it.'''}
 EDIT = {"tacit": {"type": "object", "properties": {"op": {"type": "string", "enum": ["word", "waypoint", "remove"], "description": "word or waypoint: add it, or replace the one with that name. remove: take it out"}, "name": {"type": "string"},
     "signature": {"type": "string", "description": "word: NAME(value: TYPE, ...) -> TYPE. Types: Text, Int, Count (1 or more), Bool, Money (a Decimal of whole pennies), Date (a datetime.date), Table (a list of rows, each a dict of text), List<TYPE>, Map<TYPE> (a dict from text to TYPE), or a column written file.column: bank.reference is a value as it stands in that column of bank.csv, and as a result it must really be there"},
-    "always": {"type": "array", "items": {"type": "string"}, "description": "word: what must be true of `result` whatever it is given. Python expressions that use `result` and the values it takes, such as sum(result) == amount"},
+    "always": {"type": "array", "items": {"type": "string"}, "description": "word: what must be true of `result` for EVERY value it could be given, and not only for your example. Python expressions that use `result` and the values it takes, such as sum(result) == amount. A wrong rule stops a good word, and a rule that is true of any answer does nothing. Leave it out if you know of none"},
     "says": {"type": "string", "description": "word: what it does, for an agent deciding whether to use it"}, "code": {"type": "string", "description": "word: Python that defines a function with the word's own name, with any imports and helpers it needs. It returns its value"},
-    "example": {"type": "array", "items": {"type": "string"}, "description": "word: values to call it with, as text, one for each it takes. Needed whenever the function takes anything. It is run, and agents are shown what it really gave back"},
+    "example": {"type": "array", "items": {"type": "string"}, "description": "word: values to call it with, as text, one for each it takes. Needed whenever the function takes anything. Use values that really stand in the files: then the word is also tried on every other value in the same columns. It is run, and agents are shown what it really gave back"},
     "ask": {"type": "string", "description": "waypoint: what has to be settled here"}, "gives": {"type": "string", "description": "waypoint: the type of its answer, from the types above. Text if left out"}, "by": {"type": "string", "description": "waypoint: the word that answers it, with what it is given: earlier waypoints, b.period, b.customers, b.invoices, b.credits, b.bank or b.rates (the whole text of that file), or text in double quotes. Its result must be the type in `gives`. Leave it out to have agents asked"}, "after": {"type": "array", "items": {"type": "string"}, "description": "waypoint: waypoints that come first"},
     "checks": {"type": "array", "items": {"type": "string"}, "description": "waypoint: Tacit checks on the answer. Usually leave this out. The answer must then have been printed by Python or a word"}, "because": {"type": "string", "description": "what you saw that calls for this"}}, "required": ["op", "name", "because"]},
   "notes": {"type": "object", "properties": {"op": {"type": "string", "enum": ["notes"]}, "text": {"type": "string", "description": "the complete new notes"}, "because": {"type": "string", "description": "what you saw that calls for this"}}, "required": ["op", "text", "because"]}}
@@ -345,12 +346,12 @@ def author(node, parent, runs, arm, past, trail=()):
     see = r.sample(bad, min(2, len(bad))) + r.sample(good, min(1 if bad else 2, len(good))); at = {os.path.basename(x["book"]): x["book"] for x in see}
     now = (L["notes"] or "(none yet)") if arm == "notes" else json.dumps({"waypoints": L["points"], "words": L["words"]}, indent=1, ensure_ascii=False)
     tried = "".join(f"- {h}\n" for h in past[-8:]); trail = [] if dice("blind", node).random() < .25 else list(trail)
-    ask = f"THE JOB\n{RULES}\n\nTHE {'NOTES' if arm == 'notes' else 'LANGUAGE'} NOW\n{now}\n\nHOW FRESH AGENTS DID WITH IT, on {len(runs)} sets of books: {sum(x['result'] == 'right' for x in runs)} completely right, {sum(x['result'] == 'wrong' for x in runs)} wrong, {sum(x['result'] == 'stopped' for x in runs)} out of steps (the limit is {STEPS}). They used {sum(x['turns'] for x in runs) / max(1, len(runs)):.0f} steps on average.\n" + (f"\nCHANGES MADE BEFORE, AND WHAT THEY DID\n{tried}" if tried else "") + (f"\n{signs(L, trail)}" if trail else "") + "\nSOME OF THOSE RUNS\n\n" + "\n\n".join(story(x) for x in see) + "\n\nTHE FILES THEY WORKED ON\n\n" + "\n\n".join(f"BOOKS {b}\n{files(d)}" for b, d in at.items()) + f"\n\nFind out what stops agents from being right more often, and change that. Your job is to leave something behind that helps the next agent, and not to do these books yourself. One {'piece of advice' if arm == 'notes' else 'word or waypoint'} that settles one thing agents get wrong is worth sending. When code you `try` prints every customer's balance, you are told which are right. You have {AUTHOR} steps, and the last 5 are only for sending. `send` your edits when you are ready: one to four edits, each with a reason."
+    ask = f"THE JOB\n{RULES}\n\nTHE {'NOTES' if arm == 'notes' else 'LANGUAGE'} NOW\n{now}\n\nHOW FRESH AGENTS DID WITH IT, on {len(runs)} sets of books: {sum(x['result'] == 'right' for x in runs)} completely right, {sum(x['result'] == 'wrong' for x in runs)} wrong, {sum(x['result'] == 'stopped' for x in runs)} out of steps (the limit is {STEPS}). They used {sum(x['turns'] for x in runs) / max(1, len(runs)):.0f} steps on average.\n" + (f"\nCHANGES MADE BEFORE, AND WHAT THEY DID\n{tried}" if tried else "") + (f"\n{signs(L, trail)}" if trail else "") + "\nSOME OF THOSE RUNS\n\n" + "\n\n".join(story(x) for x in see) + "\n\nTHE FILES THEY WORKED ON\n\n" + "\n\n".join(f"BOOKS {b}\n{files(d)}" for b, d in at.items()) + f"\n\nFind out what stops agents from being right more often, and change that. Your job is to leave something behind that helps the next agent, and not to do these books yourself. One {'piece of advice' if arm == 'notes' else 'word or waypoint'} that settles one thing agents get wrong is worth sending. When code you `try` prints every customer's balance, you are told which are right. You have {AUTHOR} steps, and the last {SEND} are only for sending. `send` your edits as soon as you have something: you are told everything that is wrong with them, and can send again. One to four edits, each with a reason."
     tools = [{"type": "function", "function": {"name": "try", "description": "Run Python in the folder of one of the sets of books above, with the current words. Print what you want to see.", "parameters": {"type": "object", "properties": {"books": {"type": "string", "enum": list(at)}, "code": {"type": "string"}}, "required": ["books", "code"]}}},
              {"type": "function", "function": {"name": "send", "description": "Make your edits. If they do not compile you are told why, and can send again.", "parameters": {"type": "object", "properties": {"edits": {"type": "array", "items": EDIT[arm]}}, "required": ["edits"]}}}]
     msgs = [{"role": "system", "content": ABOUT[arm]}, {"role": "user", "content": ask}]; tokens = 0; kid = sent = warned = None; why = "ran out of steps"; shown = list(at.values())
     for step in range(AUTHOR):
-        last = step >= AUTHOR - 5
+        last = step >= AUTHOR - SEND
         try: d = talk(msgs, tools[1:] if last else tools)
         except Exception as e: d = {"error": type(e).__name__}
         if d.get("error"): say("!! author", node, str(d["error"])[:200]); return None   # not saved, so it is tried again next time
@@ -368,11 +369,14 @@ def author(node, parent, runs, arm, past, trail=()):
                 if tell and not warned and step < AUTHOR - 2: warned = kid, edits; raise Think("\n".join(tell)) 
                 msgs.append({"role": "tool", "tool_call_id": c["id"], "content": "accepted"}); break
             except Think as e: back = f"This works, and is kept as it is if you send nothing better. Before you settle:\n{e}\nSend your edits once more, with a better rule or better code if one of these matters, or exactly as they are."
-            except (ValueError, TypeError, AttributeError) as e: kid = None; back = f"Not accepted: {e}"
+            except (ValueError, TypeError, AttributeError) as e:
+                # Everything that is wrong, at once. Told one mistake at a time, authors ran out of steps, and wrote empty rules to get past.
+                kid = None; bad = {}; fine = working(L, edits, arm, shown, trail, bad) if isinstance(edits, list) else []
+                back = "Not accepted yet.\n" + ("\n".join(f"- {w}" for w in bad.values()) if bad else f"- {e}") + (f"\nNothing is wrong with: {', '.join(str(x.get('name')) for x in fine)}. Send those again with the rest." if fine and bad else "")
         elif last: back = "There are no more tries. `send` the edits that help most. One word or one piece of advice that works is enough."
         else:
             d = at.get(str(a.get("books")), next(iter(at.values()))); p = tacit("call", program(parent), "python", str(a.get("code") or ""), "--data", d); back = clip((p.stdout + p.stderr).strip() or "(it printed nothing)", 5000) + warmer(d, p.stdout)
-        msgs.append({"role": "tool", "tool_call_id": c["id"], "content": back + (f"\n\n{AUTHOR - 1 - step} steps left." + (" From now on you can only `send`." if step >= AUTHOR - 6 else "") if step >= AUTHOR // 2 else "")})
+        msgs.append({"role": "tool", "tool_call_id": c["id"], "content": back + (f"\n\n{AUTHOR - 1 - step} steps left." + (" From now on you can only `send`." if step >= AUTHOR - SEND - 1 else "") if step >= AUTHOR // 2 else "")})
     if not kid and warned: kid, edits = warned; why = ""
     if not kid and sent:
         edits = working(L, sent, arm, shown, trail)

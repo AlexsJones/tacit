@@ -13,6 +13,11 @@ def table(f):
         with open(f"{f}.csv", newline="") as h: tables[f] = list(csv.DictReader(h))
     return tables[f]
 here = sorted(f[:-4] for f in os.listdir(".") if f.endswith(".csv"))
+# Plain Text says nothing about where values come from. But if a call to start from uses a value that stands in a file, then every value in that column can be tried, and in columns of the same name.
+like = {}
+for i, (n, t) in enumerate(zip(takes, sig["takes"])):
+    if t != "Text": continue
+    cols = {c for g in start for f in here for row in table(f) for c, v in row.items() if v and v == str(g[i])}; like[n] = [(f, c) for f in here for c in (table(f)[0] if table(f) else {}) if c in cols]
 def messy(s): return r.choice([s, s.upper(), s.lower(), f" {s} ", s.replace(" ", "  ")])
 def value(t, n, row, i):
     """One awkward value of a type. Values from one file come from one row, mostly, as they would in use."""
@@ -30,12 +35,15 @@ def value(t, n, row, i):
         if not rows: return ""
         if f not in row or r.random() < .1: row[f] = r.randrange(len(rows))
         return rows[row[f]][c] or ""
+    if like.get(n) and r.random() < .9:
+        f, c = r.choice([x for x in like[n] if x[0] in row] or like[n]); rows = table(f); row.setdefault(f, r.randrange(len(rows))); return rows[row[f]][c] or ""
     return messy(r.choice([g[i] for g in start])) if start else None
 out = {"word": name, "tried": 0, "gave": 0, "failed": [], "broke": None, "unnoticed": [], "noticed": [], "notes": []}
 types = sig["takes"]
 try: [words._column(c) for t in (*types, sig["gives"]) for c in re.findall(r"\w+\.\w+", t) if not t.startswith('"')]
 except LookupError as e: print(json.dumps({**out, "error": f"{name}: {e}"})); sys.exit(0)
 seen, good, broke, failed = set(), [], [], {}; end = time.time() + 12
+if start and any(t == "Text" and not like[n] for n, t in zip(takes, types)): out["notes"].append("plain Text was only tried on the value given to start from, which is in no file. Use a value that stands in a file, or write the type as a column, like bank.reference")
 if not start and any(t == "Text" for t in types): out["notes"].append("a value that is plain Text can only be tried with a call to start from. Written as a column, like bank.reference, every value there can be tried")
 else:
     for k in range(most * 4):
