@@ -9,9 +9,9 @@ function veinPath(pts) { // smooth path through points
 const VEIN = (d, w, pale) => pale
   ? `<path d="${d}" fill="none" stroke="#cfccbc" stroke-width="${w}" stroke-linecap="round" opacity=".9"/>`
   : `<path d="${d}" fill="none" stroke="#8a6206" stroke-opacity=".55" stroke-width="${w + 1.6}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#e6b81f" stroke-width="${w}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#fbe9a0" stroke-opacity=".55" stroke-width="${Math.max(0.6, w * 0.3)}" stroke-linecap="round"/>`;
-const NODE = (x, y, r, pale) => (r = +r, pale)
+const NODE = (x, y, r, pale) => { r = +r; return pale
   ? `<circle cx="${x}" cy="${y}" r="${r}" fill="#ddd9c9" stroke="#bdb8a4" stroke-width="1"/>`
-  : `<circle cx="${x}" cy="${y}" r="${r + 1.3}" fill="#8a6206" fill-opacity=".5"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#nodeg)"/>`;
+  : `<circle cx="${x}" cy="${y}" r="${(r + 1.3).toFixed(1)}" fill="#8a6206" fill-opacity=".5"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#nodeg)"/>`; };
 const DEFS = '<defs><radialGradient id="nodeg" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fff7cf"/><stop offset=".55" stop-color="#ecc53a"/><stop offset="1" stop-color="#c08f0c"/></radialGradient></defs>';
 
 class Grew {
@@ -81,27 +81,35 @@ class Grew {
     });
     this.svg.innerHTML = out;
   }
+  // the four words that remain: the same picture, in the same material, as step 4 of the life of a word
   buildLang() {
-    const W = this.d.words, pos = { norm_name: [58, 92], parse_amount: [170, 78], parse_date: [282, 92], month_end: [170, 166] };
-    const sp = [170, 14];
-    let s = DEFS;
-    for (const w of W) if (!w.uses.length) {
-      const [x, y] = pos[w.word] || [170, 90];
-      s += VEIN(`M${sp[0] - 4} ${sp[1]} C${sp[0] - 30} ${sp[1] + 30} ${x - 30} ${y - 30} ${x} ${y}`, 1.6, false);
-      s += VEIN(`M${sp[0] + 4} ${sp[1]} C${sp[0] + 30} ${sp[1] + 30} ${x + 30} ${y - 30} ${x} ${y}`, 1.6, false);
-    }
-    for (const w of W) for (const u of w.uses) {
-      const [x0, y0] = pos[u], [x1, y1] = pos[w.word];
-      s += VEIN(`M${x0} ${y0} C${x0} ${y0 + 40} ${x1 + (x0 - x1) * 0.2} ${y1 - 30} ${x1} ${y1}`, 4, false);
-    }
-    s += `<circle cx="${sp[0]}" cy="${sp[1]}" r="7" fill="url(#nodeg)" stroke="#8a6206" stroke-opacity=".5"/>`;
-    for (const w of W) { const [x, y] = pos[w.word]; s += NODE(x, y, w.uses.length ? 10 : 6.5, false); }
-    $('#lang-svg').innerHTML = s;
+    const W = this.d.words;
+    this.langPos = { norm_name: [21, 29, 'l'], parse_date: [79, 29, 'r'], parse_amount: [46.5, 46, 'l'], month_end: [50, 87.5, 'c'] };
+    const me = W.find((w) => w.word === 'month_end');
+    if (!me || ['norm_name', 'parse_amount', 'parse_date'].some((u) => !me.uses.includes(u)) || W.some((w) => !this.langPos[w.word])) console.warn('the four words in specimen.json no longer match the picture');
+    const box = $('#lang');
+    box.innerHTML = '<canvas class="lang-cv" aria-hidden="true"></canvas><span class="lab lang-spore" aria-hidden="true">spore: the language</span><div class="lang-btns" id="lang-btns"></div>';
+    this.langP = wordPaths();
     const btns = $('#lang-btns');
-    btns.innerHTML = W.map((w, i) => { const [x, y] = pos[w.word]; return `<button type="button" aria-pressed="false" data-w="${i}" style="left:${(x / 340 * 100).toFixed(1)}%;top:${((y + (w.uses.length ? 0 : 22)) / 190 * 100).toFixed(1)}%"><span>${escH(w.word)}</span></button>`; }).join('');
-    // month_end sits on its node; put its label beside it
-    const me = btns.querySelector(`[data-w="${W.findIndex((w) => w.uses.length)}"]`); if (me) { me.style.left = `${(170 + 20) / 340 * 100}%`; me.style.transform = 'translate(0,-50%)'; }
+    btns.innerHTML = W.map((w, i) => `<button type="button" aria-pressed="false" data-w="${i}" class="${(this.langPos[w.word] || [0, 0, 'c'])[2]}${w.uses.length ? ' big' : ''}"><span>${escH(w.word)}</span></button>`).join('');
     btns.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.chooseWord(+b.dataset.w, b); });
+    this.drawLang();
+    addEventListener('resize', () => this.drawLang());
+  }
+  drawLang() {
+    const box = $('#lang'), cv = box.querySelector('canvas'), Wd = box.clientWidth, Hd = box.clientHeight; if (!Wd || !Hd) return;
+    const k = Math.min(devicePixelRatio || 1, 2); cv.width = Math.round(Wd * k); cv.height = Math.round(Hd * k);
+    const sx = Math.min(Wd, Hd * 1.2) / 100, sy = Math.min(Hd, Wd * 1.2) / 100;
+    const M = { s: Math.min(sx, sy), sx, sy, ox: (Wd - 100 * sx) / 2, oy: (Hd - 100 * sy) / 2 };
+    const c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, Wd, Hd);
+    const P = this.langP, { NN, PA, PD, ME } = P.nodes, T = 100;
+    const fine = { t0: -1, dur: 0, w0: 0.8, w1: 0.7 }, thick = { t0: -1, dur: 0, w0: 1.9, w1: 2.5, root: 0.2 };
+    [...P.nn, ...P.pd, ...P.pa].forEach((path) => drawStrand(c, Object.assign({ path }, fine), T, 0, M));
+    [P.vNN, P.vPD, P.vPA].forEach((path) => drawStrand(c, Object.assign({ path }, thick), T, 0, M));
+    [[W_SP, 2.3], [NN, 2], [PD, 2], [PA, 2], [ME, 3.6]].forEach(([p, r]) => drawNode(c, { p, r, t0: -99 }, T, 0, M));
+    const at = (x, y) => [(M.ox + x * sx).toFixed(1) + 'px', (M.oy + y * sy).toFixed(1) + 'px'];
+    const sp = box.querySelector('.lang-spore'); [sp.style.left, sp.style.top] = at(54, 4.6);
+    box.querySelectorAll('.lang-btns button').forEach((b) => { const p = this.langPos[this.d.words[+b.dataset.w].word]; if (p) [b.style.left, b.style.top] = at(p[0], p[1]); });
   }
   press(btn) {
     document.querySelectorAll('#tries button[aria-pressed="true"], #lang-btns button[aria-pressed="true"]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
@@ -154,25 +162,39 @@ class Grew {
   pair() {
     // two workers, same 160 sets: first worker's answer on the left of each pair, second on the right.
     // A vein joins the pair only where both gave the same answer.
+    // Each set of books is one column: the first worker's answer above, the second's below.
+    // A vein joins the two only where they gave the same answer. Wrong answers are stained;
+    // they all sit in the lower lane, under an answer that is not theirs.
     const T = this.d.two_workers; if (!T) return;
-    const order = [['right', 'right'], ['right', 'wrong'], ['no answer', 'wrong'], ['no answer', 'right'], ['right', 'no answer'], ['no answer', 'no answer']];
-    const name = { right: 'right', wrong: 'wrong', 'no answer': 'no answer' };
+    const order = [['right', 'right'], ['no answer', 'no answer'], ['right', 'no answer'], ['no answer', 'right'], ['right', 'wrong'], ['no answer', 'wrong']];
+    const say = { 'right|right': 'both right, joined', 'no answer|no answer': 'neither answered', 'right|no answer': 'only the first answered: right', 'no answer|right': 'only the second answered: right', 'right|wrong': 'first right, second wrong', 'no answer|wrong': 'first no answer, second wrong' };
     const groups = order.map(([a, b]) => { const g = T.both.find((x) => x[0] === a && x[1] === b); return { a, b, n: g ? g[2] : 0 }; }).filter((g) => g.n);
-    if (groups.reduce((n, g) => n + g.n, 0) !== 160) console.warn('two_workers does not add up to 160');
-    let s = DEFS, y = 8; const R = rng(7);
-    const mark = (x, yy, what) => what === 'right' ? NODE(x, yy, 3.4, false) : what === 'wrong' ? `<circle cx="${x}" cy="${yy}" r="3.6" fill="#d24a8a" stroke="#8f1d52" stroke-width="1"/>` : `<path d="M${x - 3} ${yy - 3}l2.2 2.2M${x + 3} ${yy + 3}l-2.2 -2.2" stroke="#b9b4a2" stroke-width="1.3" stroke-linecap="round"/>`;
-    s += `<text x="0" y="${y + 6}" font-size="9" font-family="Martian, monospace" fill="#433a53" letter-spacing=".3">EACH PAIR: FIRST WORKER · SECOND WORKER</text>`; y += 22;
+    const sum = (k, v) => T.both.filter((x) => x[k] === v).reduce((n, x) => n + x[2], 0);
+    if (groups.reduce((n, g) => n + g.n, 0) !== 160 || T.both.length !== groups.length) console.warn('two_workers does not add up to 160');
+    if (sum(0, 'wrong') !== T.first.wrong || sum(1, 'wrong') !== T.second.wrong || sum(1, 'right') !== T.second.right) console.warn('two_workers totals disagree');
+    if (T.both.some((x) => x[0] === 'wrong' && x[1] === 'wrong')) console.warn('a wrong answer was confirmed: the picture and the words disagree');
+    const PER = 20, LW = 46, VW = 380, cw = (VW - LW - 6) / PER, lane = 22, R = rng(7);
+    const F = 'font-family="Martian, ui-monospace, monospace"';
+    let s = DEFS, y = 4;
+    const mark = (x, yy, what) => what === 'right' ? NODE(x.toFixed(1), yy, 4, false)
+      : what === 'wrong' ? `<circle cx="${x.toFixed(1)}" cy="${yy}" r="4.4" fill="#d24a8a" stroke="#8f1d52" stroke-width="1.2"/>`
+      : `<circle cx="${x.toFixed(1)}" cy="${yy}" r="2.9" fill="none" stroke="#8a8572" stroke-width="1.1" stroke-dasharray="2.2 1.6"/>`;
     for (const g of groups) {
-      const same = g.a === g.b;
-      const col = g.b === 'wrong' ? '#8f1d52' : '#433a53';
-      s += `<text x="0" y="${y + 6}" font-size="9.5" font-family="Martian, monospace" fill="${col}" font-weight="600">${g.n} · ${name[g.a]} / ${name[g.b]}${same && g.a === 'right' ? ' · agreed' : same ? '' : ' · never joined'}</text>`; y += 15;
-      for (let i = 0; i < g.n; i++) {
-        const c = i % 10, r = (i / 10) | 0, cx = 14 + c * 31 + (c >= 5 ? 8 : 0), cy = y + 8 + r * 21, j = (R() - .5) * 3;
-        if (same && g.a === 'right') s += VEIN(`M${cx - 7} ${cy} Q${cx} ${cy - 4 + j} ${cx + 7} ${cy}`, 1.6, false);
-        s += mark(cx - 7, cy, g.a) + mark(cx + 7, cy, g.b);
+      const wrong = g.b === 'wrong';
+      s += `<text x="0" y="${y + 10}" font-size="10" ${F} font-weight="650" fill="${wrong ? '#8f1d52' : '#433a53'}">${g.n} · ${say[g.a + '|' + g.b]}</text>`;
+      y += 20;
+      for (let r = 0; r * PER < g.n; r++) {
+        const top = y + 6, bot = top + lane;
+        if (r === 0) s += `<text x="0" y="${top + 3.5}" font-size="9" ${F} fill="#5a5168">first</text><text x="0" y="${bot + 3.5}" font-size="9" ${F} fill="#5a5168">second</text>`;
+        for (let c = 0; c < PER && r * PER + c < g.n; c++) {
+          const x = LW + c * cw + cw / 2 + (c >= 10 ? 6 : 0), j = (R() - 0.5) * 2.4;
+          if (g.a === g.b && g.a === 'right') s += VEIN(`M${x.toFixed(1)} ${top} Q${(x + j).toFixed(1)} ${top + lane / 2} ${x.toFixed(1)} ${bot}`, 2.2, false);
+          s += mark(x, top, g.a) + mark(x, bot, g.b);
+        }
+        y += lane + 20;
       }
-      y += Math.ceil(g.n / 10) * 21 + 12;
+      y += 8;
     }
-    const svg = $('#pair-svg'); svg.setAttribute('viewBox', `0 0 340 ${y}`); svg.innerHTML = s;
+    const svg = $('#pair-svg'); svg.setAttribute('viewBox', `0 0 ${VW} ${y}`); svg.innerHTML = s;
   }
 }

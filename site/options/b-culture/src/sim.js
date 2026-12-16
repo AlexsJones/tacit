@@ -2,7 +2,7 @@
 // Walkers live in a float texture (x, y, heading, life). Each step they sense the trail
 // ahead, left and right, turn towards the strongest, move and deposit. The trail then
 // spreads (3x3 tent blur) and fades. Everything stays in textures; nothing is read back
-// except two tiny probes in the dish.
+// to the CPU.
 
 const GLSL_HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
@@ -132,117 +132,10 @@ void main(){
   acc = vec4(vec3(0.78, 0.62, 0.18) * ta, ta) + acc * (1.0 - ta);
   acc = vec4(vc * va, va) + acc * (1.0 - va);
   // on a phone the culture passes under the words: hide it there
-  float under = uHide * smoothstep(0.15, 0.7, texture(uM, uv).r);
+  // fade over the blurred wall first, so veins thin out before the words instead of being cut off at a ruled line
+  float under = uHide * max(smoothstep(0.15, 0.7, texture(uM, uv).r), smoothstep(0.3, 0.85, wall));
   acc *= 1.0 - under;
   o = acc;
-}`;
-
-/* ---------------- the dish: several colonies, one per channel ---------------- */
-const DISH_UPDATE = GLSL_HEAD + `
-uniform sampler2D uA, uT, uM; uniform vec2 uD, uGoal, uO;
-uniform vec4 uSA4, uRA4, uSO4, uGW4, uAlive, uWX4, uWY4; uniform float uSS, uWW; uniform uint uSeed;
-out vec4 o;
-float ch(vec4 v, int c){ return c == 0 ? v.r : c == 1 ? v.g : c == 2 ? v.b : v.a; }
-bool blocked(vec2 p){ return length(p - uD * 0.5) > uD.x * 0.475 || texture(uM, p / uD).r > 0.5; }
-vec2 way(int c){ return vec2(ch(uWX4, c), ch(uWY4, c)); }
-float sens(vec2 p, int c, float gw){ if (blocked(p)) return -10.0; vec4 t = texture(uT, p / uD); float own = ch(t, c);
-  return own - 2.2 * (t.r + t.g + t.b + t.a - own) - gw * length(p - uGoal) - uWW * length(p - way(c)); }
-void main(){
-  ivec2 cc = ivec2(gl_FragCoord.xy); ivec2 sz = textureSize(uA, 0); vec4 a = texelFetch(uA, cc, 0);
-  int id = cc.y * sz.x + cc.x; int c = id % 4;
-  uint s = hashu(uint(id) * 747796405u + uSeed);
-  float alive = ch(uAlive, c);
-  if (a.w <= 0.0) {
-    if (alive < 0.5) { o = vec4(a.xyz, -1.0); return; }
-    int k = int(rnd(s) * float(sz.x * sz.y / 4)) * 4 + c;
-    vec4 b = texelFetch(uA, ivec2(k % sz.x, k / sz.x), 0);
-    vec2 p = b.w > 0.0 ? b.xy : uO + (vec2(rnd(s), rnd(s)) - 0.5) * 3.0;
-    o = vec4(p, rnd(s) * 6.2831853, 50.0 + rnd(s) * 250.0); return;
-  }
-  float sa = ch(uSA4, c), ra = ch(uRA4, c), so = ch(uSO4, c), gw = ch(uGW4, c);
-  float h = a.z; vec2 p = a.xy;
-  float F = sens(p + vec2(cos(h), sin(h)) * so, c, gw);
-  float L = sens(p + vec2(cos(h - sa), sin(h - sa)) * so, c, gw);
-  float R = sens(p + vec2(cos(h + sa), sin(h + sa)) * so, c, gw);
-  float r = rnd(s);
-  if (F >= L && F >= R) {} else if (F < L && F < R) h += (r < 0.5 ? -ra : ra); else if (L > R) h -= ra; else h += ra;
-  h += (rnd(s) - 0.5) * 0.3;
-  vec2 np = p + vec2(cos(h), sin(h)) * uSS;
-  if (blocked(np)) { h = rnd(s) * 6.2831853; np = p; }
-  o = vec4(np, h, a.w - (alive > 0.5 ? 1.0 : 3.0));
-}`;
-const DISH_DEPOSIT_VS = `#version 300 es
-precision highp float; precision highp sampler2D;
-uniform sampler2D uA; uniform vec2 uD; uniform vec4 uAlive; flat out vec4 vC;
-void main(){
-  ivec2 sz = textureSize(uA, 0); int id = gl_VertexID; int c = id % 4;
-  vec4 a = texelFetch(uA, ivec2(id % sz.x, id / sz.x), 0);
-  gl_PointSize = 1.0;
-  vC = vec4(c == 0, c == 1, c == 2, c == 3) * uAlive;
-  if (a.w <= 0.0) { gl_Position = vec4(9.0, 9.0, 0.0, 1.0); return; }
-  gl_Position = vec4(a.xy / uD * 2.0 - 1.0, 0.0, 1.0);
-}`;
-const DISH_DIFFUSE = GLSL_HEAD + `
-uniform sampler2D uT, uM; uniform vec2 uD; uniform vec4 uDecay4, uAlive, uGoalFood; uniform float uFood, uMix;
-out vec4 o;
-void main(){
-  vec2 px = 1.0 / uD, uv = gl_FragCoord.xy * px;
-  vec4 c = texture(uT, uv);
-  vec4 b = (texture(uT, uv + px * vec2(0.5, 0.5)) + texture(uT, uv + px * vec2(-0.5, 0.5)) + texture(uT, uv + px * vec2(0.5, -0.5)) + texture(uT, uv + px * vec2(-0.5, -0.5))) * 0.25;
-  vec4 m = texture(uM, uv);
-  vec4 t = mix(c, b, uMix) * (1.0 - uDecay4) + m.g * uFood * uAlive + m.b * 2.0 * uGoalFood;
-  t *= 1.0 - m.r; if (length(gl_FragCoord.xy - uD * 0.5) > uD.x * 0.48) t = vec4(0.0);
-  o = min(t, vec4(40.0));
-}`;
-const DISH_GHOST = GLSL_HEAD + `
-uniform sampler2D uT, uG; uniform vec2 uD; out vec4 o;
-void main(){ vec2 uv = gl_FragCoord.xy / uD; o = max(texture(uG, uv) * 0.9992, texture(uT, uv)); }`;
-const DISH_PROBE = GLSL_HEAD + `
-uniform sampler2D uT; uniform vec2 uD, uGoal; out vec4 o;
-void main(){ vec4 s = vec4(0.0);
-  for (int i = 0; i < 25; i++) { vec2 q = vec2(float(i % 5) - 2.0, float(i / 5) - 2.0) * 2.2; s += texture(uT, (uGoal + q) / uD); }
-  s /= 25.0; o = s / (s + 2.0); }`;
-const DISH_PACK = GLSL_HEAD + `
-uniform sampler2D uT; uniform vec2 uD; uniform float uK; out vec4 o;
-void main(){ vec4 t = texture(uT, gl_FragCoord.xy / uD); o = t / (t + uK); }`;
-const DISH_DISPLAY = GLSL_HEAD + `
-uniform sampler2D uT, uG, uM; uniform vec2 uOff, uRes; uniform vec3 uC0, uC1, uC2, uC3; uniform vec4 uAlive; uniform float uWin;
-out vec4 o;
-void main(){
-  vec2 uv = (gl_FragCoord.xy - uOff) / uRes; uv.y = 1.0 - uv.y;
-  float rr = length(uv - 0.5);
-  float inside = 1.0 - smoothstep(0.478, 0.488, rr);
-  if (inside <= 0.0) { o = vec4(0.0); return; }
-  vec4 m = texture(uM, uv);
-  // the dish: cooler agar, a meniscus towards the rim, ridges where walkers cannot go
-  float men = smoothstep(0.36, 0.485, rr);
-  vec4 acc = vec4(vec3(0.80, 0.86, 0.86) * 0.10, 0.10) + vec4(vec3(0.55, 0.62, 0.72) * 0.16, 0.16) * men;
-  float ridge = smoothstep(0.2, 0.8, m.r);
-  float ridgeEdge = smoothstep(0.05, 0.4, m.r) * (1.0 - smoothstep(0.5, 0.95, m.r));
-  acc = mix(acc, vec4(vec3(0.70, 0.72, 0.80) * 0.42, 0.42), ridge);
-  acc = mix(acc, vec4(vec3(1.0) * 0.6, 0.6), ridgeEdge * 0.6);
-  vec4 g = texture(uG, uv), t = texture(uT, uv);
-  vec3 cs[4]; cs[0] = uC0; cs[1] = uC1; cs[2] = uC2; cs[3] = uC3;
-  float tv[4]; tv[0] = t.r; tv[1] = t.g; tv[2] = t.b; tv[3] = t.a;
-  float gv[4]; gv[0] = g.r; gv[1] = g.g; gv[2] = g.b; gv[3] = g.a;
-  float al[4]; al[0] = uAlive.r; al[1] = uAlive.g; al[2] = uAlive.b; al[3] = uAlive.a;
-  // dead colonies: a pale print of where they went
-  for (int i = 0; i < 4; i++) {
-    if (al[i] > 0.5) continue;
-    float pv = smoothstep(0.1, 0.6, 1.0 - exp(-gv[i] * 0.3)) * 0.34;
-    vec3 pc = mix(cs[i], vec3(0.97, 0.97, 0.94), 0.62);
-    acc = vec4(pc * pv, pv) + acc * (1.0 - pv);
-  }
-  // living colonies: each pixel belongs to the strongest one, so stains never mix to grey
-  int best = 0; float bv = -1.0;
-  for (int i = 0; i < 4; i++) { float x = tv[i] * (al[i] > 0.5 ? 1.0 : 0.25); if (x > bv) { bv = x; best = i; } }
-  float v = 1.0 - exp(-bv * 0.2);
-  vec3 cb = best == 0 ? uC0 : best == 1 ? uC1 : best == 2 ? uC2 : uC3;
-  float a = smoothstep(0.08, 0.42, v) * (0.6 + 0.35 * smoothstep(0.4, 0.95, v));
-  vec3 col = mix(cb * 1.08, cb * 0.7, smoothstep(0.35, 0.95, v));
-  acc = vec4(col * a, a) + acc * (1.0 - a);
-  // goal and source wells
-  o = acc * inside;
 }`;
 
 function makeGL(canvas) {
@@ -307,8 +200,6 @@ class Engine {
     const P = (vs, fs) => program(gl, vs, fs);
     this.p = {
       pUpdate: P(VS_FULL, PAGE_UPDATE), pDeposit: P(PAGE_DEPOSIT_VS2, DEPOSIT_FS), pDiffuse: P(VS_FULL, PAGE_DIFFUSE), pDisplay: P(VS_FULL, PAGE_DISPLAY),
-      dUpdate: P(VS_FULL, DISH_UPDATE), dDeposit: P(DISH_DEPOSIT_VS, DEPOSIT_FS), dDiffuse: P(VS_FULL, DISH_DIFFUSE), dGhost: P(VS_FULL, DISH_GHOST),
-      dProbe: P(VS_FULL, DISH_PROBE), dPack: P(VS_FULL, DISH_PACK), dDisplay: P(VS_FULL, DISH_DISPLAY),
     };
     this.seed = (Math.random() * 1e9) >>> 0;
   }
@@ -367,56 +258,5 @@ class Engine {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     this.draw(null, this.canvas.width, this.canvas.height);
-  }
-
-  /* ---------- dish ---------- */
-  dishInit(N, agentsSide, origin, goal, maskCanvas) {
-    const gl = this.gl; const old = this.dish;
-    if (old) [old.A, old.B, old.T, old.U, old.G, old.H, old.M, old.probe, old.pack].forEach((x) => { gl.deleteTexture(x.t); gl.deleteFramebuffer(x.fb); });
-    const n = agentsSide * agentsSide, a = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) { a[i * 4] = origin[0]; a[i * 4 + 1] = origin[1]; a[i * 4 + 2] = Math.random() * Math.PI * 2; a[i * 4 + 3] = 1 + Math.random() * 160; }
-    const D = this.dish = {
-      N, n, origin, goal,
-      A: texture(gl, agentsSide, agentsSide, 'agents', a), B: texture(gl, agentsSide, agentsSide, 'agents', a),
-      T: texture(gl, N, N, 'f16', null, gl.LINEAR), U: texture(gl, N, N, 'f16', null, gl.LINEAR),
-      G: texture(gl, N, N, 'f16', null, gl.LINEAR), H: texture(gl, N, N, 'f16', null, gl.LINEAR),
-      M: texture(gl, N, N, 'u8', null, gl.LINEAR), probe: texture(gl, 1, 1, 'u8'), pack: texture(gl, N, N, 'u8'),
-    };
-    for (const t of [D.T, D.U, D.G, D.H]) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
-    gl.bindTexture(gl.TEXTURE_2D, D.M.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, maskCanvas);
-  }
-  dishStep(o, ghost) {
-    const D = this.dish, p = this.p, gl = this.gl;
-    use(gl, p.dUpdate, { uD: [D.N, D.N], uGoal: D.goal, uO: D.origin, uSA4: o.sa, uRA4: o.ra, uSO4: o.so, uGW4: o.gw, uAlive: o.alive, uWX4: o.wx, uWY4: o.wy, uWW: o.ww, uSS: 0.6, uSeed: this.nextSeed() }, { uA: D.A, uT: D.T, uM: D.M });
-    this.draw(D.B.fb, D.B.w, D.B.h); [D.A, D.B] = [D.B, D.A];
-    use(gl, p.dDeposit, { uD: [D.N, D.N], uAlive: o.alive, uDep: [o.dep, o.dep, o.dep, o.dep] }, { uA: D.A });
-    this.points(D.T.fb, D.N, D.N, D.n);
-    use(gl, p.dDiffuse, { uD: [D.N, D.N], uDecay4: o.decay, uAlive: o.alive, uGoalFood: o.goalFood, uFood: 1.2, uMix: 0.4 }, { uT: D.T, uM: D.M });
-    this.draw(D.U.fb, D.N, D.N); [D.T, D.U] = [D.U, D.T];
-    if (ghost) { use(gl, p.dGhost, { uD: [D.N, D.N] }, { uT: D.T, uG: D.G }); this.draw(D.H.fb, D.N, D.N); [D.G, D.H] = [D.H, D.G]; }
-  }
-  dishProbe() {
-    const D = this.dish, gl = this.gl;
-    use(gl, this.p.dProbe, { uD: [D.N, D.N], uGoal: D.goal }, { uT: D.T });
-    this.draw(D.probe.fb, 1, 1);
-    const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    return Array.from(px, (v) => { const x = v / 255; return x >= 0.999 ? 999 : 2 * x / (1 - x); });
-  }
-  dishRead(which, k) {
-    const D = this.dish, gl = this.gl;
-    use(gl, this.p.dPack, { uD: [D.N, D.N], uK: k }, { uT: which === 'ghost' ? D.G : D.T });
-    this.draw(D.pack.fb, D.N, D.N);
-    const px = new Uint8Array(D.N * D.N * 4); gl.readPixels(0, 0, D.N, D.N, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    return px; // rows from y = 0 (top of the dish domain)
-  }
-  dishDisplay(o) {
-    const gl = this.gl, D = this.dish;
-    use(gl, this.p.dDisplay, { uOff: o.off, uRes: o.res, uC0: o.c[0], uC1: o.c[1], uC2: o.c[2], uC3: o.c[3], uAlive: o.alive }, { uT: D.T, uG: D.G, uM: D.M });
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(o.off[0], o.off[1], o.res[0], o.res[1]);
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.max(0, o.off[0]), Math.max(0, o.off[1]), o.res[0], o.res[1]);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindVertexArray(this.vao); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
   }
 }

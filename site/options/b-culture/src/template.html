@@ -34,7 +34,7 @@
   </div>
   <div class="word-stage">
     <div class="word-pin" id="word-pin">
-      <figure class="word-fig" id="word-fig" role="img" aria-label="Two fine strands leave one node on either side of a pane of glass. When they meet and fuse into a bright node, the word is kept. When they miss, both go pale and the word is turned away.">
+      <figure class="word-fig" id="word-fig" role="img" aria-label="A picture that follows the steps. One strand leaves the spore: the first version of parse_amount. A second leaves the same point on the other side of a pane of glass, so neither sees the other. Twice they arrive with 626.1 and 626.10, fail to join and go pale. The third time both say 626.10, they fuse, and a bright node forms. Then three nodes, norm_name, parse_amount and parse_date, feed one thicker vein, month_end. The strands inside parse_amount part again, month_end goes pale with it, and when parse_amount is replaced both recover.">
         <canvas id="word-canvas" aria-hidden="true"></canvas>
         <div class="flabels" id="word-labels" aria-hidden="true"></div>
       </figure>
@@ -85,16 +85,18 @@
   <div class="pair" data-wall>
     <h3 class="unseen-h">Then we compared it with a second worker's language.</h3>
     <p>A second worker, starting from the same place, grew a different language. On the same 160 sets it gave more right answers, but also wrong ones:</p>
+    <figure class="pair-fig">
+      <svg id="pair-svg" viewBox="0 0 380 700" role="img" aria-label="The 160 sets again, one column each: the first worker's answer above, the second worker's below. A vein joins the two only where they gave the same answer: 77 sets, all right. 28 sets neither answered. The 32 wrong answers, stained, all come from the second worker, and above each one the first worker gave no answer (27) or the right one (5)."></svg>
+    </figure>
+    <div class="pair-side">
     <ul class="unseen-counts">
       <li><b class="n-right">96</b> right</li>
       <li><b class="n-none">32</b> no answer</li>
       <li><b class="n-wrong">32</b> wrong. Its two versions had made the same mistake, so they agreed.</li>
     </ul>
-    <figure class="pair-fig">
-      <svg id="pair-svg" viewBox="0 0 340 520" role="img" aria-label="The 160 sets again, each as a pair of nodes: the first worker on the left, the second on the right. Where both gave the same answer, a vein joins them: 77 pairs, all right. The 32 wrong answers, stained, sit only in pairs with no vein: the first worker never confirmed one."></svg>
-    </figure>
     <p class="claim"><b>Not one of those 32 wrong answers was confirmed by the first worker.</b> Where both workers gave the same answer, all 77 were right. That is why we compare languages, and do not trust one that only agrees with itself.</p>
     <p class="caveat"><i>These are two workers on one kind of made-up task. A third worker in the same practice got no total right.</i></p>
+    </div>
   </div>
 </section>
 <div class="band" aria-hidden="true"></div>
@@ -108,7 +110,8 @@
   </div>
   <div class="swarm-grid">
     <figure class="dish-fig" id="dish-fig">
-      <div class="dish" id="dish" role="img" aria-label="A round dish under glass. Four colonies of identical walkers, each in its own stain, grow from one source towards food placed at the far side. Colonies that wither go pale. One arrives, and its path is traced back to the source. The part of that path no other colony took is stained, and labelled the delta.">
+      <div class="dish" id="dish" role="img" aria-label="A round dish under glass. Four colonies, each in its own stain, grow from one source towards food placed at the far side. Colonies 1, 2 and 4 wither and go pale. Colony 3 reaches the food, and its path is traced back to the source and stained: the delta.">
+        <canvas id="dish-canvas" aria-hidden="true"></canvas>
         <svg class="dish-svg" id="dish-svg" viewBox="-40 -20 280 240" aria-hidden="true">
           <circle class="rim" cx="100" cy="100" r="97.5"/>
           <circle class="rim2" cx="100" cy="100" r="99.4"/>
@@ -119,7 +122,7 @@
       </div>
       <figcaption>
         <ol class="colonies" id="colonies" aria-live="polite"></ol>
-        <span class="cap">Picture of the vision, not a run of Tacit. Each colony is many identical walkers with its own settings. Slime mould (<i>Physarum</i>) grows like this, with no leader. A comparison only.</span>
+        <span class="cap">Picture of the vision, not a run of Tacit. Each colony stands for one worker. Slime mould (<i>Physarum</i>) grows like this, with no leader. A comparison only.</span>
         <button type="button" id="regrow" class="again">Grow again</button>
       </figcaption>
     </figure>

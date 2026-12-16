@@ -51,7 +51,7 @@ const principles = groups.map((g) => `  <div class="law-group"><h3 class="group"
 const specimen = readFileSync(src('specimen.json'), 'utf8');
 JSON.parse(specimen);
 
-const js = ['sim.js', 'cpu.js', 'word.js', 'grew.js', 'main.js'].map((f) => readFileSync(src(f), 'utf8')).join('\n;\n');
+const js = ['sim.js', 'strand.js', 'cpu.js', 'word.js', 'grew.js', 'dish.js', 'main.js'].map((f) => readFileSync(src(f), 'utf8')).join('\n;\n');
 
 let html = readFileSync(src('template.html'), 'utf8');
 html = html
