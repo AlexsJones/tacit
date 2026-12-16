@@ -1,5 +1,5 @@
 //! Free movement between waypoints. Inference picks the way; this decides arrival.
-use crate::{check::check_reach, run::*, syntax::*, world::{blind, same_number, BROKE, DISAGREE}};
+use crate::{check::check_reach, run::*, syntax::*, world::{blind, same_number, BROKE, DISAGREE, FALSE}};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -193,7 +193,7 @@ impl<'a> Rt<'a> {
     /// crashes, and still never sees the first one, what it printed, or what was expected. Then the two are compared.
     #[allow(clippy::too_many_arguments)]
     fn two_authors(&mut self, goal: &str, a: &Value, name: String, says: String, takes: Vec<String>, code: String, examples: Vec<(Vec<String>, Option<String>)>, others: Vec<Tool>, ask: String) -> Result<Result<String, String>, String> {
-        let t = Tool { name: name.clone(), params: takes.iter().map(|t| (t.clone(), Ty::Text)).collect(), says, changes: vec![], approval: false, body: Body::Python(code), twin: None, alone: false, line: 0 };
+        let t = Tool { name: name.clone(), params: takes.iter().map(|t| (t.clone(), Ty::Text)).collect(), says, changes: vec![], approval: false, body: Body::Python(code), twin: None, alone: false, gives: None, always: vec![], line: 0 };
         let all = std::mem::replace(&mut self.world.words, others);
         let r = self.write_twice(goal, t, &takes, &examples, ask);
         self.world.words = all;
@@ -331,7 +331,7 @@ impl<'a> Rt<'a> {
         self.msgs = kept;
         let twin = r?.args["code"].as_str().unwrap_or("").trim_matches('\n').to_string();
         if twin.trim().is_empty() { no!("no second version could be written from what `says` explains. Say it more clearly") }
-        let t = Tool { name: name.clone(), params: takes.iter().map(|t| (t.clone(), Ty::Text)).collect(), says, changes: vec![], approval: false, body: Body::Python(code), twin: Some(twin), alone: false, line: 0 };
+        let t = Tool { name: name.clone(), params: takes.iter().map(|t| (t.clone(), Ty::Text)).collect(), says, changes: vec![], approval: false, body: Body::Python(code), twin: Some(twin), alone: false, gives: None, always: vec![], line: 0 };
         if let Err(why) = self.try_out(&t, &takes, &examples)? { return Ok(Err(why)) }
         Ok(Ok(self.add(goal, a, t, examples.len())))
     }
@@ -362,7 +362,7 @@ impl<'a> Rt<'a> {
             self.may_tell(&quoted)?;
             self.now.seen.extend(quoted);
             let needs = p.checks.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join("; ");
-            s += &match &p.ty { Some(ty) => format!("- {}: {q}\n  Call arrive_{} with the answer{}. Accepted only if: {needs}\n", p.name, p.name, match ty { Ty::Text => String::new(), Ty::Int => ", a whole number".into(), Ty::Bool => ", true or false".into(), Ty::List => ", a list".into(), Ty::OneOf(v) => format!(", one of: {}", v.join(", ")) }), None => format!("- {}: {q}\n  Reached by itself once: {needs}\n", p.name) };
+            s += &match &p.ty { Some(ty) => format!("- {}: {q}\n  Call arrive_{} with the answer{}. Accepted only if: {needs}\n", p.name, p.name, match ty { Ty::Text => String::new(), Ty::Int => ", a whole number".into(), Ty::Bool => ", true or false".into(), Ty::List => ", a list".into(), Ty::OneOf(v) => format!(", one of: {}", v.join(", ")), _ => format!(", which is {ty}") }), None => format!("- {}: {q}\n  Reached by itself once: {needs}\n", p.name) };
             if !p.using.is_empty() { s += &format!("  Tools that help: {}\n", p.using.join(", ")) }
         }
         if !s.contains(&format!("- {goal}:")) { if let Some(p) = points.iter().find(|p| p.name == goal) { let (q, _) = self.text_lenient(&p.says); s += &format!("Final waypoint, not open yet: {q}\n") } }
@@ -370,7 +370,7 @@ impl<'a> Rt<'a> {
     }
     fn text_lenient(&self, p: &[Part]) -> (String, ()) { (p.iter().map(|x| match x { Part::Lit(l) => l.clone(), Part::Ref(r) => self.get(r).filter(|c| c.label == Label::Public).map_or(format!("({r})"), |c| c.val.to_string()) }).collect(), ()) }
     fn offer(&self, claims: &[Point], usable: &[String], held: &[String], ahead: &[String]) -> Value {
-        let schema = |ty: &Ty| match ty { Ty::Int => json!({"type": "integer"}), Ty::Bool => json!({"type": "boolean"}), Ty::Text => json!({"type": "string"}), Ty::List => json!({"type": "array", "items": {"type": "string"}}), Ty::OneOf(v) => json!({"type": "string", "enum": v}) };
+        let schema = shape;
         let f = |n: &str, d: &str, p: Value, r: Value| json!({"type": "function", "function": {"name": n, "description": d, "parameters": {"type": "object", "properties": p, "required": r}}});
         let mut v = vec![];
         for p in claims {
@@ -380,8 +380,9 @@ impl<'a> Rt<'a> {
         }
         for t in self.tools.iter().filter(|t| usable.contains(&t.name)) {
             // Only once there are words, and only to code that can use them.
-            let words: Vec<String> = if t.twin.is_none() && matches!(t.body, Body::Python(_)) { self.world.words.iter().map(|w| { let script = self.kernel >= 13 && !matches!(&w.body, Body::Python(c) if c.lines().any(|l| l.starts_with(&format!("def {}(", w.name)))); format!("words.{}({}){}", w.name, w.params.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join(", "), if script { ", which gives text" } else { "" }) }).collect() } else { vec![] };
+            let words: Vec<String> = if t.twin.is_none() && matches!(t.body, Body::Python(_)) { self.world.words.iter().map(|w| { let script = self.kernel >= 13 && !matches!(&w.body, Body::Python(c) if c.lines().any(|l| l.starts_with(&format!("def {}(", w.name)))); format!("words.{}({}){}", w.name, w.params.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join(", "), if script { ", which gives text" } else { "" }) }).zip(&self.world.words).map(|(old, w)| if w.gives.is_some() { format!("words.{}", w.signature()) } else { old }).collect() } else { vec![] };
             let says = if words.is_empty() { t.says.clone() } else { if self.kernel >= 13 { format!("{} Python can use the words of this language as functions: `import words`, then call one like any function. There are: {}.", t.says, words.join(", ")) } else { format!("{} Python can use the words of this language: `import words`, and each call returns what the word prints, as text. There are: {}.", t.says, words.join(", ")) } };
+            let says = if let Some(g) = &t.gives { format!("{says} It gives {g}.{}", if t.always.is_empty() { String::new() } else { format!(" This is always true of the result, and is checked every time: {}.", t.always.join("; ")) }) } else { says };
             v.push(f(&t.name, &says, Value::Object(t.params.iter().map(|(n, ty)| (n.clone(), schema(ty))).collect()), json!(t.params.iter().map(|p| &p.0).collect::<Vec<_>>())));
         }
         // Offered a button, a model presses it. So only offer what there is still to see.
@@ -525,14 +526,15 @@ impl<'a> Rt<'a> {
         if !d.wrote.is_empty() { self.refresh(&cause)? }
         // One disagreement ends a word. Whatever rested on it has to be reached again.
         let mut lost = String::new();
-        let broken = d.output.lines().find_map(|l| l.strip_prefix(BROKE)).filter(|_| self.kernel >= 5).map(String::from)
+        let false_ = d.output.lines().find_map(|l| l.strip_prefix(FALSE)).map(String::from);
+        let broken = d.output.lines().find_map(|l| l.strip_prefix(BROKE).or(l.strip_prefix(FALSE))).filter(|_| self.kernel >= 5).map(String::from)
             .or(d.output.starts_with(DISAGREE).then(|| name.to_string())).filter(|n| self.coined.contains(n) || self.kernel >= 5 && self.tools.iter().any(|t| t.twin.is_some() && t.name == *n));
         if let Some(word) = broken {
             self.coined.retain(|c| *c != word);
             self.log.push(json!({"event": "dropped word", "name": word, "given": args, "why": clip(&d.output, 400)}));
             self.forget(&word, "its word was dropped");
             self.tools.retain(|t| t.name != word); self.world.words.retain(|t| t.name != word);
-            lost = format!("\n\n`{word}` has been removed, because its two versions gave different answers here. Anything that rested on it must be reached again.");
+            lost = if false_.is_some() { format!("\n\n`{word}` has been removed, because it broke its own rule here. Work that part out yourself. Anything that rested on `{word}` must be reached again.") } else { format!("\n\n`{word}` has been removed, because its two versions gave different answers here. Anything that rested on it must be reached again.") };
         }
         // A value's name is not a file's name, and an error about a missing file does not say so.
         let muddled = if d.ok || self.kernel < 3 { String::new() } else {
@@ -994,7 +996,7 @@ mod words {
         assert_eq!(n, 1); assert!(told.contains("the last line has to call it"));
         // One fails and the other prints nothing: neither has an answer, and that is agreement.
         let w = crate::world::World::plain(data()); let mut w = w; w.kernel = 10;
-        let t = |a: &str, b: &str| Tool { name: "d".into(), params: vec![("n".into(), Ty::Text)], says: "x".into(), changes: vec![], approval: false, body: Body::Python(a.into()), twin: Some(b.into()), alone: false, line: 0 };
+        let t = |a: &str, b: &str| Tool { name: "d".into(), params: vec![("n".into(), Ty::Text)], says: "x".into(), changes: vec![], approval: false, body: Body::Python(a.into()), twin: Some(b.into()), alone: false, gives: None, always: vec![], line: 0 };
         let go = |w: &mut crate::world::World, a: &str, b: &str| { let d = w.act(&t(a, b), &[("n".to_string(), "stationery".to_string())].into(), false).unwrap(); (d.ok, d.output) };
         assert_eq!(go(&mut w, "raise ValueError('no')", "pass"), (true, String::new()));
         assert!(!go(&mut w, "raise ValueError('no')", "print('stationery')").0);

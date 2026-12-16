@@ -54,7 +54,7 @@ pub struct Rt<'a> {
 /// 4: what a tool printed when it failed is not evidence either.
 /// 3: a value the driver typed into a tool is not evidence that the tool found it.
 /// 2: a turn's fingerprint covers the tools on offer, and an action's record covers what the tool really does.
-pub const KERNEL: u64 = 13;
+pub const KERNEL: u64 = 14;
 pub const SMALL: usize = 200;
 const PAGE: usize = 80;
 const HITS: usize = 25;
@@ -327,7 +327,7 @@ impl<'a> Rt<'a> {
             pre += &format!("Already read for you, {tool} {} {pat:?}:\n{r}\n\n", h["name"].as_str().unwrap_or(""));
         }
         self.msgs.push(json!({"role": "user", "content": format!("{news}{pre}{feedback}Question: {q}\nAnswer type: {ty}")}));
-        let schema = match ty { Ty::Int => json!({"type": "integer"}), Ty::Bool => json!({"type": "boolean"}), Ty::Text => json!({"type": "string"}), Ty::List => json!({"type": "array", "items": {"type": "string"}}), Ty::OneOf(v) => json!({"type": "string", "enum": v}) };
+        let schema = shape(ty);
         let f = |n: &str, d: &str, p: Value, r: Value| json!({"type": "function", "function": {"name": n, "description": d, "parameters": {"type": "object", "properties": p, "required": r}}});
         let mut tools = vec![f("answer", "Give the final answer.", json!({"value": schema}), json!(["value"]))];
         if self.policy == Policy::Cards {
@@ -636,12 +636,48 @@ fn deciding(d: &Deps) -> Deps { d.iter().map(|(k, v)| (k.clone(), (v.0, "decided
 fn assigned(b: &[Stmt], out: &mut Vec<String>) { for s in b { match &s.kind { Kind::Set { cell, .. } => out.push(cell.clone()), Kind::For { body, .. } => assigned(body, out), Kind::If { then, other, .. } => { assigned(then, out); assigned(other, out) } _ => {} } } }
 fn items(v: Val) -> Vec<String> { match v { Val::L(v) => v, v => v.to_string().lines().filter(|l| !l.trim().is_empty()).map(String::from).collect() } }
 pub fn clip(s: &str, n: usize) -> String { if s.chars().count() <= n { s.into() } else { s.chars().take(n).collect::<String>() + "…" } }
+/// Every value has one written form, so that what a word prints and what a driver claims can be compared. `words14.py` writes the same.
+fn written(v: &Value, ty: &Ty) -> Result<Value, String> {
+    let s = v.as_str().map(|x| x.trim().to_string()).unwrap_or_else(|| v.to_string());
+    // A driver may give a list as text that holds one.
+    if let (true, Some(x)) = (ty.nested(), v.as_str()) { return written(&serde_json::from_str(x).ok().filter(|x: &Value| !x.is_string()).ok_or(format!("{s:?} is not {ty}"))?, ty) }
+    let digits = |x: &str, n: usize| x.len() == n && x.bytes().all(|b| b.is_ascii_digit());
+    Ok(match ty {
+        Ty::Money => {
+            let (sign, n) = s.strip_prefix('-').map_or(("", s.as_str()), |n| ("-", n)); let (whole, part) = n.split_once('.').unwrap_or((n, ""));
+            if whole.is_empty() || !whole.bytes().chain(part.bytes()).all(|b| b.is_ascii_digit()) || n.ends_with('.') || part.trim_end_matches('0').len() > 2 { return Err(format!("{s:?} is not Money: write a plain number with whole pennies, like 1234.50")) }
+            let whole = whole.trim_start_matches('0'); let n = format!("{}.{:0<2}", if whole.is_empty() { "0" } else { whole }, &part[..part.len().min(2)]);
+            json!(if n == "0.00" { n } else { format!("{sign}{n}") })
+        }
+        Ty::Date => { let p: Vec<&str> = s.split('-').collect(); let ok = p.len() == 3 && digits(p[0], 4) && digits(p[1], 2) && digits(p[2], 2) && { let (y, m, d): (u32, u32, u32) = (p[0].parse().unwrap(), p[1].parse().unwrap(), p[2].parse().unwrap()); (1..=12).contains(&m) && d >= 1 && d <= [31, if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m as usize - 1] }; if !ok { return Err(format!("{s:?} is not a Date: write it like 2026-02-28")) } json!(s) }
+        Ty::Many(t) => Value::Array(v.as_array().ok_or(format!("{s:?} is not {ty}"))?.iter().map(|x| written(x, t)).collect::<Result<_, _>>()?),
+        Ty::Map(t) => { let mut m: Vec<(&String, &Value)> = v.as_object().ok_or(format!("{s:?} is not {ty}"))?.iter().collect(); m.sort_by_key(|x| x.0); Value::Object(m.into_iter().map(|(k, x)| Ok((k.clone(), written(x, t)?))).collect::<Result<_, String>>()?) }
+        Ty::Table => Value::Array(v.as_array().ok_or(format!("{s:?} is not {ty}"))?.iter().map(|x| written(x, &Ty::Map(Box::new(Ty::Text)))).collect::<Result<_, _>>()?),
+        Ty::Text | Ty::Col(_) if !v.is_null() && !v.is_array() && !v.is_object() => json!(v.as_str().map_or(s, String::from)),
+        Ty::Count => json!(s.parse::<i64>().ok().filter(|n| *n >= 1).ok_or(format!("{s:?} is not a Count: it must be 1 or more"))?),
+        Ty::Int => json!(s.parse::<i64>().map_err(|_| format!("{s:?} is not an Int"))?), Ty::Bool => json!(s.parse::<bool>().map_err(|_| format!("{s:?} is not true or false"))?),
+        Ty::OneOf(o) if o.contains(&s) => json!(s),
+        _ => return Err(format!("{s:?} is not {ty}")),
+    })
+}
+/// The shape of a value, for a model that has to give one.
+pub fn shape(ty: &Ty) -> Value {
+    match ty {
+        Ty::Int => json!({"type": "integer"}), Ty::Count => json!({"type": "integer", "minimum": 1}), Ty::Bool => json!({"type": "boolean"}), Ty::Text => json!({"type": "string"}), Ty::List => json!({"type": "array", "items": {"type": "string"}}), Ty::OneOf(v) => json!({"type": "string", "enum": v}),
+        Ty::Money => json!({"type": "string", "description": "an amount with whole pennies, like 1234.50"}), Ty::Date => json!({"type": "string", "description": "a date like 2026-02-28"}),
+        Ty::Col(c) => { let (f, k) = c.split_once('.').unwrap_or((c, "")); json!({"type": "string", "description": format!("as in the column {k} of {f}.csv")}) }
+        Ty::Many(t) => json!({"type": "array", "items": shape(t)}), Ty::Map(t) => json!({"type": "object", "additionalProperties": shape(t)}), Ty::Table => json!({"type": "array", "items": {"type": "object", "additionalProperties": {"type": "string"}}}),
+    }
+}
 pub fn typed(v: &Value, ty: &Ty) -> Result<Val, String> {
     let s = v.as_str().map(|x| x.trim().to_string()).unwrap_or_else(|| v.to_string());
     match ty {
         Ty::List => v.as_array().map(|a| Val::L(a.iter().map(|x| x.as_str().map_or(x.to_string(), String::from)).collect())).ok_or(format!("{s:?} is not a list")),
         Ty::Text if !v.is_null() => Ok(Val::S(s)), Ty::Int => s.parse().map(Val::I).map_err(|_| format!("{s:?} is not an Int")),
+        Ty::Count => s.parse().ok().filter(|n| *n >= 1).map(Val::I).ok_or(format!("{s:?} is not a Count: it must be 1 or more")),
         Ty::Bool => s.parse().map(Val::B).map_err(|_| format!("{s:?} is not true or false")),
-        Ty::OneOf(o) if o.contains(&s) => Ok(Val::S(s)), _ => Err(format!("{s:?} is not {ty}")),
+        Ty::OneOf(o) if o.contains(&s) => Ok(Val::S(s)),
+        Ty::Money | Ty::Date | Ty::Table | Ty::Col(_) | Ty::Many(_) | Ty::Map(_) => written(v, ty).map(|w| Val::S(w.as_str().map_or_else(|| w.to_string(), String::from))),
+        _ => Err(format!("{s:?} is not {ty}")),
     }
 }

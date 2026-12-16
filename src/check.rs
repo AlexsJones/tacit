@@ -75,7 +75,7 @@ impl Scope {
             Expr::Bin(op, a, b) => {
                 let (x, y) = (self.infer(a, None)?, self.infer(b, None)?);
                 if !same(&x, &y) { return Err(("E-TYPE", format!("cannot compare {x} with {y}"))) }
-                if op.contains(['<', '>']) && x != Ty::Int { return Err(("E-TYPE", format!("`{op}` needs Int, got {x}"))) }
+                if op.contains(['<', '>']) && !matches!(x, Ty::Int | Ty::Count) { return Err(("E-TYPE", format!("`{op}` needs Int, got {x}"))) }
                 if let (Ty::OneOf(v), Expr::Str(p)) = (&x, &**b) { if let [Part::Lit(s)] = &p[..] { if !v.contains(s) { return Err(("E-TYPE", format!("{s:?} can never equal {x}"))) } } }
                 Ty::Bool
             }
@@ -83,7 +83,7 @@ impl Scope {
     }
     fn secret_in(&self, e: &Expr) -> Option<String> { all(e).into_iter().find(|r| self.secret.contains(r)) }
 }
-fn same(a: &Ty, b: &Ty) -> bool { let t = |x: &Ty| matches!(x, Ty::Text | Ty::OneOf(_)); a == b || (t(a) && t(b)) }
+fn same(a: &Ty, b: &Ty) -> bool { let t = |x: &Ty| matches!(x, Ty::Text | Ty::OneOf(_) | Ty::Col(_)); let n = |x: &Ty| matches!(x, Ty::Int | Ty::Count); a == b || (t(a) && t(b)) || (n(a) && n(b)) }
 
 #[derive(Clone, Copy, Default)]
 struct At<'a> { looping: bool, settling: bool, /** a secret that decides whether this code runs */ hidden: Option<&'a str> }
@@ -231,6 +231,13 @@ pub fn check(p: &Program) -> Vec<Diag> {
         let uses: Vec<&String> = match &t.body { Body::Run(p) => p.iter().filter_map(|x| if let Part::Ref(r) = x { Some(r) } else { None }).collect(), Body::Replace(_, a, b) => vec![a, b], Body::Write(_, a) => vec![a], Body::Python(_) => t.params.iter().map(|(n, _)| n).collect() };
         if matches!(t.body, Body::Python(_)) && !t.changes.is_empty() { d.add("E-TOOL", true, l, format!("`{}` is code that only looks, so it cannot change files", t.name), "use a command in quotes for a tool that changes things") }
         for u in &uses { if !t.params.iter().any(|(n, _)| n == *u) { d.add("E-NAME", true, l, format!("`{}` uses `{u}`, which it is not given", t.name), "add it to the parameters") } }
+        if let Some(g) = &t.gives {
+            match &t.body { Body::Python(c) if t.twin.is_some() => if !c.lines().any(|x| x.starts_with(&format!("def {}(", t.name))) { d.add("E-TOOL", true, l, format!("`{}` has a signature, so its code must define a function called `{}`, which returns its value", t.name, t.name), "") },
+                _ => d.add("E-TOOL", true, l, format!("`{}` gives {g}, and only a word can have a signature", t.name), "write it as python code, with `alone` or `agrees` after it") }
+            if t.params.iter().any(|(n, _)| ["result", "words"].contains(&n.as_str())) { d.add("E-NAME", true, l, format!("`{}` takes a value called `result` or `words`, which mean something in its rules", t.name), "pick another name") }
+            for ty in t.params.iter().map(|p| &p.1).chain([g]) { let mut ty = ty; while let Ty::Many(x) | Ty::Map(x) = ty { ty = x } if *ty == Ty::List { d.add("E-TYPE", true, l, format!("`{}`: a list must say what is in it", t.name), "write List<Text>") } }
+            for r in &t.always { if !r.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == "result") { d.add("W-VACUOUS", false, l, format!("the rule `{r}` of `{}` does not mention `result`, so no answer can break it", t.name), "say something about the result") } }
+        } else if !t.always.is_empty() { d.add("E-TOOL", true, l, format!("`{}` has rules, but does not say what it gives", t.name), "write `-> TYPE` after what it takes") }
         if t.twin.is_none() && !text.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == t.name) { d.add("W-UNUSED", false, l, format!("nothing can use `{}`: no waypoint lists it and nothing calls it", t.name), "add it to a waypoint with `using`, or drop it") }
         for (n, _) in &t.params { if !uses.contains(&n) { d.add("W-UNUSED", false, l, format!("`{}` ignores `{n}`", t.name), "use it or drop it") } }
         if let Body::Replace(f, ..) | Body::Write(f, _) = &t.body { if !t.changes.contains(f) { d.add("E-TOOL", true, l, format!("`{}` writes {f:?} without saying so", t.name), &format!("add `changes {f:?}`")) } }

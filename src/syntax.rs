@@ -1,11 +1,17 @@
 //! Lexer, AST and parser.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Ty { Text, Int, Bool, List, OneOf(Vec<String>) }
+pub enum Ty { Text, Int, Bool, List, OneOf(Vec<String>), /** how many: 1 or more */ Count,
+    /** whole pennies, never a rounding error */ Money, Date, /** rows with named columns */ Table, /** `bank.reference`: a value as it stands in that column of bank.csv */ Col(String), /** `List<T>` */ Many(Box<Ty>), /** `Map<T>`: text to T */ Map(Box<Ty>) }
+impl Ty {
+    /// Several values in one. Its written form is JSON on one line.
+    pub fn nested(&self) -> bool { matches!(self, Ty::Table | Ty::Many(_) | Ty::Map(_)) }
+}
 impl std::fmt::Display for Ty {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
             Ty::Text => write!(f, "Text"), Ty::Int => write!(f, "Int"), Ty::Bool => write!(f, "Bool"), Ty::List => write!(f, "List"),
             Ty::OneOf(v) => write!(f, "{}", v.iter().map(|s| quoted(s)).collect::<Vec<_>>().join(" | ")),
+            Ty::Count => write!(f, "Count"), Ty::Money => write!(f, "Money"), Ty::Date => write!(f, "Date"), Ty::Table => write!(f, "Table"), Ty::Col(c) => write!(f, "{c}"), Ty::Many(t) => write!(f, "List<{t}>"), Ty::Map(t) => write!(f, "Map<{t}>"),
         }
     }
 }
@@ -47,8 +53,10 @@ pub struct Point { pub name: String, pub ty: Option<Ty>, pub says: Vec<Part>, pu
 pub enum Body { Run(Vec<Part>), Replace(String, String, String), Write(String, String), /** code that only looks; its parameters arrive as sys.argv[1:] */ Python(String) }
 /// `changes` is the whole of what it may alter. Everything else is read-only to it, and it has no network.
 #[derive(Clone, Debug)]
-pub struct Tool { pub name: String, pub params: Vec<(String, Ty)>, pub says: String, pub changes: Vec<String>, pub approval: bool, pub body: Body, /** a second version, written without seeing the first; they must always agree */ pub twin: Option<String>, /** written by one author. Nothing vouches for it but the outcome, measured on people's cases */ pub alone: bool, pub line: usize }
+pub struct Tool { pub name: String, pub params: Vec<(String, Ty)>, pub says: String, pub changes: Vec<String>, pub approval: bool, pub body: Body, /** a second version, written without seeing the first; they must always agree */ pub twin: Option<String>, /** written by one author. Nothing vouches for it but the outcome, measured on people's cases */ pub alone: bool,
+    /** with this it has a signature: the kernel holds it to its types, on every use */ pub gives: Option<Ty>, /** what must be true of `result`, whatever it is given. Python, over its parameters */ pub always: Vec<String>, pub line: usize }
 impl Tool {
+    pub fn signature(&self) -> String { format!("{}({}){}", self.name, self.params.iter().map(|(n, t)| format!("{n}: {t}")).collect::<Vec<_>>().join(", "), self.gives.as_ref().map_or(String::new(), |t| format!(" -> {t}"))) }
     /// It can be called inside a check: it only looks, and needs nobody's approval.
     pub fn looks(&self) -> bool { self.changes.is_empty() && !self.approval && matches!(self.body, Body::Run(_) | Body::Python(_)) && !BUILTIN.contains(&self.name.as_str()) }
 }
@@ -125,7 +133,7 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
             T::Id(s[start..i].into())
         } else {
             let two = s.get(i..i + 2).unwrap_or("");
-            let sym = if ["==", "!=", "<=", ">="].contains(&two) { two } else if b"{}():=,|<>".contains(&c) { &s[i..i + 1] }
+            let sym = if ["==", "!=", "<=", ">=", "->"].contains(&two) { two } else if b"{}():=,|<>".contains(&c) { &s[i..i + 1] }
                 else { let c = s[i..].chars().next().unwrap().to_string(); return Err(format!("line {line}: unexpected `{c}`{}", hint(if two == "||" { two } else { &c }))) };
             i += sym.len();
             T::Sym(sym.into())
@@ -170,7 +178,10 @@ impl P<'_> {
             return Ok(Ty::OneOf(v));
         }
         let l = self.line();
-        match self.id()?.as_str() { "Text" => Ok(Ty::Text), "Int" => Ok(Ty::Int), "Bool" => Ok(Ty::Bool), "List" => Ok(Ty::List), x => Err(format!("line {l}: unknown type `{x}` (Text, Int, Bool, List, or \"a\" | \"b\")")) }
+        match self.id()?.as_str() { "Text" => Ok(Ty::Text), "Int" => Ok(Ty::Int), "Bool" => Ok(Ty::Bool), "List" => if self.eat("<") { let t = self.ty()?; self.want(">")?; Ok(Ty::Many(Box::new(t))) } else { Ok(Ty::List) },
+            "Map" => { self.want("<")?; let t = self.ty()?; self.want(">")?; Ok(Ty::Map(Box::new(t))) }
+            "Count" => Ok(Ty::Count), "Money" => Ok(Ty::Money), "Date" => Ok(Ty::Date), "Table" => Ok(Ty::Table), x if x.contains('.') => Ok(Ty::Col(x.into())),
+            x => Err(format!("line {l}: unknown type `{x}` (Text, Int, Count, Bool, Money, Date, Table, List<T>, Map<T>, a column written file.column, or \"a\" | \"b\")")) }
     }
     fn expr(&mut self) -> R<Expr> {
         let mut a = self.atom()?;
@@ -266,10 +277,12 @@ impl P<'_> {
         let name = self.id()?; self.want("(")?;
         let mut params = vec![];
         while !self.eat(")") { let n = self.id()?; self.want(":")?; params.push((n, self.ty()?)); if !self.is(")") { self.want(",")? } }
-        let (says, mut changes, mut approval) = (self.str()?, vec![], false);
+        let gives = if self.eat("->") { Some(self.ty()?) } else { None };
+        let (says, mut changes, mut approval, mut always) = (self.str()?, vec![], false, vec![]);
         loop {
             if self.eat("changes") { changes.push(self.str()?); while self.eat(",") { changes.push(self.str()?) } }
             else if self.eat("needs") { self.want("approval")?; approval = true }
+            else if self.eat("always") { always.push(self.str()?); while self.eat(",") { always.push(self.str()?) } }
             else { break }
         }
         self.want("=")?;
@@ -283,7 +296,7 @@ impl P<'_> {
         };
         let alone = matches!(body, Body::Python(_)) && self.eat("alone");
         let twin = if let (true, Body::Python(c)) = (alone, &body) { Some(c.clone()) } else if matches!(body, Body::Python(_)) && self.eat("agrees") { self.want("python")?; Some(self.str()?) } else { None };
-        Ok(Tool { name, params, says, changes, approval, body, twin, alone, line })
+        Ok(Tool { name, params, says, changes, approval, body, twin, alone, gives, always, line })
     }
 }
 /// Add a waypoint that has to be reached before another. Nothing already there is removed or weakened.
@@ -372,7 +385,7 @@ pub fn show_point(p: &Point) -> String {
 }
 pub fn show_tool(t: &Tool) -> String {
     let lit = quoted;
-    format!("tool {}({}) {}{}{} = {}{}\n", t.name, t.params.iter().map(|(n, t)| format!("{n}: {t}")).collect::<Vec<_>>().join(", "), lit(&t.says),
+    format!("tool {} {}{}{}{} = {}{}\n", t.signature(), lit(&t.says), if t.always.is_empty() { String::new() } else { format!(" always {}", t.always.iter().map(|c| lit(c)).collect::<Vec<_>>().join(", ")) },
         if t.changes.is_empty() { String::new() } else { format!(" changes {}", t.changes.iter().map(|c| lit(c)).collect::<Vec<_>>().join(", ")) }, if t.approval { " needs approval" } else { "" },
         match &t.body { Body::Run(p) => quote(p), Body::Python(c) => format!("python {}", lit(c)), Body::Replace(f, a, b) => format!("replace({}, {a}, {b})", lit(f)), Body::Write(f, a) => format!("write({}, {a})", lit(f)) }, if t.alone { " alone".into() } else { t.twin.as_ref().map_or(String::new(), |c| format!(" agrees python {}", lit(c))) })
 }

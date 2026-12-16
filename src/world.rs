@@ -10,6 +10,8 @@ pub struct Did { /** it was not allowed, so nothing ran */ pub barred: bool, pub
 const KEEP: usize = 20_000;
 /// What code prints when a word it uses turns out not to agree with itself.
 pub const BROKE: &str = "WORD DISAGREES: ";
+/// And when a word breaks what its signature promises.
+pub const FALSE: &str = "WORD BROKE ITS RULE: ";
 /// For the people who write the two versions. Whoever sees what the other one printed can copy it, and then agreement means nothing:
 /// one worker that was right seven times gave in and printed the other's zeros. The recording keeps both, for people to read.
 pub fn blind(kernel: u64, s: &str) -> String {
@@ -96,11 +98,17 @@ impl World {
         self.now.extend(back);
         Ok(any)
     }
+    /// Every promise a word makes, tried on many awkward values, and then its results damaged to see whether a rule would notice. No model, and the same every time.
+    pub fn attack(&self, name: &str, start: &Value, tries: u32) -> Result<Value, String> {
+        let t = Tool { name: "attack".into(), params: ["word", "start", "tries"].map(|n| (n.to_string(), Ty::Text)).to_vec(), says: String::new(), changes: vec![], approval: false, body: Body::Python(include_str!("attack.py").into()), twin: None, alone: false, gives: None, always: vec![], line: 0 };
+        let (ok, out) = self.perform(&t, &[("word", name.to_string()), ("start", start.to_string()), ("tries", tries.to_string())].map(|(k, v)| (k.to_string(), v)).into())?;
+        out.lines().rev().find(|l| l.starts_with('{')).filter(|_| ok).and_then(|l| serde_json::from_str(l).ok()).ok_or(out)
+    }
     pub fn vocabulary(&self) -> String { if self.words.is_empty() { String::new() } else { crate::grow::id(&self.words.iter().map(show_tool).collect::<String>()) } }
     fn files(&self, t: &Tool) -> BTreeMap<String, String> { t.changes.iter().map(|f| (f.clone(), std::fs::read_to_string(self.dir.join(f)).unwrap_or_default())).collect() }
     fn perform(&self, t: &Tool, args: &BTreeMap<String, String>) -> Result<(bool, String), String> {
         // Two versions, written apart. Where they differ, at least one is wrong and nobody knows which.
-        if let Some(twin) = t.twin.as_ref().filter(|_| !t.alone) {
+        if let Some(twin) = t.twin.as_ref().filter(|_| !t.alone && t.gives.is_none()) {
             let one = Tool { twin: None, ..t.clone() };
             let two = Tool { body: Body::Python(twin.clone()), ..one.clone() };
             let ((ok, a), (ok2, b)) = (self.perform(&one, args)?, self.perform(&two, args)?);
@@ -125,12 +133,15 @@ impl World {
             Body::Run(_) | Body::Python(_) => {
                 // Each argument stays one argument, whatever is in it. No shell is involved.
                 let (mut argv, mut open): (Vec<String>, bool) = (vec![], false);
+                // A word with a signature is called through it, so that nothing gets past its rules.
+                let signed = format!("import sys, words\nwords._say({:?}, *sys.argv[1:])", t.name);
                 if let Body::Python(code) = &t.body {
+                    let code = if t.gives.is_some() { &signed } else { code };
                     argv = ["python3", "-s", "-P", "-c", code].map(String::from).to_vec();
                     if !self.words.is_empty() {
-                        let all: Vec<Value> = self.words.iter().filter_map(|w| match &w.body { Body::Python(c) => Some(json!([w.name, w.params.iter().map(|p| &p.0).collect::<Vec<_>>(), c, w.twin])), _ => None }).collect();
+                        let all: Vec<Value> = self.words.iter().filter_map(|w| match &w.body { Body::Python(c) => Some(match &w.gives { Some(g) => json!([w.name, w.params.iter().map(|p| &p.0).collect::<Vec<_>>(), c, w.twin, {"takes": w.params.iter().map(|p| p.1.to_string()).collect::<Vec<_>>(), "gives": g.to_string(), "always": w.always}]), None => json!([w.name, w.params.iter().map(|p| &p.0).collect::<Vec<_>>(), c, w.twin]) }), _ => None }).collect();
                         // Never edit either file: an error shown to a model carries their line numbers, so an edit changes what old runs saw. Add a new one.
-                        argv = vec!["python3".into(), "-s".into(), "-P".into(), "-c".into(), (if self.kernel >= 13 { include_str!("words13.py") } else if self.kernel >= 10 { include_str!("words.py") } else { include_str!("words5.py") }).into(), json!(all).to_string(), code.clone()];
+                        argv = vec!["python3".into(), "-s".into(), "-P".into(), "-c".into(), (if self.kernel >= 14 { include_str!("words14.py") } else if self.kernel >= 13 { include_str!("words13.py") } else if self.kernel >= 10 { include_str!("words.py") } else { include_str!("words5.py") }).into(), json!(all).to_string(), code.clone()];
                     }
                     argv.extend(t.params.iter().map(|(n, _)| args[n].clone()));
                 }
@@ -153,4 +164,19 @@ impl World {
             }
         }
     }
+}
+
+/// What an attack found, in words.
+pub fn attacked(a: &Value) -> String {
+    let s = |v: &Value| v.as_str().unwrap_or("").to_string(); let list = |v: &Value| v.as_array().into_iter().flatten().map(s).collect::<Vec<_>>();
+    let mut o = format!("{}: ", s(&a["word"]));
+    if a["error"].is_string() { return o + &s(&a["error"]) }
+    o += &format!("tried on {} values, gave an answer for {}", a["tried"], a["gave"]);
+    if a["broke"].is_object() { let b = &a["broke"]; o += &format!("\n  BROKE ITS RULE {} time(s). Given {}, it gave {}, and this is not true of it: {}", b["times"], s(&b["given"]), s(&b["gave"]), s(&b["rule"])) }
+    for f in a["failed"].as_array().into_iter().flatten().take(3) { o += &format!("\n  gave nothing {} time(s), for example given {}: {}", f["times"], s(&f["given"]), s(&f["why"])) }
+    let (no, yes) = (list(&a["unnoticed"]), list(&a["noticed"]));
+    if !no.is_empty() { o += &format!("\n  no rule would notice if {}", no.join("; or if ")) }
+    if !yes.is_empty() { o += &format!("\n  its rules notice if {}", yes.join("; or if ")) }
+    for n in list(&a["notes"]) { o += &format!("\n  {n}") }
+    o
 }

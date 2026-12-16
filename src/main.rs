@@ -16,6 +16,8 @@ tacit id FILE               what exactly this language is: one fingerprint for t
 tacit compare FILE FILE2    what changed between two versions  [--json]
 tacit without FILE WORD     the program with one word taken out, and whatever was built from it
 tacit call FILE WORD [ARG..] run one word with no model  [--data DIR]
+tacit attack FILE [WORD..]   try what each signature promises on many awkward values, with no model, then see whether its rules would notice a wrong answer
+                            [--data DIR] [--start JSON] calls to start from  [--tries N] [--json]
 tacit replay LOG [FILE]     re-run a recording with no model; names the first thing that would change
 tacit replay LOG...         check that many recordings replay exactly
 tacit compile LOG...        learn which reads to hoist into each prompt; prints a plan
@@ -215,6 +217,17 @@ fn main() {
             w.words = p.tools.iter().filter(|t| t.twin.is_some()).cloned().collect();
             let d = w.act(t, &t.params.iter().map(|x| x.0.clone()).zip(pos[3..].iter().cloned()).collect(), false).unwrap_or_else(|e| die(&e));
             println!("{}", d.output); drop(w); if !d.ok { exit(1) }
+        }
+        "attack" => {
+            let (_, p) = load(f); report(f, &p, true); let mut w = world::World::open(&dir(f), None, vec![], true).unwrap_or_else(|e| die(&e)); w.words = p.tools.iter().filter(|t| t.twin.is_some()).cloned().collect();
+            let names: Vec<String> = p.tools.iter().filter(|t| t.gives.is_some() && (pos.len() < 3 || pos[2..].contains(&t.name))).map(|t| t.name.clone()).collect(); if names.is_empty() { die("attack FILE [WORD..]: no such word with a signature") }
+            let start: Value = o("start").map_or(json!([]), |s| serde_json::from_str(s).unwrap_or_else(|e| die(&format!("--start: {e}")))); let tries = o("tries").map_or(400u32, |n| n.parse().unwrap_or_else(|_| die("--tries N")));
+            let mut bad = false; let mut all = vec![];
+            for n in &names {
+                let a = w.attack(n, &start, tries).unwrap_or_else(|e| json!({"word": n, "error": e})); bad |= a["error"].is_string() || a["broke"].is_object();
+                if o("json").is_none() { println!("{}", world::attacked(&a)) } all.push(a);
+            }
+            if o("json").is_some() { println!("{}", json!(all)) } drop(w); if bad { exit(1) }
         }
         "grown" => { let (_, p) = load(f); print!("{}", syntax::show(&reach::grown(&p, &read_log(pos.get(2).unwrap_or_else(|| die("grown FILE LOG"))).unwrap_or_else(|e| die(&e))).unwrap_or_else(|e| die(&e)))) }
         "why" => {
