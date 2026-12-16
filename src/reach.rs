@@ -251,7 +251,16 @@ impl<'a> Rt<'a> {
             let d = self.world.act(t, &takes.iter().cloned().zip(given.iter().cloned()).collect(), false)?;
             self.log.push(d.event);
             if !d.ok { let n = d.output.chars().count(); return Ok(Err((given.clone(), d.output.chars().skip(n.saturating_sub(500)).collect()))) }
-            out.push(d.output.trim().to_string());
+            let said = d.output.trim().to_string();
+            // Once more, with sets in a different order. An answer that depends on luck is not an answer.
+            if self.kernel >= 7 {
+                self.world.seed = 1;
+                let again = self.world.act(t, &takes.iter().cloned().zip(given.iter().cloned()).collect(), false);
+                self.world.seed = 0;
+                let d = again?; self.log.push(d.event);
+                if !d.ok || d.output.trim() != said { return Ok(Err((given.clone(), format!("run twice on the same input, it printed\n{}\nand then\n{}\nSomething in it depends on luck, most likely the order of a set. Sort it first.", clip(&said, 400), clip(d.output.trim(), 400))))) }
+            }
+            out.push(said);
         }
         Ok(Ok(out))
     }
@@ -898,5 +907,11 @@ mod words {
         assert!(all.iter().any(|c| c.contains("You wrote this for an earlier description") && c.contains("splitlines") && !c.contains("DictReader")));
         // The driver can read the code of a word that got in.
         assert!(all.iter().any(|c| c.contains("The code of the word `total`") && c.contains("DictReader")));
+    }
+    #[test]
+    fn a_word_that_depends_on_luck_is_refused() {
+        let lucky = "print(' '.join({'ash', 'birch', 'cedar', 'dunmore', 'fox', 'gable', 'hollis', 'larch'}))";
+        let q = [vec![coin("names", lucky, json!([{"given": ["a.csv"]}]))], idle(9)].concat();
+        let (_, _, log) = run(P, &q); assert_eq!((has(&log, "refused word"), has(&log, "coin")), (1, 0)); assert!(log.iter().any(|e| e["event"] == "refused word" && e["why"].as_str().unwrap().contains("depends on luck")));
     }
 }

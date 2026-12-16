@@ -4,7 +4,7 @@ use crate::syntax::*;
 use serde_json::{json, Value};
 use std::{collections::{BTreeMap, VecDeque}, path::{Path, PathBuf}, process::{Command, Stdio}};
 
-pub struct World { pub kernel: u64, /** the words a piece of code may use */ pub words: Vec<Tool>, pub dir: PathBuf, temp: bool, live: bool, past: VecDeque<Value>,
+pub struct World { pub kernel: u64, /** the words a piece of code may use */ pub words: Vec<Tool>, /** Python's order for sets. Fixed, so that a run can be repeated. Changed only to catch code that depends on it */ pub seed: u8, pub dir: PathBuf, temp: bool, live: bool, past: VecDeque<Value>,
     /** what each altered file now holds */ pub now: BTreeMap<String, String>, /** and what it held before the run touched it */ first: BTreeMap<String, String> }
 pub struct Did { /** it was not allowed, so nothing ran */ pub barred: bool, pub ok: bool, pub output: String, pub wrote: BTreeMap<String, String>, pub event: Value }
 const KEEP: usize = 20_000;
@@ -24,7 +24,7 @@ pub fn inside(p: &str) -> bool { !p.is_empty() && Path::new(p).components().all(
 
 impl World {
     /// No tools: values are read straight from the data directory, as they always were.
-    pub fn plain(dir: PathBuf) -> World { World { kernel: 1, words: vec![], dir, temp: false, live: true, past: VecDeque::new(), now: BTreeMap::new(), first: BTreeMap::new() } }
+    pub fn plain(dir: PathBuf) -> World { World { kernel: 1, words: vec![], seed: 0, dir, temp: false, live: true, past: VecDeque::new(), now: BTreeMap::new(), first: BTreeMap::new() } }
     /// `past` is what an earlier recording says happened. With `live`, the run carries on for real once that is used up.
     pub fn open(data: &Path, work: Option<PathBuf>, past: Vec<Value>, live: bool) -> Result<World, String> {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -34,7 +34,7 @@ impl World {
             if !temp && dir.exists() { return Err(format!("{}: already exists; a run starts from a fresh copy of its data", dir.display())) }
             copy(data, &dir).map_err(|e| format!("{}: {e}", data.display()))?;
         }
-        Ok(World { kernel: crate::run::KERNEL, words: vec![], dir, temp, live, past: past.into(), now: BTreeMap::new(), first: BTreeMap::new() })
+        Ok(World { kernel: crate::run::KERNEL, words: vec![], seed: 0, dir, temp, live, past: past.into(), now: BTreeMap::new(), first: BTreeMap::new() })
     }
     pub fn catching_up(&self) -> bool { self.live && !self.past.is_empty() }
     fn next(&mut self, kind: &str, key: &Value) -> Result<Option<Value>, String> {
@@ -115,10 +115,10 @@ impl World {
                 // Each argument stays one argument, whatever is in it. No shell is involved.
                 let (mut argv, mut open): (Vec<String>, bool) = (vec![], false);
                 if let Body::Python(code) = &t.body {
-                    argv = ["python3", "-I", "-c", code].map(String::from).to_vec();
+                    argv = ["python3", "-s", "-P", "-c", code].map(String::from).to_vec();
                     if !self.words.is_empty() {
                         let all: Vec<Value> = self.words.iter().filter_map(|w| match &w.body { Body::Python(c) => Some(json!([w.name, w.params.iter().map(|p| &p.0).collect::<Vec<_>>(), c, w.twin])), _ => None }).collect();
-                        argv = vec!["python3".into(), "-I".into(), "-c".into(), include_str!("words.py").into(), json!(all).to_string(), code.clone()];
+                        argv = vec!["python3".into(), "-s".into(), "-P".into(), "-c".into(), include_str!("words.py").into(), json!(all).to_string(), code.clone()];
                     }
                     argv.extend(t.params.iter().map(|(n, _)| args[n].clone()));
                 }
@@ -128,10 +128,12 @@ impl World {
                 } } }
                 for f in &t.changes { let f = self.dir.join(f); if !f.exists() { std::fs::write(&f, "").map_err(|e| e.to_string())? } }
                 let dir = self.dir.canonicalize().map_err(|e| e.to_string())?;
+                // Not `python3 -I`: it ignores PYTHONHASHSEED, and then the same code can give two answers. The box clears the environment anyway.
+                let seed = self.seed.to_string();
                 let mut c = Command::new("timeout");
                 c.args(["-k", "2", "30", "bwrap", "--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/lib", "/lib", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--ro-bind"]).arg(&dir).arg("/work");
                 for f in &t.changes { c.arg("--bind").arg(dir.join(f)).arg(format!("/work/{f}")); }
-                c.args(["--chdir", "/work", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--setenv", "PATH", "/usr/bin", "--setenv", "PYTHONDONTWRITEBYTECODE", "1", "--setenv", "PYTHONHASHSEED", "0", "--"]).args(&argv);
+                c.args(["--chdir", "/work", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--setenv", "PATH", "/usr/bin", "--setenv", "PYTHONDONTWRITEBYTECODE", "1", "--setenv", "PYTHONHASHSEED", &seed, "--"]).args(&argv);
                 let o = c.stdin(Stdio::null()).output().map_err(|e| format!("cannot run tools: {e}"))?;
                 let mut s = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
                 if o.status.code() == Some(124) { s += "\nstopped after 30 seconds" }
