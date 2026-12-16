@@ -213,6 +213,6 @@ if DO == "pilot":
     for d in ds: print(os.path.basename(d), mark(answer(f"{d}.plain.jsonl"), open(f"{d}.want").read()), "|", open(f"{d}.kinds").read(), "| turns", sum(e["event"] == "turn" for e in events(f"{d}.plain.jsonl")))
     print("plain", spent([f"{d}.plain.jsonl" for d in ds]))
 if DO == "pilot-grow":
-    for w in (0, 1, 2): [book(f"{OUT}/pilot/w{w}-{i}", f"{OUT}w{w}{i}", sorts(w, i)) for i in range(2)]
-    pool(worker, [(f"p{w}", [f"{OUT}/pilot/w{w}-{i}" for i in range(2)]) for w in (0, 1, 2)])
+    for w in (0, 1, 2): [book(f"{OUT}/pilot/w{w}-{i}", f"{OUT}w{w}{i}", sorts(w, i)) for i in range(3)]
+    pool(worker, [(f"p{w}", [f"{OUT}/pilot/w{w}-{i}" for i in range(3)]) for w in (0, 1, 2)])
     print("grow", spent([f"{OUT}/grow/p{w}/{f}" for w in (0, 1, 2) for f in os.listdir(f"{OUT}/grow/p{w}") if f.endswith(".jsonl")]))

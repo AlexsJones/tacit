@@ -1,5 +1,5 @@
 //! Free movement between waypoints. Inference picks the way; this decides arrival.
-use crate::{check::check_reach, run::*, syntax::*, world::{BROKE, DISAGREE}};
+use crate::{check::check_reach, run::*, syntax::*, world::{same_number, BROKE, DISAGREE}};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -18,6 +18,7 @@ Example: waypoint culprit: Text \"Which function is wrong?\" requires contains(r
 
 const SECOND: &str = "You write one small Python script from a description. Someone else has written their own version, and yours will be compared with it on real data, so follow the description exactly, \
 handle messy data carefully, and print only what is asked for. Use the standard library only. The script may read files in the current folder and must not write any. Call write_code with the complete script.";
+const NOTHING: &str = " If it is given something it is not made for, it must print nothing.";
 fn coin_card(kernel: u64) -> Value {
     let mut v = json!({"type": "function", "function": {"name": "coin", "description": "Add a new word to the language: a small Python script you can call from now on, by name, at any waypoint. Worth it for a calculation or lookup you will need more than once, or one that is easy to get wrong. \
 It can read files but not change them. Someone else will write their own version from `says` alone, and both must agree every time, so say exactly what it reads, how messy values are handled, and the format it prints.",
@@ -28,6 +29,7 @@ It can read files but not change them. Someone else will write their own version
     if kernel >= 5 {
         let d = v["function"]["description"].as_str().unwrap().to_string() + " State the rule itself, not only the forms you have seen so far. Words can use other words: `import words`, then words.NAME(a, b) returns what NAME prints, as text. \
 Make small words that each do one job, and build bigger ones from them. To improve a word, add it again under the same name: the new version replaces the old one everywhere.";
+        let d = if kernel >= 10 { format!("{d}{NOTHING}") } else { d };
         v["function"]["description"] = json!(if kernel >= 6 { d + " To read the code of a word, `open` it by name." } else { d });
     }
     v
@@ -43,7 +45,6 @@ fn uses(t: &Tool, n: &str) -> bool { [match &t.body { Body::Python(c) => c.as_st
 fn calls(code: &str, n: &str) -> bool {
     code.match_indices("words.").any(|(i, _)| code[i + 6..].split(|c: char| !c.is_ascii_alphanumeric() && c != '_').next() == Some(n)) || code.lines().any(|l| l.contains("from words import") && names(l, n))
 }
-fn same_number(a: &str, b: &str) -> bool { matches!((a.parse::<f64>(), b.parse::<f64>()), (Ok(x), Ok(y)) if x == y) }
 fn names(text: &str, n: &str) -> bool { text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|w| w == n) }
 
 #[derive(Default)]
@@ -205,7 +206,7 @@ impl<'a> Rt<'a> {
         // They go on from their own last script. Starting afresh every time would only trade old mistakes for new ones.
         let before = if self.kernel < 6 { None } else { self.seconds.get(&t.name).cloned().or(self.tools.iter().find(|w| w.name == t.name).and_then(|w| w.twin.clone().map(|c| (w.params.len(), c)))).filter(|b| b.0 == takes.len()) };
         let ask = match before { Some((_, code)) => format!("{ask}\n\nYou wrote this for an earlier description of the same thing. Keep what is right, and change whatever the description above, the rules or the data call for:\n{code}"), None => ask };
-        let kept = std::mem::replace(&mut self.msgs, vec![json!({"role": "system", "content": SECOND}), json!({"role": "user", "content": ask})]);
+        let kept = std::mem::replace(&mut self.msgs, vec![json!({"role": "system", "content": if self.kernel >= 10 { format!("{SECOND}{NOTHING}") } else { SECOND.into() }}), json!({"role": "user", "content": ask})]);
         let mut done: Result<(String, Vec<String>), String> = Err(String::new());
         let (mut crashes, mut looks) = (0, if self.kernel >= 6 { 2 } else { 0 });
         loop {
@@ -213,10 +214,12 @@ impl<'a> Rt<'a> {
             let code = r.args["code"].as_str().unwrap_or("").trim_matches('\n').to_string();
             let two = Tool { body: Body::Python(code.clone()), ..t.clone() };
             let said = if code.trim().is_empty() { Err((vec![], "there was no code".to_string())) } else { match self.each(&two, takes, examples) { Ok(x) => x, Err(e) => { self.msgs = kept; return Err(e) } } };
+            let silent = self.kernel >= 10 && matches!(&said, Ok(o) if o.iter().all(|x| x.is_empty()) && first.iter().any(|x| !x.is_empty()));
+            let said = if silent { Err((examples[0].0.clone(), "It ran without an error, but printed nothing at all. If the work is inside a function, the last line has to call it.".to_string())) } else { said };
             let reply = match said {
                 Ok(o) => {
                     if self.kernel >= 6 { self.seconds.insert(t.name.clone(), (takes.len(), code.clone())); }
-                    let part = examples.iter().zip(&first).zip(&o).find(|((_, x), y)| x != y).map(|(((g, _), x), y)| (g.clone(), same_number(x, y), y.clone()));
+                    let part = examples.iter().zip(&first).zip(&o).find(|((_, x), y)| x != y && !(self.kernel >= 10 && same_number(x, y))).map(|(((g, _), x), y)| (g.clone(), same_number(x, y), y.clone()));
                     done = Ok((code, o));
                     let Some((g, near, y)) = part.filter(|_| looks > 0) else { break };
                     looks -= 1;
@@ -236,7 +239,12 @@ impl<'a> Rt<'a> {
         self.msgs = kept;
         let (twin, second) = match done { Ok(x) => x, Err(e) => no!("someone else tried three times to write this from `says` alone, and their script kept failing. Say more exactly what it is given and what it prints. Their last error:\n{e}") };
         for (((given, prints), x), y) in examples.iter().zip(&first).zip(&second) {
-            if x != y { no!("given {given:?}, your version printed\n{}\nand a version written from `says` alone, without seeing yours, printed\n{}\nThe two versions do not agree. Go back to the rules and the data to see which is right, then correct your code or say more exactly what it should print", clip(x, 700), clip(y, 700)) }
+            if x != y && !(self.kernel >= 10 && same_number(x, y)) { no!("given {given:?}, your version printed\n{}\nand a version written from `says` alone, without seeing yours, printed\n{}\nThe two versions do not agree. Go back to the rules and the data to see which is right, then correct your code or say more exactly what it should print", clip(x, 700), clip(y, 700)) }
+            if let Some(p) = prints.as_ref().filter(|p| self.kernel >= 10 && x != *p) {
+                if same_number(x, p) { continue }
+                // Models are sure of sums they did in their head. Two scripts that agree are better at arithmetic.
+                if x.trim().parse::<f64>().is_ok() && p.trim().parse::<f64>().is_ok() { self.remark = format!(" You expected {p:?} for {given:?}, but both versions work it out as {x:?}, so that is what it gives. If you still think {p:?} is right, check `says` against the rules."); continue }
+            }
             if let Some(p) = prints.as_ref().filter(|p| x != *p) { no!("given {given:?}, both versions print {:?}, but you were sure it should print {p:?}. Either `says` is not what you meant, or you were wrong. Leave `prints` out where you do not know", clip(x, 300)) }
         }
         // Nothing can be the right answer for some input, but a word that never printed anything has not been tried.
@@ -327,7 +335,7 @@ impl<'a> Rt<'a> {
         if self.kernel >= 5 { self.world.words.push(t.clone()) }
         self.tools.push(t);
         self.coined.push(name.clone());
-        format!("`{name}` is now part of the language. You can call it from any waypoint. A second version, written separately, agrees with it on the calls you gave{}. Both will be run every time, and if they ever differ, it is removed.", if tries == 1 { String::new() } else { format!(" ({})", tries) })
+        format!("`{name}` is now part of the language. You can call it from any waypoint. A second version, written separately, agrees with it on the calls you gave{}. Both will be run every time, and if they ever differ, it is removed.{}", if tries == 1 { String::new() } else { format!(" ({})", tries) }, std::mem::take(&mut self.remark))
     }
     /// A refusal that does not say what would count teaches nothing: one worker claimed a right answer fourteen times.
     fn how_to_print(&self, failed: &[String]) -> String {
@@ -805,7 +813,11 @@ mod words {
         let go = |q: Vec<String>| { let (_, _, log) = run(P, &[q, rest.clone()].concat()); assert_eq!(has(&log, "coin"), 0); why(&log) };
         assert!(go(vec![coin("total", CARELESS, good()), second(CAREFUL), second(CAREFUL), second(CAREFUL)]).contains("do not agree"));
         // Both agree, and the one who proposed it was wrong about the answer.
-        assert!(go(vec![coin("total", CAREFUL, json!([{"given": ["a.csv"], "prints": "15"}, {"given": ["b.csv"], "prints": "3"}])), second(CAREFUL)]).contains("both versions print"));
+        assert!(go(vec![coin("total", CAREFUL, json!([{"given": ["a.csv"], "prints": "15"}, {"given": ["b.csv"], "prints": "three, not four"}])), second(CAREFUL)]).contains("both versions print"));
+        // But a sum done in its head does not outvote two scripts. It is told, and the word gets in.
+        let p = parse(P).unwrap(); let q = [vec![coin("total", CAREFUL, json!([{"given": ["a.csv"], "prints": "15"}, {"given": ["b.csv"], "prints": "3"}])), second(CAREFUL)], rest.clone()].concat();
+        let (log, r, _) = record("p", &p, Model::Script(q.into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap();
+        assert_eq!(log.iter().filter(|e| e["event"] == "coin").count(), 1); assert!(json!(r.shown).to_string().contains("but both versions work it out as"));
         assert!(go(vec![coin("total", CAREFUL, json!([]))]).contains("at least one")); assert!(go(vec![coin("total", "pass", json!([{"given": ["a.csv"]}])), second("pass")]).contains("print nothing"));
         assert!(go(vec![coin("contains", CAREFUL, good())]).contains("taken")); assert!(go(vec![coin("word", CAREFUL, good())]).contains("taken")); assert!(go(vec![coin("calc", CAREFUL, good())]).contains("taken"));
     }
@@ -945,5 +957,27 @@ mod words {
         let told = |q: Vec<String>| { let p = parse(&p).unwrap(); let (_, r, _) = record("p", &p, Model::Script(q.into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap(); json!(r.shown).to_string() };
         assert!(told([vec!["arrive first: 15".to_string()], idle(3)].concat()).contains("there are none yet"));
         let t = told([vec![coin("total", CAREFUL, good()), second(CAREFUL), "arrive first: 15".into()], idle(3)].concat()); assert!(t.contains("that you call directly") && t.contains("`total`"), "{t}");
+    }
+    #[test]
+    fn one_answer_written_two_ways_is_one_answer_and_silence_is_explained() {
+        let word = |code: &str, given: &str| json!({"name": "half", "takes": ["n"], "says": "prints half of a number", "code": code, "examples": [{"given": [given]}], "because": "x"});
+        let first = "import sys\nprint('%.4f' % (float(sys.argv[1]) / 2))";
+        let q = |w: &str, rest: Vec<String>| [vec![format!("coin {}", word(w, "3"))], rest].concat();
+        let keep = |v: Vec<String>| { let p = parse(P).unwrap(); let (log, r, _) = record("p", &p, Model::Script([v, idle(3)].concat().into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap(); (has(&log, "coin"), json!(r.shown).to_string()) };
+        let Some(Value::String(made)) = Some(json!(coin("total", CAREFUL, good()))) else { panic!() }; let lead = made.split('{').next().unwrap().to_string();
+        let fix = |v: Vec<String>| v.into_iter().map(|x| x.replacen("coin ", &lead, 1)).collect::<Vec<_>>();
+        // 1.5000 and 1.5
+        assert_eq!(keep(fix(q(first, vec![second("import sys\nprint(float(sys.argv[1]) / 2)")]))).0, 1);
+        // A function nobody calls: told so, and mended.
+        let (n, told) = keep(fix(q(first, vec![second("import sys\ndef half():\n    print(float(sys.argv[1]) / 2)"), second("import sys\ndef half():\n    print(float(sys.argv[1]) / 2)\nhalf()")])));
+        assert_eq!(n, 1); assert!(told.contains("the last line has to call it"));
+        // One fails and the other prints nothing: neither has an answer, and that is agreement.
+        let w = crate::world::World::plain(data()); let mut w = w; w.kernel = 10;
+        let t = |a: &str, b: &str| Tool { name: "d".into(), params: vec![("n".into(), Ty::Text)], says: "x".into(), changes: vec![], approval: false, body: Body::Python(a.into()), twin: Some(b.into()), line: 0 };
+        let go = |w: &mut crate::world::World, a: &str, b: &str| { let d = w.act(&t(a, b), &[("n".to_string(), "stationery".to_string())].into(), false).unwrap(); (d.ok, d.output) };
+        assert_eq!(go(&mut w, "raise ValueError('no')", "pass"), (true, String::new()));
+        assert!(!go(&mut w, "raise ValueError('no')", "print('stationery')").0);
+        w.words = vec![t("raise ValueError('no')", "pass")];
+        let uses = "import words\nprint('[' + words.d('stationery') + ']')"; assert_eq!(go(&mut w, uses, uses), (true, "[]".into()));
     }
 }

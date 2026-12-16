@@ -10,6 +10,8 @@ pub struct Did { /** it was not allowed, so nothing ran */ pub barred: bool, pub
 const KEEP: usize = 20_000;
 /// What code prints when a word it uses turns out not to agree with itself.
 pub const BROKE: &str = "WORD DISAGREES: ";
+/// `0.791` and `0.7910` are one answer written in two ways.
+pub fn same_number(a: &str, b: &str) -> bool { matches!((a.trim().parse::<f64>(), b.trim().parse::<f64>()), (Ok(x), Ok(y)) if x == y) }
 pub const DISAGREE: &str = "The two versions of this word do not agree, so its answer cannot be trusted.";
 
 impl Drop for World { fn drop(&mut self) { if self.temp { let _ = std::fs::remove_dir_all(&self.dir); } } }
@@ -96,7 +98,9 @@ impl World {
             let two = Tool { body: Body::Python(twin.clone()), ..one.clone() };
             let ((ok, a), (ok2, b)) = (self.perform(&one, args)?, self.perform(&two, args)?);
             let short = |s: &str| if s.starts_with("Traceback") { let n = s.chars().count(); s.chars().skip(n.saturating_sub(500)).collect() } else if s.chars().count() > 600 { s.chars().take(600).collect::<String>() + " ..." } else if s.is_empty() { "(nothing)".into() } else { s.to_string() };
-            return Ok(if ok && ok2 && a == b { (true, a) } else if !ok && !ok2 { (false, format!("Both versions failed. The first said:\n{}", short(&a))) } else { (false, format!("{DISAGREE}\nThe first {}:\n{}\nThe second {}:\n{}", if ok { "printed" } else { "failed" }, short(&a), if ok2 { "printed" } else { "failed" }, short(&b))) });
+            // Failing and printing nothing both mean "no answer for that".
+            if self.kernel >= 10 && ok != ok2 && (if ok { &a } else { &b }).trim().is_empty() { return Ok((true, String::new())) }
+            return Ok(if ok && ok2 && (a == b || self.kernel >= 10 && same_number(&a, &b)) { (true, a) } else if !ok && !ok2 { (false, format!("Both versions failed. The first said:\n{}", short(&a))) } else { (false, format!("{DISAGREE}\nThe first {}:\n{}\nThe second {}:\n{}", if ok { "printed" } else { "failed" }, short(&a), if ok2 { "printed" } else { "failed" }, short(&b))) });
         }
         let put = |f: &str, s: String| std::fs::write(self.dir.join(f), s).map_err(|e| format!("{f}: {e}"));
         match &t.body {
@@ -117,7 +121,7 @@ impl World {
                 if let Body::Python(code) = &t.body {
                     argv = ["python3", "-s", "-P", "-c", code].map(String::from).to_vec();
                     if !self.words.is_empty() {
-                        let all: Vec<Value> = self.words.iter().filter_map(|w| match &w.body { Body::Python(c) => Some(json!([w.name, w.params.iter().map(|p| &p.0).collect::<Vec<_>>(), c, w.twin])), _ => None }).collect();
+                        let all: Vec<Value> = self.words.iter().filter_map(|w| match &w.body { Body::Python(c) => Some(json!([w.name, w.params.iter().map(|p| &p.0).collect::<Vec<_>>(), c, w.twin, self.kernel >= 10])), _ => None }).collect();
                         argv = vec!["python3".into(), "-s".into(), "-P".into(), "-c".into(), include_str!("words.py").into(), json!(all).to_string(), code.clone()];
                     }
                     argv.extend(t.params.iter().map(|(n, _)| args[n].clone()));
