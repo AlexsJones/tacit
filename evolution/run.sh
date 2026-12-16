@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Evolve Tacit on your own model server, from one command. Stop it at any time and run it again: it carries on.
 #
-#   BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 ./evolution/run.sh            a check of everything, about 90 short runs
+#   BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 ./evolution/run.sh            a check of everything, about 100 short runs
 #   BASE_URL=... MODEL=... SIZE=full WORKERS=256 ./evolution/run.sh          the real thing
 #
 # SIZE      smoke (default), small, medium or full     WORKERS   runs at once (default 32)

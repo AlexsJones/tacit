@@ -230,7 +230,7 @@ impl<'a> Rt<'a> {
             let changed = if self.now.told.contains_key(&c.name) { " CHANGED, earlier contents are out of date" } else { "" };
             if self.policy == Policy::Eager || s.len() <= SMALL {
                 let from = match self.watched.iter().find(|w| self.kernel >= 13 && w.0 == c.name) { Some((_, Expr::Call(f, a))) if f == "file" => format!(" (the file {})", show_expr(&a[0])), _ => String::new() };
-                out.push(format!("{}{from}: {} = {}{changed}", c.name, c.ty, if s.contains('\n') { format!("\n<<<\n{s}\n>>>") } else { format!("{s:?}") }));
+                out.push(format!("{}{from}: {} = {}{changed}", c.name, c.ty, if s.contains('\n') { format!("\n<<<\n{s}\n>>>") } else if c.ty.nested() { s } else { format!("{s:?}") }));
                 self.now.seen.insert(c.name.clone(), (c.version, "shown".into()));
             } else {
                 let from = match self.watched.iter().find(|w| w.0 == c.name) { Some((_, Expr::Call(f, a))) if f == "file" => format!(" (the file {})", show_expr(&a[0])), Some((_, e)) => format!(" (what {} prints)", show_expr(e)), _ => String::new() };

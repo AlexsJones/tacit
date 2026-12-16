@@ -10,6 +10,8 @@ A generation  Authors see how fresh agents did with a language, and change it: a
               forked more. Every version is then measured by fresh agents on books nobody has seen, and the best go on.
 The control   The same loop, with the same money, where authors may only write plain notes for the next agent. If notes do as well,
               then it is the practice that helps and not the language.
+The trails    The same loop again, with the same money, where a right outcome leaves a trail on every part that was there. Authors see the trails of the
+              whole swarm, and may take a part from another branch. One author in four never sees them, so the swarm does not settle too soon.
 The delta     What the winner has that the baseline does not. Each part is taken out of the winner, and put alone into the baseline, and measured."""
 import ast, concurrent.futures as cf, gzip, hashlib, json, math, os, random, re, secrets, shutil, subprocess, sys, threading, time, urllib.request
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, f"{here}/../bench/swarm"); import books
@@ -21,7 +23,7 @@ SIZES = {  # pop: new versions a generation. keep: how many go on. race: books i
     "small": dict(pop=10, keep=3, gens=4, race=[4, 8], repeats=1, pick=24, exam=120, delta=60, level=16),
     "medium": dict(pop=20, keep=5, gens=6, race=[6, 10, 16], repeats=2, pick=48, exam=240, delta=120, level=32),
     "full": dict(pop=32, keep=6, gens=8, race=[6, 12, 24], repeats=4, pick=96, exam=400, delta=240, level=48)}
-SIZE = os.environ.get("SIZE", "small"); Z = SIZES[SIZE]; ARMS = ("tacit", "notes")
+SIZE = os.environ.get("SIZE", "small"); Z = SIZES[SIZE]; ARMS = tuple(os.environ.get("ARMS", "tacit,trails,notes").split(","))
 RULES = open(f"{here}/../bench/swarm/rules.txt").read().strip()
 PYTHON = '''tool python(code: Text) "Run Python to explore and calculate. The files are in the current folder: open them by name, and do not copy their contents into your code. They cannot be changed. Print what you want to see." = python """
 import sys, traceback
@@ -39,7 +41,7 @@ ALONE = "\n\nif __name__ == \"__main__\":\n    import sys\n    _it = {}(*sys.arg
 def described(x):
     """What an agent reads about a word. The example was really run, so what a word gives back is never only claimed."""
     call = f"{x['name']}({', '.join(map(repr, x['example']))})"
-    return x["says"] + (f" For example, words.{call} gives {x['gives']}" if x["example"] else f" On another set of books, words.{call} gave {x['gives']}")
+    return x["says"] + (f" For example, words.{call} gives {x['gives']}." if x["example"] else f" On another set of books, words.{call} gave {x['gives']}.")
 FILES = "".join(f'    {n}: Text = file("{f}")\n' for n, f in (("period", "period.txt"), ("customers", "customers.csv"), ("invoices", "invoices.csv"), ("credits", "credits.csv"), ("bank", "bank.csv"), ("rates", "rates.csv")))
 BASE = {"points": [], "words": [], "notes": ""}
 
@@ -123,7 +125,7 @@ def attack(L, x, d):
         try: tried[k] = json.loads(p.stdout.strip().splitlines()[-1])[0]
         except (ValueError, IndexError): tried[k] = {"error": clip(p.stdout + p.stderr, 600)}
     return tried[k]
-def change(L, edits, arm, d=None, tell=None):
+def change(L, edits, arm, d=None, tell=None, trail=()):
     """A new version, or why not. New words are run on their examples in the first folder of `d`, and attacked in all of them. What an author should think about goes into `tell`."""
     d = [d] if isinstance(d, str) else d or [book("sample", 0, {"kinds": 3, "size": 26})]
     L = json.loads(json.dumps(L))
@@ -138,6 +140,13 @@ def change(L, edits, arm, d=None, tell=None):
         if op == "remove":
             if n not in {x for _, x in parts(L)}: raise ValueError(f"there is no `{n}` to remove")
             L = without(L, [n]); continue
+        if op == "take":
+            x = next((x for x in trail if x["name"] == n), None)
+            if not x: raise ValueError(f"there is no trail of `{n}` to take" + (f". There are: {', '.join(x['name'] for x in trail)}" if trail else ""))
+            S = json.loads(json.dumps(keep(x["language"], needs(x["language"], [n])))); mine = {y for _, y in parts(S)}; kind = dict((y, k) for k, y in parts(L))
+            if any(kind.get(y, k) != k for k, y in parts(S)): raise ValueError(f"`{n}` cannot be taken: one of its names is already the name of another kind of part here")
+            for key in ("points", "words"): L[key] = [o for o in L[key] if o["name"] not in mine] + S[key]
+            continue
         if op not in ("word", "waypoint"): raise ValueError("`op` must be word, waypoint or remove")
         if op == "waypoint" and (n == "balances" or n.startswith("arrive")): raise ValueError(f"`{n}` cannot be used as a name: the goal, `balances`, is already there as the last waypoint, and is not yours to change. Name a waypoint after what it settles on the way there")
         if not NAME.match(n) or n in TAKEN: raise ValueError(f"`{n}` cannot be used as a name: lower case letters, digits and _, and not one of {sorted(TAKEN)}")
@@ -188,13 +197,13 @@ def change(L, edits, arm, d=None, tell=None):
             if fails: tell.append(f"`{x['name']}` gave nothing for some values it says it takes: " + "; ".join(f"given {f['given']}: {f['why']} ({f['times']} times)" for f in fails) + ".")
             if missed: tell.append(f"If `{x['name']}` were wrong, none of its rules would notice if " + "; or if ".join(missed[:5]) + ".")
     return L
-def working(L, edits, arm, d):
+def working(L, edits, arm, d, trail=()):
     """The edits that can be used, each on top of the ones before it. One mistake should not cost an author everything else."""
     ok = []
     for _ in range(2):   # a word may use one that comes after it
         for e in edits if isinstance(edits, list) else []:
             if any(e is o for o in ok): continue
-            try: change(L, ok + [e], arm, d); ok.append(e)
+            try: change(L, ok + [e], arm, d, None, trail); ok.append(e)
             except (ValueError, TypeError, AttributeError): pass
     return ok
 def lang(node): return get(f"{OUT}/nodes/{node}.json")["language"]
@@ -266,6 +275,8 @@ EDIT = {"tacit": {"type": "object", "properties": {"op": {"type": "string", "enu
     "ask": {"type": "string", "description": "waypoint: what has to be settled here"}, "gives": {"type": "string", "description": "waypoint: the type of its answer, from the types above. Text if left out"}, "by": {"type": "string", "description": "waypoint: the word that answers it, with what it is given: earlier waypoints, b.period, b.customers, b.invoices, b.credits, b.bank or b.rates (the whole text of that file), or text in double quotes. Its result must be the type in `gives`. Leave it out to have agents asked"}, "after": {"type": "array", "items": {"type": "string"}, "description": "waypoint: waypoints that come first"},
     "checks": {"type": "array", "items": {"type": "string"}, "description": "waypoint: Tacit checks on the answer. Usually leave this out. The answer must then have been printed by Python or a word"}, "because": {"type": "string", "description": "what you saw that calls for this"}}, "required": ["op", "name", "because"]},
   "notes": {"type": "object", "properties": {"op": {"type": "string", "enum": ["notes"]}, "text": {"type": "string", "description": "the complete new notes"}, "because": {"type": "string", "description": "what you saw that calls for this"}}, "required": ["op", "text", "because"]}}
+ABOUT["trails"] = ABOUT["tacit"] + "\nYou are one of a swarm. Where its agents were completely right, the parts they had leave a trail, and you may be shown the trails. You can `take` a part that another branch made, exactly as it is."
+EDIT["trails"] = json.loads(json.dumps(EDIT["tacit"])); EDIT["trails"]["properties"]["op"] = {"type": "string", "enum": ["word", "waypoint", "remove", "take"], "description": "word or waypoint: add it, or replace the one with that name. remove: take it out. take: add a part you were shown a trail of, with whatever it needs, exactly as it is"}
 def clip(s, n): s = str(s); return s if len(s) <= n else s[:n * 2 // 3] + f"\n… {len(s) - n} characters left out …\n" + s[-n // 3:]
 def story(r):
     """What one agent did, for an author to read. People's answer is never in it, only which balances are wrong."""
@@ -291,15 +302,49 @@ class Think(Exception): """Good enough to keep, with something worth a second lo
 def talk(msgs, tools):
     q = {"messages": msgs, "tools": tools, "temperature": 0.9, "max_tokens": 12000}
     return json.load(urllib.request.urlopen(urllib.request.Request(URL + "/v1/chat/completions", json.dumps(q).encode(), {"Content-Type": "application/json"}), timeout=3600))
-def author(node, parent, runs, arm, past):
+# ---------------------------------------------------------------- trails
+def mark(L, k, n):
+    """What a part is, whatever branch it is in. A word with other code is another word."""
+    x = next(x for x in L["points" if k == "waypoint" else "words"] if x["name"] == n); return hashlib.sha256(json.dumps([k, n, *[x.get(a) for a in ("signature", "always", "code", "ask", "type", "by", "checks")]]).encode()).hexdigest()[:16]
+FADE, DOUBT = .5, 4   # what is left of a trail after a generation that does not confirm it; how many sets of books of doubt each one starts with
+def lay(trail, rs, g):
+    """Only a completely right outcome counts. For each part: on the same books, how much more often were agents right with it than without it, over every branch?"""
+    for x in trail.values(): x["sum"] *= FADE; x["books"] *= FADE
+    have = {n: {mark(lang(n), k, p): (k, p) for k, p in parts(lang(n))} for n in rs}; on = {}
+    for n, r in rs.items():
+        for x in r:
+            if x: on.setdefault(x["book"], {})[n] = x["result"] == "right"
+    for m, (k, p, n) in {m: (*kp, n) for n, h in have.items() for m, kp in h.items()}.items():
+        x = trail.setdefault(m, {"kind": k, "name": p, "node": n, "sum": 0, "books": 0, "with": [0, 0], "without": [0, 0], "first": g})
+        for d, got in on.items():
+            a, b = [v for n, v in got.items() if m in have[n]], [v for n, v in got.items() if m not in have[n]]
+            if not a or not b: continue
+            x["sum"] += sum(a) / len(a) - sum(b) / len(b); x["books"] += 1; x["last"] = g
+            for key, v in (("with", a), ("without", b)): x[key][0] += sum(v); x[key][1] += len(v)
+    for x in trail.values(): x["strength"] = x["sum"] / (x["books"] + DOUBT)
+    return trail
+def strongest(trail, most=6):
+    """The trails worth showing, strongest first. One name once: where two branches made a part of the same name, the stronger one."""
+    out = []
+    for m, x in sorted(trail.items(), key=lambda i: -i[1]["strength"]):
+        if x["strength"] > .02 and len(out) < most and all(o["name"] != x["name"] for o in out): out.append({**x, "mark": m, "language": lang(x["node"])})
+    return out
+def signs(L, trail):
+    """The trails, as an author reads them."""
+    mine = {mark(L, k, p) for k, p in parts(L)}; s = ""
+    for x in trail:
+        what = next(y for y in x["language"]["points" if x["kind"] == "waypoint" else "words"] if y["name"] == x["name"]); extra = sorted(needs(x["language"], [x["name"]]) - {x["name"]})
+        s += f"- {x['kind']} `{x['name']}`, strength {x['strength']:+.0%}: agents were right {x['with'][0]} of {x['with'][1]} times with it, and {x['without'][0]} of {x['without'][1]} without it." + (" It is in your language already.\n" if x["mark"] in mine else (f" It needs {', '.join(extra)}, which would come with it." if extra else "") + "\n" + json.dumps({k: v for k, v in what.items() if v}, indent=1, ensure_ascii=False) + "\n")
+    return "TRAILS IN THIS SWARM\nEach is a part that some version has. The strength says how much more often agents were completely right with it than without it, on the same books, over every branch. It fades unless new runs confirm it. It is a clue and not a proof: a part can look good because of what it came with. `take` adds one to your language exactly as it is.\n" + s
+def author(node, parent, runs, arm, past, trail=()):
     """One author, one parent, one child. Everything said is kept. Returns the child, or None if nothing usable came of it."""
     f = f"{OUT}/nodes/{node}.json"
     if os.path.exists(f): return node if get(f).get("language") else None
     L, r = lang(parent), dice("author", node); runs = [x for x in runs if x]; bad, good = [x for x in runs if x["result"] != "right"], [x for x in runs if x["result"] == "right"]
     see = r.sample(bad, min(2, len(bad))) + r.sample(good, min(1 if bad else 2, len(good))); at = {os.path.basename(x["book"]): x["book"] for x in see}
     now = (L["notes"] or "(none yet)") if arm == "notes" else json.dumps({"waypoints": L["points"], "words": L["words"]}, indent=1, ensure_ascii=False)
-    tried = "".join(f"- {h}\n" for h in past[-8:])
-    ask = f"THE JOB\n{RULES}\n\nTHE {'NOTES' if arm == 'notes' else 'LANGUAGE'} NOW\n{now}\n\nHOW FRESH AGENTS DID WITH IT, on {len(runs)} sets of books: {sum(x['result'] == 'right' for x in runs)} completely right, {sum(x['result'] == 'wrong' for x in runs)} wrong, {sum(x['result'] == 'stopped' for x in runs)} out of steps (the limit is {STEPS}). They used {sum(x['turns'] for x in runs) / max(1, len(runs)):.0f} steps on average.\n" + (f"\nCHANGES MADE BEFORE, AND WHAT THEY DID\n{tried}" if tried else "") + "\nSOME OF THOSE RUNS\n\n" + "\n\n".join(story(x) for x in see) + "\n\nTHE FILES THEY WORKED ON\n\n" + "\n\n".join(f"BOOKS {b}\n{files(d)}" for b, d in at.items()) + f"\n\nFind out what stops agents from being right more often, and change that. Your job is to leave something behind that helps the next agent, and not to do these books yourself. One {'piece of advice' if arm == 'notes' else 'word or waypoint'} that settles one thing agents get wrong is worth sending. When code you `try` prints every customer's balance, you are told which are right. You have {AUTHOR} steps, and the last 5 are only for sending. `send` your edits when you are ready: one to four edits, each with a reason."
+    tried = "".join(f"- {h}\n" for h in past[-8:]); trail = [] if dice("blind", node).random() < .25 else list(trail)
+    ask = f"THE JOB\n{RULES}\n\nTHE {'NOTES' if arm == 'notes' else 'LANGUAGE'} NOW\n{now}\n\nHOW FRESH AGENTS DID WITH IT, on {len(runs)} sets of books: {sum(x['result'] == 'right' for x in runs)} completely right, {sum(x['result'] == 'wrong' for x in runs)} wrong, {sum(x['result'] == 'stopped' for x in runs)} out of steps (the limit is {STEPS}). They used {sum(x['turns'] for x in runs) / max(1, len(runs)):.0f} steps on average.\n" + (f"\nCHANGES MADE BEFORE, AND WHAT THEY DID\n{tried}" if tried else "") + (f"\n{signs(L, trail)}" if trail else "") + "\nSOME OF THOSE RUNS\n\n" + "\n\n".join(story(x) for x in see) + "\n\nTHE FILES THEY WORKED ON\n\n" + "\n\n".join(f"BOOKS {b}\n{files(d)}" for b, d in at.items()) + f"\n\nFind out what stops agents from being right more often, and change that. Your job is to leave something behind that helps the next agent, and not to do these books yourself. One {'piece of advice' if arm == 'notes' else 'word or waypoint'} that settles one thing agents get wrong is worth sending. When code you `try` prints every customer's balance, you are told which are right. You have {AUTHOR} steps, and the last 5 are only for sending. `send` your edits when you are ready: one to four edits, each with a reason."
     tools = [{"type": "function", "function": {"name": "try", "description": "Run Python in the folder of one of the sets of books above, with the current words. Print what you want to see.", "parameters": {"type": "object", "properties": {"books": {"type": "string", "enum": list(at)}, "code": {"type": "string"}}, "required": ["books", "code"]}}},
              {"type": "function", "function": {"name": "send", "description": "Make your edits. If they do not compile you are told why, and can send again.", "parameters": {"type": "object", "properties": {"edits": {"type": "array", "items": EDIT[arm]}}, "required": ["edits"]}}}]
     msgs = [{"role": "system", "content": ABOUT[arm]}, {"role": "user", "content": ask}]; tokens = 0; kid = sent = warned = None; why = "ran out of steps"; shown = list(at.values())
@@ -316,7 +361,7 @@ def author(node, parent, runs, arm, past):
         if c["function"]["name"] == "send":
             try:
                 edits = a.get("edits"); edits = json.loads(edits) if isinstance(edits, str) else edits; sent = edits or sent
-                tell = []; kid = change(L, edits, arm, shown, tell)
+                tell = []; kid = change(L, edits, arm, shown, tell, trail)
                 if show(kid) == show(L): raise ValueError("that changes nothing")
                 why = ""
                 if tell and not warned and step < AUTHOR - 2: warned = kid, edits; raise Think("\n".join(tell)) 
@@ -329,9 +374,11 @@ def author(node, parent, runs, arm, past):
         msgs.append({"role": "tool", "tool_call_id": c["id"], "content": back + (f"\n\n{AUTHOR - 1 - step} steps left." + (" From now on you can only `send`." if step >= AUTHOR - 6 else "") if step >= AUTHOR // 2 else "")})
     if not kid and warned: kid, edits = warned; why = ""
     if not kid and sent:
-        edits = working(L, sent, arm, shown)
-        if edits and show(now := change(L, edits, arm, shown)) != show(L): kid, why = now, f"{len(sent) - len(edits)} of {len(sent)} edits did not work and were left out"
-    put(f, json.dumps({"node": node, "parent": parent, "edits": edits if kid else [], "language": kid, "why not": why, "tokens": tokens}, indent=1, ensure_ascii=False)); put(f[:-5] + ".author.json", json.dumps(msgs, indent=1, ensure_ascii=False))
+        edits = working(L, sent, arm, shown, trail)
+        if edits and show(now := change(L, edits, arm, shown, None, trail)) != show(L): kid, why = now, f"{len(sent) - len(edits)} of {len(sent)} edits did not work and were left out"
+    for e in edits if kid else []:
+        if e.get("op") == "take": e["from"] = next(x["node"] for x in trail if x["name"] == e["name"])
+    put(f, json.dumps({"node": node, "parent": parent, "edits": edits if kid else [], "language": kid, "why not": why, "tokens": tokens, "saw trails": [x["name"] for x in trail]}, indent=1, ensure_ascii=False)); put(f[:-5] + ".author.json", json.dumps(msgs, indent=1, ensure_ascii=False))
     return node if kid else None
 
 # ---------------------------------------------------------------- generations
@@ -344,23 +391,27 @@ def evolve(tag, arm, start, gens, hard=None, pop=None):
     """One swarm. It starts from one language, and is measured against that same start all the way."""
     f = f"{OUT}/grown/{tag}.json"
     if os.path.exists(f): return get(f)
-    pop = pop or Z["pop"]; hist, effect = [], {}; m = measure([start], f"{tag}-0", 0, sum(Z["race"][:2]), hard); elite, runs = [start], m
+    pop = pop or Z["pop"]; hist, effect, trail = [], {}, {}; m = measure([start], f"{tag}-0", 0, sum(Z["race"][:2]), hard); elite, runs = [start], m
     hist.append({"generation": 0, "best": score(m[start]), "start": score(m[start]), "elite": [start]}); say(f"{tag} generation 0: {brief(m[start])}")
     for g in range(1, gens + 1):
         jobs = []
         for i in range(pop):
             p = elite[min(len(elite) - 1, int(dice(tag, g, i).expovariate(0.7)))]      # the better it did, the more often it is forked
-            jobs.append((f"{tag}-g{g}-{i:02}", p, runs[p], arm, [effect[x["node"]] for x in lineage(p) if x["node"] in effect]))
+            jobs.append((f"{tag}-g{g}-{i:02}", p, runs[p], arm, [effect[x["node"]] for x in lineage(p) if x["node"] in effect], strongest(trail) if arm == "trails" else ()))
         kids = [k for k in pool(author, jobs) if k]; alive = list(dict.fromkeys([start, *elite, *kids])); rs = {n: [] for n in alive}; done = 0
         for n in Z["race"]:
             got = measure(list(dict.fromkeys([start, *alive])), f"{tag}-{g}", done, done + n, hard); done += n; [rs[k].extend(v) for k, v in got.items()]
             alive = sorted(alive, key=lambda k: score(rs[k]), reverse=True)[:max(Z["keep"], math.ceil(len(alive) / 2))]
         for k in kids:
             x = get(f"{OUT}/nodes/{k}.json"); a, b = score(rs[k]), score([r for r in (rs.get(x["parent"]) or [])[:len(rs[k])]]); effect[k] = f"{'; '.join(str(e.get('op')) + ' ' + str(e.get('name') or '') + ' (' + clip(e.get('because') or '', 160) + ')' for e in x['edits'])}: completely right went from {b[0]:.0%} to {a[0]:.0%} on the same {len(rs[k])} sets"
-        elite = alive[:Z["keep"]]; runs = {k: rs[k] for k in rs}; hist.append({"generation": g, "best": score(rs[elite[0]]), "start": score(rs[start]), "elite": elite, "made": len(kids), "of": pop, "all": {k: [len(v), *score(v)] for k, v in rs.items()}})
+        elite = alive[:Z["keep"]]; runs = {k: rs[k] for k in rs}
+        if arm != "notes": lay(trail, rs, g)   # every language swarm is measured, and only one kind is told
+        top = strongest(trail)
+        if top: say(f"{tag} trails: " + ", ".join(f"{x['name']} {x['strength']:+.0%}" for x in top))
+        hist.append({"generation": g, "best": score(rs[elite[0]]), "start": score(rs[start]), "elite": elite, "made": len(kids), "of": pop, "all": {k: [len(v), *score(v)] for k, v in rs.items()}})
         say(f"{tag} generation {g}: {len(kids)} of {pop} new versions, best {elite[0]}  {brief(rs[elite[0]])}   | start: {brief(rs[start])}")
     m = measure(list(dict.fromkeys([start, *elite])), f"{tag}-pick", 0, Z["pick"], hard); best = max(m, key=lambda k: score(m[k])); say(f"{tag} winner {best}  {brief(m[best])}   | start: {brief(m[start])}")
-    z = {"tag": tag, "arm": arm, "start": start, "winner": best, "history": hist, "picked on": {k: score(v) for k, v in m.items()}, "effects": effect}; put(f, json.dumps(z, indent=1, ensure_ascii=False)); return z
+    z = {"tag": tag, "arm": arm, "start": start, "winner": best, "history": hist, "picked on": {k: score(v) for k, v in m.items()}, "effects": effect, "trails": sorted(trail.values(), key=lambda x: -x.get("strength", 0))}; put(f, json.dumps(z, indent=1, ensure_ascii=False)); return z
 def swarms(): return [(f"{a}{r}", a) for r in range(1, Z["repeats"] + 1) for a in ARMS]
 
 # ---------------------------------------------------------------- is a difference real?
@@ -415,13 +466,15 @@ def exam():
     """The question that matters: fresh agents, unseen books, the evolved language against the baseline and against notes."""
     freeze(); W = winners(); m = measure(list(dict.fromkeys(["base", *W.values()])), "exam", 0, Z["exam"]); out = {"baseline": score(m["base"]), "swarms": {}}; say("baseline   ", brief(m["base"]))
     for t, n in W.items(): v = versus(m[n], m["base"]); out["swarms"][t] = {"winner": n, "score": score(m[n]), "against baseline": v}; say(f"{t:11}", brief(m[n]), f"| against baseline {v['gain']:+.0%} ({v['low']:+.0%} to {v['high']:+.0%}), p={v['p']:.2g}")
-    for r in range(1, Z["repeats"] + 1): v = versus(m[W[f"tacit{r}"]], m[W[f"notes{r}"]]); out["swarms"][f"tacit{r}"]["against notes"] = v; say(f"tacit{r} against notes{r}: {v['gain']:+.0%} ({v['low']:+.0%} to {v['high']:+.0%}), p={v['p']:.2g}")
+    for r in range(1, Z["repeats"] + 1):
+        for a, b in (("tacit", "notes"), ("trails", "notes"), ("trails", "tacit")):
+            if a in ARMS and b in ARMS: v = versus(m[W[f"{a}{r}"]], m[W[f"{b}{r}"]]); out["swarms"][f"{a}{r}"][f"against {b}"] = v; say(f"{a}{r} against {b}{r}: {v['gain']:+.0%} ({v['low']:+.0%} to {v['high']:+.0%}), p={v['p']:.2g}")
     put(f"{OUT}/exam.json", json.dumps(out, indent=1))
-def best_tacit(): return max((t for t, a in swarms() if a == "tacit"), key=lambda t: max(x[0] for x in get(f"{OUT}/grown/{t}.json")["picked on"].values()))
+def best_tacit(): return max((t for t, a in swarms() if a != "notes"), key=lambda t: max(x[0] for x in get(f"{OUT}/grown/{t}.json")["picked on"].values()))
 def made(name, L, why): once(f"{OUT}/nodes/{name}.json", lambda: {"node": name, "parent": None, "edits": [], "language": L, "made by": why}); return name
 def origin(n, part):
     """The edits that made this part what it is in the winner, oldest first."""
-    return [{"node": x["node"], "because": e.get("because"), "op": e["op"]} for x in lineage(n) for e in x["edits"] if e.get("name") == part]
+    return [{"node": x["node"], "because": (f"(taken from {e['from']}) " if e.get("from") else "") + str(e.get("because")), "op": e["op"]} for x in lineage(n) for e in x["edits"] if e.get("name") == part]
 def delta():
     """How did the winner get there? Each difference from the baseline is removed from the winner, and tried alone in the baseline."""
     freeze(); t = best_tacit(); w = winners()[t]; L = lang(w); P = parts(L)

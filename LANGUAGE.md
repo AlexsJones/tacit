@@ -46,7 +46,10 @@ A tool that alters a file must say so, between its description and the `=`: `cha
 Between the question and `requires`, in this order, all optional:
 - `after a, b`: not open until those are reached. Waypoints with no `after` are open from the start, in any order.
 - `using tool, tool`: tools on offer while this waypoint is open. A tool named by no waypoint is never offered.
+- `by word(a, b)`: a word with a signature answers it, given earlier waypoints, fields or text in quotes. It is worked out before anyone is asked, and costs no steps. If the word fails, or a check refuses its answer, the waypoint is a question again.
 - `within N`: at most N steps on this one. `within N else a`: after N steps without success, undo any file changes, reject the answer `a` and look for a different one. `a` must be an earlier waypoint with a type.
+
+A waypoint may also be written with what it needs and what it gives: `waypoint paid(dates) -> Map<Money> "..."` is the same as `waypoint paid: Map<Money> "..." after dates`.
 
 `{name}` inside quotes inserts an earlier answer. Write `\{` for an ordinary brace. Each waypoint starts as a fresh conversation, which knows the earlier answers but not how they were found.
 
@@ -69,13 +72,41 @@ These also give text or numbers to use inside a check:
 - `lines(text)`: how many lines.
 
 ## Types
-`Text`, `Int`, `Bool`, `List`, or a choice: `"low" | "high"`. Text goes in double quotes, with `\n`, `\t`, `\"` and `\\`, or between three double quotes exactly as written. `//` starts a comment.
+`Text`, `Int`, `Bool`, `List`, or a choice: `"low" | "high"`. Signatures and waypoints may also use:
+
+| Type | Is | In Python |
+|---|---|---|
+| `Count` | a whole number, 1 or more | `int` |
+| `Money` | whole pennies. Anything finer is refused, so it has to be rounded on purpose | `Decimal` |
+| `Date` | written `2026-02-28` | `datetime.date` |
+| `bank.reference` | a value as it stands in that column of `bank.csv`. As a result, it must really be in the column | `str` |
+| `Table` | rows with named columns | a list of dicts of text |
+| `List<T>`, `Map<T>` | several, or text to `T`. Written as JSON on one line | `list`, `dict` |
+
+ Text goes in double quotes, with `\n`, `\t`, `\"` and `\\`, or between three double quotes exactly as written. `//` starts a comment.
 
 ## Writing a good program
 - **A wrong answer must be able to fail.** Ask of every check: what is the most likely wrong answer, and does this refuse it? `contains` and `mentions` only say that something appears, so they are weak alone.
 - **Give each step that could go wrong its own waypoint,** so that its answer can be checked before anything is built on it.
 - **Never put the answer, or anything only true of today's data, in the program.** It must work on other data of the same kind.
 - Allow enough steps. Reading a value, using a tool and claiming an answer each cost one.
+
+## Words with a signature
+```tacit
+tool share(amount: Money, among: Count) -> List<Money> "Share an amount equally. Pennies left over go to the first."
+    always "len(result) == among", "sum(result) == amount", "abs(result[0]) >= abs(result[-1])"
+    = python """
+from decimal import Decimal
+def share(amount, among):
+    pence, sign = abs(int(amount * 100)), -1 if amount < 0 else 1
+    each, over = divmod(pence, among)
+    return [sign * Decimal(each + (over if i == 0 else 0)) / 100 for i in range(among)]
+""" alone
+```
+- **The signature says what goes in and what comes out.** The program turns values into those types, and refuses what does not fit. The code defines a function with the word's own name and returns its value.
+- **`always` says what must be true of `result`, whatever it is given.** Each rule is a Python expression over `result` and the values the word takes. Rules are checked on every use. A word that breaks one is stopped before anyone sees its answer, it is removed, and whatever rested on it is open again.
+- **Write rules from what the job demands, not from the code.** A good rule is one that a careless version of the word would break.
+- **`tacit attack FILE [WORD]`** tries every promise on hundreds of awkward values, with no model, and shows the smallest one that breaks it. Then it damages good results on purpose (a penny more, the last one missing, the order reversed) and lists the damage that no rule would notice. A column type lets it try every value that is really in that column. Plain `Text` can only be tried from a call you give it with `--start`.
 
 ## Growing while it runs
 

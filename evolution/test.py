@@ -55,4 +55,18 @@ ROWS = W("ours", "import csv\ndef ours():\n    return [r['invoice'] for r in csv
 L = e.change(e.BASE, [P("issued", gives="List<Text>", by="ours()"), ROWS], "tacit", d); assert " by ours() " in e.show(L) and e.needs(L, ["issued"]) == {"issued", "ours"} and e.leaves_with(L, "ours") == {"ours"}
 M = e.without(L, ["ours"]); e.put(f, e.show(M)); assert [n for _, n in e.parts(M)] == ["issued"] and " by " not in e.show(M).split("agent")[1] and e.tacit("check", f).returncode == 0
 refused([P("issued", gives="Money", by="ours()"), ROWS], "gives List<invoices.invoice>"); refused([P("issued", by="nothing()")], "does not exist")
+# Trails. Only completely right outcomes lay one, over every branch, on the same books, and it fades.
+for n, some in (("t-none", []), ("t-good", [W("good", "def good(): return 'g'")]), ("t-idle", [W("idle", "def idle(): return 'i'")]), ("t-both", [W("good", "def good(): return 'g'"), W("idle", "def idle(): return 'i'")]), ("t-calls", [W("good", "def good(): return 'g'"), W("top", "import words\ndef top(): return words.good()")])):
+    e.put(f"{e.OUT}/nodes/{n}.json", e.json.dumps({"node": n, "parent": None, "edits": [], "language": e.change(e.BASE, some, "tacit", d) if some else e.BASE}))
+RS = lambda s: [{"book": str(i), "result": {"1": "right", "0": "wrong", "-": "stopped"}[c], "near": .9} for i, c in enumerate(s)]
+rs = {"t-none": RS("0100-010"), "t-good": RS("11110110"), "t-idle": RS("01000-10"), "t-both": RS("1110111-")}; tr = e.lay({}, rs, 1); by = {x["name"]: x for x in tr.values()}
+assert by["good"]["with"] == [12, 16] and by["good"]["without"] == [4, 16] and abs(by["good"]["strength"] - 4 / 12) < 1e-9 and by["idle"]["strength"] <= 0, by
+assert [x["name"] for x in e.strongest(tr)] == ["good"]; was = by["good"]["strength"]; e.lay(tr, {"t-none": RS("00")}, 2); assert 0 < by["good"]["strength"] < was; [e.lay(tr, {"t-none": RS("00")}, g) for g in range(3, 12)]; assert not e.strongest(tr)
+# A part nobody could be compared without has no trail, and a near miss lays none.
+assert not e.strongest(e.lay({}, {"t-good": RS("1111")}, 1)) and not e.strongest(e.lay({}, {"t-none": RS("0000"), "t-good": RS("0000")}, 1))
+# An author is shown the part, and takes it exactly, with what it needs. Only a trail that was shown can be taken.
+tr = e.strongest(e.lay({}, {"t-none": RS("0000"), "t-calls": RS("1111")}, 1)); assert "It needs good" in e.signs(e.BASE, [x for x in tr if x["name"] == "top"]) and "def top()" in e.signs(e.BASE, tr)
+K = e.change(e.BASE, [{"op": "take", "name": "top", "because": "x"}], "trails", d, None, tr); assert {n for _, n in e.parts(K)} == {"top", "good"} and e.mark(K, "word", "top") == e.mark(e.lang("t-calls"), "word", "top"); assert "in your language already" in e.signs(K, tr)
+try: e.change(e.BASE, [{"op": "take", "name": "top"}], "trails", d); raise AssertionError("taken without a trail")
+except ValueError as x: assert "no trail of `top`" in str(x)
 print("all checks passed")
