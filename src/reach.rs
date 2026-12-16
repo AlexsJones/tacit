@@ -380,8 +380,8 @@ impl<'a> Rt<'a> {
         }
         for t in self.tools.iter().filter(|t| usable.contains(&t.name)) {
             // Only once there are words, and only to code that can use them.
-            let words: Vec<String> = if t.twin.is_none() && matches!(t.body, Body::Python(_)) { self.world.words.iter().map(|w| format!("words.{}({})", w.name, w.params.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join(", "))).collect() } else { vec![] };
-            let says = if words.is_empty() { t.says.clone() } else { format!("{} Python can use the words of this language: `import words`, and each call returns what the word prints, as text. There are: {}.", t.says, words.join(", ")) };
+            let words: Vec<String> = if t.twin.is_none() && matches!(t.body, Body::Python(_)) { self.world.words.iter().map(|w| { let script = self.kernel >= 13 && !matches!(&w.body, Body::Python(c) if c.lines().any(|l| l.starts_with(&format!("def {}(", w.name)))); format!("words.{}({}){}", w.name, w.params.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join(", "), if script { ", which gives text" } else { "" }) }).collect() } else { vec![] };
+            let says = if words.is_empty() { t.says.clone() } else { if self.kernel >= 13 { format!("{} Python can use the words of this language as functions: `import words`, then call one like any function. There are: {}.", t.says, words.join(", ")) } else { format!("{} Python can use the words of this language: `import words`, and each call returns what the word prints, as text. There are: {}.", t.says, words.join(", ")) } };
             v.push(f(&t.name, &says, Value::Object(t.params.iter().map(|(n, ty)| (n.clone(), schema(ty))).collect()), json!(t.params.iter().map(|p| &p.0).collect::<Vec<_>>())));
         }
         // Offered a button, a model presses it. So only offer what there is still to see.
@@ -854,6 +854,19 @@ mod words {
         let mut q = vec![coin("total", CAREFUL, good()), second(CAREFUL)];
         q.extend(s(&["use total {\"path\": \"a.csv\"}", "arrive first: 15", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b", "open c.a", "open c.b"]));
         let (_, out, _) = run(&p, &q); assert!(!out.iter().any(|o| o.0 == "first" && o.1), "{out:?}");
+    }
+
+    /// From kernel 13: a word written as a function gives back a value; a file's name is told; a word's code is shown once, and not again and again.
+    #[test]
+    fn words_are_functions_and_their_code_is_shown_once() {
+        let day = "def day(s):\\n    return tuple(int(x) for x in s.split('-'))\\n\\nif __name__ == '__main__':\\n    import sys\\n    print(day(*sys.argv[1:]))";
+        let p = format!("tool day(s: Text) \"Reads a date\" = python \"{day}\" alone\n{}", P.replace("\"python3 -I -c {code}\"", "python \"import sys\\nexec(sys.argv[1])\"").replace("using calc", "using calc, day"));
+        let p = parse(&p).unwrap();
+        let q: Vec<String> = s(&["use calc {\"code\": \"import words; y, m, d = words.day('2026-02-03'); print(y + m + d)\"}", "open day", "use open {\"name\": \"day\", \"line\": 2}", "use day {\"s\": \"2026-02-03\"}"]).into_iter().chain(idle(8)).collect();
+        let (log, r, _) = record("p", &p, Model::Script(q.into()), Policy::Eager, Value::Null, data(), x(vec![], false)).unwrap();
+        let outs: Vec<&str> = log.iter().filter(|e| e["event"] == "act").filter_map(|e| e["output"].as_str()).map(str::trim).collect(); assert_eq!(outs, ["2031", "(2026, 2, 3)"]);
+        let all = r.shown.iter().filter_map(|m| m["content"].as_str()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>().join("\n");
+        assert!(all.contains("(the file \"a.csv\")"), "{all}"); assert_eq!(all.matches("The code of the word `day`, all of it").count(), 1); assert!(all.contains("already been shown all the code of `day`"), "{all}");
     }
 
     const AMOUNT: &str = "import sys\nprint(int(sys.argv[1].replace(',', '').strip('\"')))";

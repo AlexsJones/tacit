@@ -1,13 +1,13 @@
 """Checks of the experiment itself. No model.   usage: test.py"""
 import os, sys, tempfile
 sys.argv = ["evolve.py", tempfile.mkdtemp(prefix="tacit-test-"), "none"]; import evolve as e
-W = lambda n, code, takes=(): {"op": "word", "name": n, "takes": list(takes), "says": f"prints {n} {{odd}} \"text\"", "code": code, "because": "x"}
+W = lambda n, code, example=(): {"op": "word", "name": n, "example": list(example), "says": f"prints {n} {{odd}} \"text\"", "code": code, "because": "x"}
 P = lambda n, **k: {"op": "waypoint", "name": n, "ask": f"What is {n} {{here}}?", "because": "x", **k}
 def refused(edits, what, arm="tacit", L=None):
     try: e.change(L or e.BASE, edits, arm)
     except ValueError as x: assert what in str(x), x; return
     raise AssertionError(f"should have been refused: {edits}")
-L = e.change(e.BASE, [W("pence", "import sys\nprint(int(float(sys.argv[1].replace(',', '')) * 100))", ["text"]), W("twice", "import sys, words\nprint(2 * int(words.pence(sys.argv[1])))", ["text"]), P("rows"), P("dates", after=["rows"])], "tacit")
+L = e.change(e.BASE, [W("pence", "def pence(text):\n    return int(float(text.replace(',', '')) * 100)", ["1,2.50"]), W("twice", "import words\ndef twice(text):\n    return 2 * words.pence(text)", ["2"]), P("rows"), P("dates", after=["rows"])], "tacit")
 assert [n for _, n in e.parts(L)] == ["rows", "dates", "pence", "twice"]
 # What comes out with a part, and what it needs.
 assert e.leaves_with(L, "pence") == {"pence", "twice"} and e.needs(L, ["twice"]) == {"twice", "pence"} and e.leaves_with(L, "rows") == {"rows"}
@@ -19,7 +19,13 @@ for M in [L, e.BASE, *[e.without(L, [n]) for _, n in e.parts(L)], *[e.keep(L, e.
 e.put(f, e.show(L)); p = e.tacit("call", f, "twice", "1,000.50", "--data", d); assert p.stdout.strip() == "200100", p.stdout + p.stderr
 p = e.tacit("call", f, "python", "import words; print(words.twice('3'))", "--data", d); assert p.stdout.strip() == "600", p.stdout + p.stderr
 # What authors may not do.
-refused([P("balances")], "cannot be used"); refused([W("python", "print(1)")], "cannot be used"); refused([W("a", "print(")], "not valid Python"); refused([W("a", "import words\nprint(words.b())")], "do not exist")
+refused([P("balances")], "cannot be used"); refused([P("arrive_balances")], "already there"); refused([W("python", "print(1)")], "cannot be used"); refused([W("a", "print(")], "not valid Python"); refused([W("a", "import words\ndef a(): return words.b()")], "do not exist")
+refused([W("a", "print(1)")], "must define a function"); refused([W("a", "def a(): return 1\nprint(a())")], "must not run"); refused([W("a", "def a(x): return x")], "must have 1 value"); refused([W("a", "def a(): print(1)")], "gave back None"); refused([W("a", "def a(x): return int(x)", ["b"])], "failed on its example")
+# What a word gives back is shown to agents from a real run, and is a real value in their Python.
+M = e.change(e.BASE, [W("day", "def day(s):\n    return tuple(int(x) for x in s.split('-'))", ["2026-02-03"])], "tacit"); assert "words.day('2026-02-03') gives (2026, 2, 3)" in e.show(M)
+e.put(f, e.show(M)); p = e.tacit("call", f, "python", "import words; y, m, d = words.day('2025-10-31'); print(y + 1, type(y).__name__)", "--data", d); assert p.stdout.strip() == "2026 int", p.stdout + p.stderr
+p = e.tacit("call", f, "day", "2025-10-31", "--data", d); assert p.stdout.strip() == "(2025, 10, 31)", p.stdout + p.stderr
+p = e.tacit("call", f, "python", "import words\nwords.day('x-y')", "--data", d); assert "code, line 2: words.day('x-y')" in p.stdout + p.stderr and "ValueError" in p.stdout + p.stderr and "exec(" not in p.stdout + p.stderr, p.stdout + p.stderr
 refused([P("a", checks=["nonsense("])], "does not compile"); refused([P("a", after=["zzz"])], "does not compile"); refused([{"op": "remove", "name": "a"}], "no `a`"); refused([], "no edits"); refused([W("a", "print(1)")], "only edit", "notes")
 assert "\\{here\\}" in e.show(e.change(e.BASE, [{"op": "notes", "text": "Try {here} \"now\""}], "notes"))
 # Statistics.

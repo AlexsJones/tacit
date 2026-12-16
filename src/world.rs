@@ -130,7 +130,7 @@ impl World {
                     if !self.words.is_empty() {
                         let all: Vec<Value> = self.words.iter().filter_map(|w| match &w.body { Body::Python(c) => Some(json!([w.name, w.params.iter().map(|p| &p.0).collect::<Vec<_>>(), c, w.twin])), _ => None }).collect();
                         // Never edit either file: an error shown to a model carries their line numbers, so an edit changes what old runs saw. Add a new one.
-                        argv = vec!["python3".into(), "-s".into(), "-P".into(), "-c".into(), (if self.kernel >= 10 { include_str!("words.py") } else { include_str!("words5.py") }).into(), json!(all).to_string(), code.clone()];
+                        argv = vec!["python3".into(), "-s".into(), "-P".into(), "-c".into(), (if self.kernel >= 13 { include_str!("words13.py") } else if self.kernel >= 10 { include_str!("words.py") } else { include_str!("words5.py") }).into(), json!(all).to_string(), code.clone()];
                     }
                     argv.extend(t.params.iter().map(|(n, _)| args[n].clone()));
                 }

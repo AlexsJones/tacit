@@ -86,5 +86,6 @@ These also give text or numbers to use inside a check:
 - **Both versions share whatever `says` gets wrong.** State the rule itself, not only the forms you have seen so far.
 - `requires printed("word", x)` accepts something printed by any word. Written out, a word is `tool NAME(p: Text) "says" = python """one""" agrees python """two"""`.
 - A word by one author is written `tool NAME(p: Text) "says" = python """code""" alone`. Nothing vouches for it, so it has to prove itself by the outcome: do agents reach the right answer more often with it? See `evolution/`.
+- Write a word as a function with the word's own name, `def day(s): ...`, and other code gets back its real value: `import words; y, m, d = words.day("2026-02-03")`. Guard anything that should run only when the word is called as a tool with `if __name__ == "__main__":`. A word written as a plain script gives back what it prints, as text.
 
 A secret is never shown to the model, and a check that would reveal one through its result is refused.

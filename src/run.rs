@@ -42,6 +42,7 @@ pub struct Rt<'a> {
     /// What decided that the current code runs at all.
     pub control: Vec<Deps>,
 }
+/// 13: a word written as a function gives back a value and not text; an agent is told which file a value came from; a word's code is shown once and not again for every line number asked for.
 /// 12: files are followed even when a program starts with no tools. Before, both authors were left to guess their names and columns until the first word existed.
 /// 11: neither author is shown what the other one's version gave; one who cannot agree is replaced by someone new; a description may not contain the answer.
 /// 10: two versions agree if they give the same number, or if neither has an answer; a silent second version is told it was silent; a worker's own sum does not outvote two versions.
@@ -53,7 +54,7 @@ pub struct Rt<'a> {
 /// 4: what a tool printed when it failed is not evidence either.
 /// 3: a value the driver typed into a tool is not evidence that the tool found it.
 /// 2: a turn's fingerprint covers the tools on offer, and an action's record covers what the tool really does.
-pub const KERNEL: u64 = 12;
+pub const KERNEL: u64 = 13;
 pub const SMALL: usize = 200;
 const PAGE: usize = 80;
 const HITS: usize = 25;
@@ -228,7 +229,8 @@ impl<'a> Rt<'a> {
             let s = c.val.to_string();
             let changed = if self.now.told.contains_key(&c.name) { " CHANGED, earlier contents are out of date" } else { "" };
             if self.policy == Policy::Eager || s.len() <= SMALL {
-                out.push(format!("{}: {} = {}{changed}", c.name, c.ty, if s.contains('\n') { format!("\n<<<\n{s}\n>>>") } else { format!("{s:?}") }));
+                let from = match self.watched.iter().find(|w| self.kernel >= 13 && w.0 == c.name) { Some((_, Expr::Call(f, a))) if f == "file" => format!(" (the file {})", show_expr(&a[0])), _ => String::new() };
+                out.push(format!("{}{from}: {} = {}{changed}", c.name, c.ty, if s.contains('\n') { format!("\n<<<\n{s}\n>>>") } else { format!("{s:?}") }));
                 self.now.seen.insert(c.name.clone(), (c.version, "shown".into()));
             } else {
                 let from = match self.watched.iter().find(|w| w.0 == c.name) { Some((_, Expr::Call(f, a))) if f == "file" => format!(" (the file {})", show_expr(&a[0])), Some((_, e)) => format!(" (what {} prints)", show_expr(e)), _ => String::new() };
@@ -241,7 +243,12 @@ impl<'a> Rt<'a> {
     pub fn read(&mut self, tool: &str, a: &Value, ask: &str, hoisted: bool) -> String {
         let n = a["name"].as_str().unwrap_or("");
         let Some(c) = self.get(n).filter(|c| c.label == Label::Public) else {
-            if let Some(Tool { body: Body::Python(code), .. }) = self.tools.iter().find(|t| self.kernel >= 6 && t.twin.is_some() && t.name == n) { return format!("The code of the word `{n}`:\n{code}") }
+            if let Some(Tool { body: Body::Python(code), .. }) = self.tools.iter().find(|t| self.kernel >= 6 && t.twin.is_some() && t.name == n) {
+                // One agent asked for the same short word line by line, got all of it every time, and ran out of steps.
+                if self.kernel < 13 { return format!("The code of the word `{n}`:\n{code}") }
+                let whole = format!("The code of the word `{n}`, all of it:\n{code}");
+                return if self.msgs.iter().any(|m| m["content"].as_str().is_some_and(|s| s.contains(&whole))) { format!("You have already been shown all the code of `{n}`, further up. There is no more of it.") } else { whole };
+            }
             return format!("No value named {n:?}. Available: {}", self.cells.iter().filter(|c| c.label == Label::Public).map(|c| c.name.as_str()).collect::<Vec<_>>().join(", "));
         };
         let (s, v) = (c.val.to_string(), c.version);

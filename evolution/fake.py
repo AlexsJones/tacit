@@ -4,13 +4,13 @@ Notes that say CAREFUL add 10. Authors do not know any of this, and add things a
 With NOTHING=1 no change has any effect, and the experiment should say so."""
 import http.server, json, os, random, re, sys
 SOLVE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../bench/swarm/solve.py")).read().split("if __name__")[0] + "print(solve(\".\"))"
-W = lambda n: {"op": "word", "name": n, "takes": [], "says": f"the {n} word", "code": f"print('{n}')", "because": f"{n} was missing"}
+W = lambda n: {"op": "word", "name": n, "example": [], "says": f"the {n} word", "code": f"def {n}():\n    return '{n}'", "because": f"{n} was missing"}
 def reply(q):
     names = [t["function"]["name"] for t in q["tools"]]; text = json.dumps(q["messages"][:2]); last = q["messages"][-1]
     if names == ["add", "say"]: return "add", {"value": "1+1"}
     if "send" in names:
-        if "notes" in json.dumps(q["tools"][1]): return "send", {"edits": [{"op": "notes", "text": random.choice(["Be CAREFUL", "Hurry"]), "because": "they rushed"}]}
-        if random.random() < .15 and last["role"] == "user": return "try", {"books": q["tools"][0]["function"]["parameters"]["properties"]["books"]["enum"][0], "code": "print(open('period.txt').read())"}
+        if "notes" in json.dumps(q["tools"][-1]): return "send", {"edits": [{"op": "notes", "text": random.choice(["Be CAREFUL", "Hurry"]), "because": "they rushed"}]}
+        if "try" in names and random.random() < .15 and last["role"] == "user": return "try", {"books": q["tools"][0]["function"]["parameters"]["properties"]["books"]["enum"][0], "code": "print(open('period.txt').read())"}
         if random.random() < .1: return "send", {"edits": [{"op": "word", "name": "broken", "says": "x", "code": "print(", "because": "x"}]}
         return "send", {"edits": random.choice([[W("good")], [W("idle")], [W("idle")], [{"op": "waypoint", "name": "fuss", "ask": "Fuss {about} it?", "because": "more care"}], [W("idle"), {"op": "waypoint", "name": "fuss", "ask": "Fuss?", "because": "more care"}], [{"op": "remove", "name": "fuss", "because": "too slow"}], [{"op": "remove", "name": "idle", "because": "unused"}]])}
     said = next((m["content"] for m in reversed(q["messages"]) if m["role"] == "tool" and "; " in (m["content"] or "")), "")
