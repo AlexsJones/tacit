@@ -27,7 +27,7 @@ pub struct Rt<'a> {
     pub cells: Vec<Cell>, pub outcomes: Vec<Outcome>, pub cost: Cost, pub log: Vec<Value>,
     pub tools: Vec<Tool>, pub world: World, pub approved: Vec<String>,
     /** fields to look at again when the world changes */ pub watched: Vec<(String, Expr)>,
-    /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
+    traced: bool, /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
     agent: &'a Agent, model: Model, policy: Policy, plan: Value,
     pub msgs: Vec<Value>, pub now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
     /// Outer values that rest on a refused belief whose scope has ended.
@@ -49,7 +49,7 @@ pub fn grep(t: &str, pat: &str) -> Vec<String> {
 
 impl<'a> Rt<'a> {
     pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, world: World, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
-        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
+        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
             now: Mark::default(), marks: BTreeMap::new(), asks: 0, after, tainted: BTreeMap::new(), control: vec![] };
         for f in &p.contexts.iter().find(|c| c.name == agent.ctx).ok_or("no such context")?.fields {
             let name = format!("{}.{}", agent.param, f.name);
@@ -63,8 +63,11 @@ impl<'a> Rt<'a> {
     pub fn get(&self, n: &str) -> Option<&Cell> { self.cells.iter().find(|c| c.name == n) }
     pub fn declare(&mut self, c: Cell) {
         self.tainted.remove(&c.name);
-        self.log.push(json!({"event": "value", "name": c.name, "version": c.version, "from": c.deps.iter().map(|(k, v)| format!("{k}@{}", v.0)).collect::<Vec<_>>(),
+        // Programs with waypoints also record what a value really became, how each thing it rests on was seen, and what caused it.
+        let now = if self.traced { self.get(&c.name).map_or(c.version, |x| x.version + 1) } else { c.version };
+        self.log.push(json!({"event": "value", "name": c.name, "version": now, "from": c.deps.iter().map(|(k, v)| format!("{k}@{}", v.0)).collect::<Vec<_>>(),
             "value": if c.label == Label::Secret { "<secret>".into() } else { clip(&c.val.to_string(), 300) }}));
+        if self.traced { let m = |d: &Deps| d.iter().map(|(k, (v, how))| (format!("{k}@{v}"), json!(how))).collect::<serde_json::Map<_, _>>(); let e = self.log.last_mut().unwrap(); e["seen"] = Value::Object(m(&c.deps)); if !c.cause.is_empty() { e["cause"] = Value::Object(m(&c.cause)) } }
         match self.cells.iter_mut().find(|x| x.name == c.name) { Some(x) => { let v = x.version + 1; *x = Cell { version: v, ..c } } None => self.cells.push(c) }
     }
     pub fn set(&mut self, n: &str, e: &Expr) -> Result<(), String> {
@@ -197,6 +200,7 @@ impl<'a> Rt<'a> {
         };
         self.cost.turns += 1; self.cost.prompt += r.prompt; self.cost.cached += r.cached; self.cost.output += r.output; self.cost.peak = self.cost.peak.max(r.prompt);
         self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": r.tool, "args": r.args, "prompt": r.prompt, "cached": r.cached, "output": r.output}));
+        if self.traced { let e = self.log.last_mut().unwrap(); if !r.forks.is_null() { e["forks"] = r.forks.clone() } if r.ms > 0 { e["ms"] = json!(r.ms) } }
         let id = format!("c{}", self.msgs.len());
         self.msgs.push(json!({"role": "assistant", "content": "", "tool_calls": [{"id": id, "type": "function", "function": {"name": r.tool, "arguments": r.args.to_string()}}]}));
         Ok(r)
@@ -501,12 +505,13 @@ pub fn like(s: &str, shape: &str) -> bool {
 }
 /// What a run may be given beyond its program and data.
 #[derive(Default)]
-pub struct Extra { /** what an earlier recording says happened outside the model */ pub past: Vec<Value>, /** repeat only, never act */ pub replay: bool, pub planning: bool, pub work: Option<PathBuf>, pub approved: Vec<String>, pub sink: Option<PathBuf> }
+pub struct Extra { /** what an earlier recording says happened outside the model */ pub past: Vec<Value>, /** repeat only, never act */ pub replay: bool, pub planning: bool, /** which model, seed and program this was */ pub by: Value, pub work: Option<PathBuf>, pub approved: Vec<String>, pub sink: Option<PathBuf> }
 /// Run an agent and return its full recording: a header, then every event in order.
 pub fn record<'a>(file: &str, p: &'a Program, model: Model, policy: Policy, plan: Value, data: PathBuf, x: Extra) -> Result<(Vec<Value>, Rt<'a>, Result<(), String>), String> {
     let ag = p.agents.first().ok_or("no agent")?;
     let mut head = json!({"event": "run", "program": file, "policy": format!("{policy:?}").to_lowercase(), "data": data, "plan": plan});
     if !p.tools.is_empty() { head["approved"] = json!(x.approved) }
+    if !x.by.is_null() { head["by"] = x.by }
     if x.planning { head["planning"] = json!(true) }
     let world = if p.tools.is_empty() { World::plain(data) } else { World::open(&data, x.work, x.past, !x.replay)? };
     let mut r = Rt::new(p, ag, model, policy, plan, world, &[], vec![])?;

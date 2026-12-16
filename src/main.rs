@@ -1,4 +1,4 @@
-mod check; mod evolve; mod grow; mod model; mod reach; mod run; mod syntax; mod world;
+mod check; mod evolve; mod grow; mod model; mod reach; mod run; mod syntax; mod why; mod world;
 use model::Model; use run::*; use serde_json::{json, Value}; use std::{collections::BTreeMap, path::{Path, PathBuf}, process::exit}; use syntax::*;
 
 const HELP: &str = "tacit check FILE            compile-time checks
@@ -8,6 +8,7 @@ tacit run FILE --model URL  run for real  [--policy cards|eager|none] [--data DI
                             [--work DIR] keep the changed files  [--approve TOOL,..] let these tools act
                             [--resume LOG] carry on a run that was cut short
 tacit plan FILE --model URL  let a model lay the waypoints to the goal, and print the program  [--out LOG]
+tacit why LOG [WAYPOINT]    how the run got there, worked out from the recording with no model  [--json]
 tacit grown FILE LOG        the program as a run left it, with the waypoints it gave itself
 tacit replay LOG [FILE]     re-run a recording with no model; names the first thing that would change
 tacit replay LOG...         check that many recordings replay exactly
@@ -118,8 +119,11 @@ fn main() {
             let (url, seed) = (o("model").unwrap_or_else(|| die("--model URL is required")).to_string(), o("seed").and_then(|s| s.parse().ok()).unwrap_or(1));
             let past = o("resume").map_or(vec![], |l| read_log(l).unwrap_or_else(|e| die(&e)));
             let of = |k: &[&str]| past.iter().filter(|e| k.contains(&e["event"].as_str().unwrap_or(""))).cloned().collect::<Vec<_>>();
+            let seed: u64 = seed;
+            let at: String = url.clone();
             let model = if past.is_empty() { Model::Live { url, seed } } else { Model::Resume { past: of(&["turn"]).into(), url, seed } };
-            let x = Extra { past: of(&["file", "act"]), replay: false, planning: pos[0] == "plan", work: o("work").map(PathBuf::from), approved: o("approve").map_or(vec![], |s| s.split(',').map(String::from).collect()), sink: o("out").or(o("resume")).map(PathBuf::from) };
+            let by = past.first().map_or_else(|| if reach::has_reach(&p.agents[0].body) { json!({"model": model::name(&at), "seed": seed, "program": grow::id(&syntax::show(&p))}) } else { Value::Null }, |h| h["by"].clone());
+            let x = Extra { past: of(&["file", "act"]), by, replay: false, planning: pos[0] == "plan", work: o("work").map(PathBuf::from), approved: o("approve").map_or(vec![], |s| s.split(',').map(String::from).collect()), sink: o("out").or(o("resume")).map(PathBuf::from) };
             let (log, r, res) = record(f, &p, model, pol, plan, dir(f), x).unwrap_or_else(|e| die(&e));
             if pos[0] == "plan" {
                 if let Err(e) = res { eprintln!("stopped: {e}"); exit(1) }
@@ -147,7 +151,7 @@ fn main() {
                 let name = file.clone().unwrap_or_else(|| h["program"].as_str().unwrap_or("").into());
                 let (_, p) = load(&name); if !report(&name, &p, true) { exit(1) }
                 let model = Model::Replay(rec.iter().filter(|e| e["event"] == "turn").cloned().collect());
-                let x = Extra { past: rec.iter().filter(|e| e["event"] == "file" || e["event"] == "act").cloned().collect(), replay: true, planning: h["planning"] == true, approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
+                let x = Extra { past: rec.iter().filter(|e| e["event"] == "file" || e["event"] == "act").cloned().collect(), replay: true, by: h["by"].clone(), planning: h["planning"] == true, approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
                 let (log, r, res) = record(h["program"].as_str().unwrap_or(""), &p, model, policy(h["policy"].as_str().unwrap_or("cards")), h["plan"].clone(), PathBuf::from(h["data"].as_str().unwrap_or(".")), x).unwrap_or_else(|e| die(&e));
                 if logs.len() == 1 { r.outcomes.iter().for_each(show) }
                 // Text form: a number survives a round trip through JSON only as text.
@@ -164,6 +168,19 @@ fn main() {
             if bad > 0 { exit(1) }
         }
         "grown" => { let (_, p) = load(f); print!("{}", syntax::show(&reach::grown(&p, &read_log(pos.get(2).unwrap_or_else(|| die("grown FILE LOG"))).unwrap_or_else(|e| die(&e))).unwrap_or_else(|e| die(&e)))) }
+        "why" => {
+            let rec = read_log(f).unwrap_or_else(|e| die(&e));
+            let h = rec.first().cloned().unwrap_or_else(|| die("empty recording"));
+            let (_, p) = load(h["program"].as_str().unwrap_or(""));
+            if h["by"]["program"].as_str().is_some_and(|i| i != grow::id(&syntax::show(&p))) { die("the program has changed since this was recorded") }
+            // Replaying it fills in what each step rested on, and proves the recording is whole.
+            let of = |k: &[&str]| rec.iter().filter(|e| k.contains(&e["event"].as_str().unwrap_or(""))).cloned().collect::<Vec<_>>();
+            let x = Extra { past: of(&["file", "act"]), replay: true, approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
+            let (log, _, res) = record("", &p, Model::Replay(of(&["turn"]).into()), policy(h["policy"].as_str().unwrap_or("cards")), h["plan"].clone(), PathBuf::from("."), x).unwrap_or_else(|e| die(&e));
+            if let Err(e) = res { if rec.last().is_some_and(|e| e["event"] == "end") { die(&e) } }
+            let s = why::why(&reach::grown(&p, &log).unwrap_or_else(|e| die(&e)), &log, pos.get(2).map(|s| s.as_str())).unwrap_or_else(|e| die(&e));
+            if o("json").is_some() { println!("{}", s.json) } else { print!("{}", s.text) }
+        }
         "compile" => {
             let mut n = 0; let mut seen: BTreeMap<String, BTreeMap<(String, String, String), u32>> = BTreeMap::new();
             for f in &pos[1..] {

@@ -3,7 +3,8 @@ use serde_json::{json, Value};
 use std::{collections::VecDeque, io::Write, process::{Command, Stdio}};
 
 #[derive(Clone, Debug)]
-pub struct Reply { pub tool: String, pub args: Value, pub prompt: u64, pub cached: u64, pub output: u64 }
+pub struct Reply { pub tool: String, pub args: Value, pub prompt: u64, pub cached: u64, pub output: u64,
+    /** where it came close to choosing something else */ pub forks: Value, pub ms: u64 }
 pub enum Model { Script(VecDeque<String>), Live { url: String, seed: u64 }, Replay(VecDeque<Value>),
     /// Repeat what was recorded, then carry on for real.
     Resume { past: VecDeque<Value>, url: String, seed: u64 } }
@@ -27,7 +28,7 @@ impl Model {
                     else if let Some((n, v)) = s.strip_prefix("arrive ").and_then(|r| r.split_once(": ")) { (&*format!("arrive_{n}"), json!({"value": v})) }
                     else if let Some((n, a)) = s.strip_prefix("use ").map(|r| r.split_once(' ').unwrap_or((r, "{}"))) { (n, serde_json::from_str(a).map_err(|e| format!("script: {s:?}: {e}"))?) }
                     else { ("answer", json!({"value": s})) };
-                Ok(Reply { tool: tool.into(), args, prompt: est(msgs), cached: 0, output: 0 })
+                Ok(Reply { tool: tool.into(), args, prompt: est(msgs), cached: 0, output: 0, forks: Value::Null, ms: 0 })
             }
             Model::Resume { past, url, seed } if past.is_empty() => Model::Live { url: url.clone(), seed: *seed }.turn(msgs, tools, ask, max),
             Model::Replay(q) | Model::Resume { past: q, .. } => {
@@ -35,11 +36,12 @@ impl Model {
                 let h = hash(&json!(msgs));
                 if t["request"] != json!(h) { return Err(format!("DIVERGED at ask `{ask}` (recorded as `{}`): the model would now see something different", t["ask"].as_str().unwrap_or("?"))) }
                 if t["tool"] == "!error" { return Err(t["args"]["error"].as_str().unwrap_or("").into()) }
-                Ok(Reply { tool: t["tool"].as_str().unwrap_or("").into(), args: t["args"].clone(), prompt: t["prompt"].as_u64().unwrap_or(0), cached: t["cached"].as_u64().unwrap_or(0), output: t["output"].as_u64().unwrap_or(0) })
+                Ok(Reply { tool: t["tool"].as_str().unwrap_or("").into(), args: t["args"].clone(), prompt: t["prompt"].as_u64().unwrap_or(0), cached: t["cached"].as_u64().unwrap_or(0), output: t["output"].as_u64().unwrap_or(0), forks: t["forks"].clone(), ms: t["ms"].as_u64().unwrap_or(0) })
             }
             Model::Live { url, seed } => {
                 let body = json!({"messages": msgs, "tools": tools, "tool_choice": "required", "temperature": 0, "seed": seed, "max_tokens": max,
-                    "cache_prompt": true, "chat_template_kwargs": {"enable_thinking": false}});
+                    "cache_prompt": true, "logprobs": true, "top_logprobs": 2, "chat_template_kwargs": {"enable_thinking": false}});
+                let began = std::time::Instant::now();
                 let mut c = Command::new("curl").args(["-sS", "-m", "900", "-H", "Content-Type: application/json", "--data-binary", "@-", &format!("{url}/v1/chat/completions")])
                     .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
                 c.stdin.take().unwrap().write_all(body.to_string().as_bytes()).map_err(|e| e.to_string())?;
@@ -52,8 +54,31 @@ impl Model {
                     Some(n) => (n.to_string(), serde_json::from_str(f["arguments"].as_str().unwrap_or("{}")).unwrap_or(json!({}))),
                     None => ("none".into(), json!({"text": m["content"]})),
                 };
-                Ok(Reply { tool, args, prompt: u["prompt_tokens"].as_u64().unwrap_or(0), cached: u["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0), output: u["completion_tokens"].as_u64().unwrap_or(0) })
+                let said = format!("{tool} {args}");
+                Ok(Reply { tool, args, prompt: u["prompt_tokens"].as_u64().unwrap_or(0), cached: u["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0), output: u["completion_tokens"].as_u64().unwrap_or(0), forks: forks(&v["choices"][0]["logprobs"]["content"], &said), ms: began.elapsed().as_millis() as u64 })
             }
         }
     }
+}
+
+/// The first few places where what it chose, rather than how it was spelled out, was in real doubt. Servers that do not say give none.
+fn forks(tokens: &Value, chose: &str) -> Value {
+    let core = |s: &str| s.trim_matches(|c: char| !c.is_alphanumeric()).to_string();
+    let (mut said, mut out) = (String::new(), vec![]);
+    for t in tokens.as_array().into_iter().flatten() {
+        let p = t["logprob"].as_f64().unwrap_or(0.0).exp();
+        let word = t["token"].as_str().unwrap_or("");
+        let other = t["top_logprobs"].as_array().into_iter().flatten().find(|a| a["token"] != t["token"]);
+        let real = |a: &Value| { let (x, y) = (core(word), core(a["token"].as_str().unwrap_or(""))); !x.is_empty() && !y.is_empty() && x != y && chose.contains(&x) && !word.contains('<') && !a["token"].as_str().unwrap_or("").contains('<') };
+        if let (true, Some(a), true) = (p < 0.8, other.filter(|a| real(a)), out.len() < 3) {
+            let tail: String = said.lines().last().unwrap_or("").chars().rev().take(30).collect::<Vec<_>>().into_iter().rev().collect();
+            let r = |x: f64| (x * 1000.0).round() / 1000.0;
+            out.push(json!({"after": if said.ends_with('\n') { String::new() } else { tail }, "took": word, "p": r(p), "or": a["token"], "or_p": r(a["logprob"].as_f64().unwrap_or(0.0).exp())}));
+        }
+        said += word;
+    }
+    if out.is_empty() { Value::Null } else { json!(out) }
+}
+pub fn name(url: &str) -> String {
+    Command::new("curl").args(["-sS", "-m", "5", &format!("{url}/v1/models")]).output().ok().and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok()).and_then(|v| v["data"][0]["id"].as_str().map(String::from)).unwrap_or("unknown".into())
 }

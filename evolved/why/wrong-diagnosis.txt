@@ -1,0 +1,20 @@
+How done was reached, from the recording alone
+
+done
+  became true after turn 5, because
+    contains(r.report, "all passed")   [r.report v2]
+r.report v2 changed
+  turn 5: fix {"old":"return text.split(\" \")[:-1]","new":"return text.split(\" \")"}
+  having: fault v1 (reached before acting), r.source v1 (opened from line 1)
+  looked up on turn 3
+fault = "title"
+  turn 2: claimed, and accepted because
+    contains(r.source, "def {fault}(")   [r.source v1]
+  also in view: r.report v1 (shown)
+  looked up on turn 1
+  nearly chose: "words" (29%) instead of "title" (59%)
+
+On the path: turn 1, 2, 3, 5. Nothing above rests on the other 1.
+  turn 4: search r.report v1
+
+This shows what each step rested on. It does not show why the model preferred it.
