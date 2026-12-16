@@ -39,4 +39,6 @@ r = {"log": "/nowhere", "result": "wrong", "bad": ["Ash & Co"], "book": d}; asse
 # An author is told how close printed balances are, and never what they should be.
 flat = want.replace(";", "\n"); assert "All right" in e.warmer(d, flat) and e.warmer(d, "nothing yet") == "" and want not in e.files(d)
 near = __import__("re").sub(r"\d\.\d\d", "9.99" if "9.99" not in want else "8.88", flat, count=1); told = e.warmer(d, near); assert "Wrong for" in told and not __import__("re").search(r"\d+\.\d\d", told)
+# One mistake does not cost an author the edits that work, in whatever order they come.
+some = [W("b", "import words\ndef b(): return words.a() + 1"), W("c", "def c(x): return int(x)", ["no"]), W("a", "def a(): return 1")]; assert [x["name"] for x in e.working(e.BASE, some, "tacit", d)] == ["a", "b"] and e.working(e.BASE, "nonsense", "tacit", d) == []
 print("all checks passed")

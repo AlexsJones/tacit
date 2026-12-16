@@ -156,6 +156,15 @@ def change(L, edits, arm, d=None):
         if x["gives"] == "None": raise ValueError(f"`{x['name']}` gave back None on its example. It must return its value, and not print it")
         x["gives"] = x["gives"] if len(x["gives"]) <= 240 else x["gives"][:240] + " ..."
     return L
+def working(L, edits, arm, d):
+    """The edits that can be used, each on top of the ones before it. One mistake should not cost an author everything else."""
+    ok = []
+    for _ in range(2):   # a word may use one that comes after it
+        for e in edits if isinstance(edits, list) else []:
+            if any(e is o for o in ok): continue
+            try: change(L, ok + [e], arm, d); ok.append(e)
+            except (ValueError, TypeError, AttributeError): pass
+    return ok
 def lang(node): return get(f"{OUT}/nodes/{node}.json")["language"]
 def program(node):
     f = f"{OUT}/nodes/{node}.tac"
@@ -217,7 +226,7 @@ Fresh agents, who remember nothing, will read your notes and work on books that 
 Follow the rules of the job, and not only the cases in front of you. Look at what went wrong before you decide, and try any code on the real books with `try` before you send it.'''}
 EDIT = {"tacit": {"type": "object", "properties": {"op": {"type": "string", "enum": ["word", "waypoint", "remove"], "description": "word or waypoint: add it, or replace the one with that name. remove: take it out"}, "name": {"type": "string"},
     "says": {"type": "string", "description": "word: what it does, for an agent deciding whether to use it"}, "code": {"type": "string", "description": "word: Python that defines a function with the word's own name, with any imports and helpers it needs. It returns its value"},
-    "example": {"type": "array", "items": {"type": "string"}, "description": "word: values to call it with, as text, one for each it takes. It is run, and agents are shown what it really gave back"},
+    "example": {"type": "array", "items": {"type": "string"}, "description": "word: values to call it with, as text, one for each it takes. Needed whenever the function takes anything. It is run, and agents are shown what it really gave back"},
     "ask": {"type": "string", "description": "waypoint: what has to be settled here"}, "after": {"type": "array", "items": {"type": "string"}, "description": "waypoint: waypoints that come first"},
     "checks": {"type": "array", "items": {"type": "string"}, "description": "waypoint: Tacit checks on the answer. Usually leave this out. The answer must then have been printed by Python or a word"}, "because": {"type": "string", "description": "what you saw that calls for this"}}, "required": ["op", "name", "because"]},
   "notes": {"type": "object", "properties": {"op": {"type": "string", "enum": ["notes"]}, "text": {"type": "string", "description": "the complete new notes"}, "because": {"type": "string", "description": "what you saw that calls for this"}}, "required": ["op", "text", "because"]}}
@@ -251,12 +260,12 @@ def author(node, parent, runs, arm, past):
     see = r.sample(bad, min(2, len(bad))) + r.sample(good, min(1 if bad else 2, len(good))); at = {os.path.basename(x["book"]): x["book"] for x in see}
     now = (L["notes"] or "(none yet)") if arm == "notes" else json.dumps({"waypoints": L["points"], "words": L["words"]}, indent=1, ensure_ascii=False)
     tried = "".join(f"- {h}\n" for h in past[-8:])
-    ask = f"THE JOB\n{RULES}\n\nTHE {'NOTES' if arm == 'notes' else 'LANGUAGE'} NOW\n{now}\n\nHOW FRESH AGENTS DID WITH IT, on {len(runs)} sets of books: {sum(x['result'] == 'right' for x in runs)} completely right, {sum(x['result'] == 'wrong' for x in runs)} wrong, {sum(x['result'] == 'stopped' for x in runs)} out of steps (the limit is {STEPS}). They used {sum(x['turns'] for x in runs) / max(1, len(runs)):.0f} steps on average.\n" + (f"\nCHANGES MADE BEFORE, AND WHAT THEY DID\n{tried}" if tried else "") + "\nSOME OF THOSE RUNS\n\n" + "\n\n".join(story(x) for x in see) + "\n\nTHE FILES THEY WORKED ON\n\n" + "\n\n".join(f"BOOKS {b}\n{files(d)}" for b, d in at.items()) + f"\n\nFind out what stops agents from being right more often, and change that. Your job is to leave something behind that helps the next agent, and not to do these books yourself. One {'piece of advice' if arm == 'notes' else 'word or waypoint'} that settles one thing agents get wrong is worth sending. When code you `try` prints every customer's balance, you are told which are right. You have {AUTHOR} steps, and the last 3 are only for sending. `send` your edits when you are ready: one to four edits, each with a reason."
+    ask = f"THE JOB\n{RULES}\n\nTHE {'NOTES' if arm == 'notes' else 'LANGUAGE'} NOW\n{now}\n\nHOW FRESH AGENTS DID WITH IT, on {len(runs)} sets of books: {sum(x['result'] == 'right' for x in runs)} completely right, {sum(x['result'] == 'wrong' for x in runs)} wrong, {sum(x['result'] == 'stopped' for x in runs)} out of steps (the limit is {STEPS}). They used {sum(x['turns'] for x in runs) / max(1, len(runs)):.0f} steps on average.\n" + (f"\nCHANGES MADE BEFORE, AND WHAT THEY DID\n{tried}" if tried else "") + "\nSOME OF THOSE RUNS\n\n" + "\n\n".join(story(x) for x in see) + "\n\nTHE FILES THEY WORKED ON\n\n" + "\n\n".join(f"BOOKS {b}\n{files(d)}" for b, d in at.items()) + f"\n\nFind out what stops agents from being right more often, and change that. Your job is to leave something behind that helps the next agent, and not to do these books yourself. One {'piece of advice' if arm == 'notes' else 'word or waypoint'} that settles one thing agents get wrong is worth sending. When code you `try` prints every customer's balance, you are told which are right. You have {AUTHOR} steps, and the last 5 are only for sending. `send` your edits when you are ready: one to four edits, each with a reason."
     tools = [{"type": "function", "function": {"name": "try", "description": "Run Python in the folder of one of the sets of books above, with the current words. Print what you want to see.", "parameters": {"type": "object", "properties": {"books": {"type": "string", "enum": list(at)}, "code": {"type": "string"}}, "required": ["books", "code"]}}},
              {"type": "function", "function": {"name": "send", "description": "Make your edits. If they do not compile you are told why, and can send again.", "parameters": {"type": "object", "properties": {"edits": {"type": "array", "items": EDIT[arm]}}, "required": ["edits"]}}}]
-    msgs = [{"role": "system", "content": ABOUT[arm]}, {"role": "user", "content": ask}]; tokens = 0; kid = None; why = "ran out of steps"
+    msgs = [{"role": "system", "content": ABOUT[arm]}, {"role": "user", "content": ask}]; tokens = 0; kid = sent = None; why = "ran out of steps"
     for step in range(AUTHOR):
-        last = step >= AUTHOR - 3
+        last = step >= AUTHOR - 5
         try: d = talk(msgs, tools[1:] if last else tools)
         except Exception as e: d = {"error": type(e).__name__}
         if d.get("error"): say("!! author", node, str(d["error"])[:200]); return None   # not saved, so it is tried again next time
@@ -267,7 +276,7 @@ def author(node, parent, runs, arm, past):
         except ValueError: a = {}
         if c["function"]["name"] == "send":
             try:
-                edits = a.get("edits"); edits = json.loads(edits) if isinstance(edits, str) else edits
+                edits = a.get("edits"); edits = json.loads(edits) if isinstance(edits, str) else edits; sent = edits or sent
                 kid = change(L, edits, arm, next(iter(at.values())))
                 if show(kid) == show(L): raise ValueError("that changes nothing")
                 why = ""; msgs.append({"role": "tool", "tool_call_id": c["id"], "content": "accepted"}); break
@@ -275,7 +284,10 @@ def author(node, parent, runs, arm, past):
         elif last: back = "There are no more tries. `send` the edits that help most. One word or one piece of advice that works is enough."
         else:
             d = at.get(str(a.get("books")), next(iter(at.values()))); p = tacit("call", program(parent), "python", str(a.get("code") or ""), "--data", d); back = clip((p.stdout + p.stderr).strip() or "(it printed nothing)", 5000) + warmer(d, p.stdout)
-        msgs.append({"role": "tool", "tool_call_id": c["id"], "content": back + (f"\n\n{AUTHOR - 1 - step} steps left." + (" From now on you can only `send`." if step >= AUTHOR - 4 else "") if step >= AUTHOR // 2 else "")})
+        msgs.append({"role": "tool", "tool_call_id": c["id"], "content": back + (f"\n\n{AUTHOR - 1 - step} steps left." + (" From now on you can only `send`." if step >= AUTHOR - 6 else "") if step >= AUTHOR // 2 else "")})
+    if not kid and sent:
+        edits = working(L, sent, arm, next(iter(at.values())))
+        if edits and show(now := change(L, edits, arm, next(iter(at.values())))) != show(L): kid, why = now, f"{len(sent) - len(edits)} of {len(sent)} edits did not work and were left out"
     put(f, json.dumps({"node": node, "parent": parent, "edits": edits if kid else [], "language": kid, "why not": why, "tokens": tokens}, indent=1, ensure_ascii=False)); put(f[:-5] + ".author.json", json.dumps(msgs, indent=1, ensure_ascii=False))
     return node if kid else None
 

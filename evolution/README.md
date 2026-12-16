@@ -10,7 +10,7 @@ It needs Rust, Python 3.11, curl and bubblewrap on Linux. The server must speak 
 
 ## How it works
 1. **Baseline template.** One waypoint, the goal, and no words. People own the goal, its check and the right answers. No agent can change them, and none is shown the answers.
-2. **Agents change the language.** An author sees how fresh agents did with a version, and which balances were wrong. It can try code, and is told how many balances that code got right, but never the answers. Then it adds, changes or removes waypoints and words, with a reason for each. A word is a Python function. Each new one is run on an example, and agents are shown what it really gave back. It has 20 steps (`AUTHOR=20`), and the last 3 are only for sending.
+2. **Agents change the language.** An author sees how fresh agents did with a version, and which balances were wrong. It can try code, and is told how many balances that code got right, but never the answers. Then it adds, changes or removes waypoints and words, with a reason for each. A word is a Python function. Each new one is run on an example, and agents are shown what it really gave back. It has 20 steps (`AUTHOR=20`), and the last 5 are only for sending. If some of its edits still do not work, the ones that do are kept.
 3. **Good versions fork.** The better a version did, the more authors start from it.
 4. **The outcome decides.** Fresh agents use every version on new books. Right means every balance matches. The worse half drops out after each round.
 5. **The delta.** Each thing the winner has that the baseline does not is taken out, and is also tried alone in the baseline. That shows which changes mattered.
