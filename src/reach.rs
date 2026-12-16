@@ -149,6 +149,7 @@ impl<'a> Rt<'a> {
             else if r.tool == "start" && self.planning { break }
             else if r.tool == "search" || r.tool == "open" { self.read(&r.tool, &r.args, goal, false) }
             else { format!("There is no tool {:?} here. Use one of: {}", r.tool, offered.as_array().unwrap().iter().filter_map(|x| x["function"]["name"].as_str()).collect::<Vec<_>>().join(", ")) };
+            let reply = if self.kernel >= 5 && !self.planning { format!("{reply}\n\n[{} steps left]", (within - step).saturating_sub(1)) } else { reply };
             let id = self.msgs.last().unwrap()["tool_calls"][0]["id"].clone();
             self.msgs.push(json!({"role": "tool", "tool_call_id": id, "content": reply}));
         }
@@ -181,6 +182,53 @@ impl<'a> Rt<'a> {
         if state { let mut all = true; for c in &checks { all &= self.eval(&c.expr).is_ok_and(|v| v.0 == Val::B(true)) } if all { return Err("that is already true, so reaching it would prove nothing".into()) } }
         self.log.push(json!({"event": "graft", "goal": goal, "name": name, "before": before, "waypoint": src}));
         Ok(next)
+    }
+    /// The first version has to run before anyone is asked for a second. The second author may run their own script and mend it if it
+    /// crashes, and still never sees the first one, what it printed, or what was expected. Then the two are compared.
+    #[allow(clippy::too_many_arguments)]
+    fn two_authors(&mut self, goal: &str, a: &Value, name: String, says: String, takes: Vec<String>, code: String, examples: Vec<(Vec<String>, Option<String>)>, others: Vec<Tool>, ask: String) -> Result<Result<String, String>, String> {
+        let t = Tool { name: name.clone(), params: takes.iter().map(|t| (t.clone(), Ty::Text)).collect(), says, changes: vec![], approval: false, body: Body::Python(code), twin: None, line: 0 };
+        let all = std::mem::replace(&mut self.world.words, others);
+        let r = self.write_twice(goal, t, &takes, &examples, ask);
+        self.world.words = all;
+        Ok(match r? { Ok(t) => Ok(self.add(goal, a, t, examples.len())), Err(e) => Err(e) })
+    }
+    fn write_twice(&mut self, goal: &str, t: Tool, takes: &[String], examples: &[(Vec<String>, Option<String>)], ask: String) -> Result<Result<Tool, String>, String> {
+        macro_rules! no { ($($x:tt)*) => { return Ok(Err(format!($($x)*))) } }
+        let first = match self.each(&t, takes, examples)? { Ok(o) => o, Err((g, e)) => no!("your code failed when given {g:?}:\n{e}") };
+        let write = json!([{"type": "function", "function": {"name": "write_code", "description": "The complete script.", "parameters": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}}}]);
+        let kept = std::mem::replace(&mut self.msgs, vec![json!({"role": "system", "content": SECOND}), json!({"role": "user", "content": ask})]);
+        let mut done = Err(String::new());
+        for _ in 0..3 {
+            let r = match self.turn(&write, &format!("{goal}: a second version of {}", t.name), 2000) { Ok(r) => r, Err(e) => { self.msgs = kept; return Err(e) } };
+            let code = r.args["code"].as_str().unwrap_or("").trim_matches('\n').to_string();
+            let two = Tool { body: Body::Python(code.clone()), ..t.clone() };
+            let said = if code.trim().is_empty() { Err((vec![], "there was no code".to_string())) } else { match self.each(&two, takes, examples) { Ok(x) => x, Err(e) => { self.msgs = kept; return Err(e) } } };
+            match said {
+                Ok(o) => { done = Ok((code, o)); break }
+                Err((g, e)) => { let id = self.msgs.last().unwrap()["tool_calls"][0]["id"].clone(); self.msgs.push(json!({"role": "tool", "tool_call_id": id, "content": format!("Your script failed when given {g:?}:\n{e}\nCorrect it and send the complete script again.")})); done = Err(e) }
+            }
+        }
+        self.msgs = kept;
+        let (twin, second) = match done { Ok(x) => x, Err(e) => no!("someone else tried three times to write this from `says` alone, and their script kept failing. Say more exactly what it is given and what it prints. Their last error:\n{e}") };
+        for (((given, prints), x), y) in examples.iter().zip(&first).zip(&second) {
+            if x != y { no!("given {given:?}, your version printed\n{}\nand a version written from `says` alone, without seeing yours, printed\n{}\nThe two versions do not agree. Go back to the rules and the data to see which is right, then correct your code or say more exactly what it should print", clip(x, 700), clip(y, 700)) }
+            if x.is_empty() { no!("given {given:?}, both versions print nothing") }
+            if let Some(p) = prints.as_ref().filter(|p| x != *p) { no!("given {given:?}, both versions print {:?}, but you were sure it should print {p:?}. Either `says` is not what you meant, or you were wrong. Leave `prints` out where you do not know", clip(x, 300)) }
+        }
+        Ok(Ok(Tool { twin: Some(twin), ..t }))
+    }
+    /// What one version prints for every example, or where it fails. The end of an error says what went wrong.
+    #[allow(clippy::type_complexity)]
+    fn each(&mut self, t: &Tool, takes: &[String], examples: &[(Vec<String>, Option<String>)]) -> Result<Result<Vec<String>, (Vec<String>, String)>, String> {
+        let mut out = vec![];
+        for (given, _) in examples {
+            let d = self.world.act(t, &takes.iter().cloned().zip(given.iter().cloned()).collect(), false)?;
+            self.log.push(d.event);
+            if !d.ok { let n = d.output.chars().count(); return Ok(Err((given.clone(), d.output.chars().skip(n.saturating_sub(500)).collect()))) }
+            out.push(d.output.trim().to_string());
+        }
+        Ok(Ok(out))
     }
     fn try_out(&mut self, t: &Tool, takes: &[String], examples: &[(Vec<String>, Option<String>)]) -> Result<Result<(), String>, String> {
         macro_rules! no { ($($x:tt)*) => { return Ok(Err(format!($($x)*))) } }
@@ -221,25 +269,31 @@ impl<'a> Rt<'a> {
         let more = if self.kernel < 5 { String::new() } else {
             let why = self.aim.clone();
             let list: String = others.iter().map(|t| format!("- words.{}({}): {}\n", t.name, t.params.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join(", "), t.says)).collect();
-            format!("\nIt is part of a bigger job, described here so that you follow the real rule and not just the examples:\n{why}\n{}", if list.is_empty() { String::new() } else { format!("\nYou may use these existing words. `import words`, and each call returns what the word prints, as text:\n{list}") })
+            format!("Background, so that you follow the real rules and not just the examples. This is the whole job, done by many scripts together:\n{why}\n{}", if list.is_empty() { String::new() } else { format!("\nYou may use these existing words. `import words`, and each call returns what the word prints, as text:\n{list}") })
         };
-        let ask = format!("Write a Python script that does exactly this:\n{says}\n{more}\nIt is called with: {}\nCalls it must handle: {}\n{files}", if takes.is_empty() { "nothing".into() } else { takes.iter().enumerate().map(|(i, t)| format!("sys.argv[{}] = {t}", i + 1)).collect::<Vec<_>>().join(", ") }, examples.iter().map(|e| json!(e.0).to_string()).collect::<Vec<_>>().join("  "));
+        let calls = format!("It is called with: {}\nCalls it must handle: {}\n{files}", if takes.is_empty() { "nothing".into() } else { takes.iter().enumerate().map(|(i, t)| format!("sys.argv[{}] = {t}", i + 1)).collect::<Vec<_>>().join(", ") }, examples.iter().map(|e| json!(e.0).to_string()).collect::<Vec<_>>().join("  "));
+        // The job itself comes last, or the bigger one it belongs to gets written instead.
+        let ask = if self.kernel < 5 { format!("Write a Python script that does exactly this:\n{says}\n\n{calls}") } else { format!("{}\n\nYour script is only this one small part. Write nothing else of the bigger job:\n{says}\n\n{calls}", more.trim()) };
+        if self.kernel >= 5 { return self.two_authors(goal, a, name, says, takes, code, examples, others, ask) }
         let kept = std::mem::replace(&mut self.msgs, vec![json!({"role": "system", "content": SECOND}), json!({"role": "user", "content": ask})]);
         let write = json!([{"type": "function", "function": {"name": "write_code", "description": "The complete script.", "parameters": {"type": "object", "properties": {"code": {"type": "string"}}, "required": ["code"]}}}]);
         let r = self.turn(&write, &format!("{goal}: a second version of {name}"), 2000);
         self.msgs = kept;
         let twin = r?.args["code"].as_str().unwrap_or("").trim_matches('\n').to_string();
         if twin.trim().is_empty() { no!("no second version could be written from what `says` explains. Say it more clearly") }
-        let all = if self.kernel >= 5 { std::mem::replace(&mut self.world.words, others) } else { vec![] };
         let t = Tool { name: name.clone(), params: takes.iter().map(|t| (t.clone(), Ty::Text)).collect(), says, changes: vec![], approval: false, body: Body::Python(code), twin: Some(twin), line: 0 };
-        if let Err(why) = self.try_out(&t, &takes, &examples)? { if self.kernel >= 5 { self.world.words = all } return Ok(Err(why)) }
-        self.log.push(json!({"event": "coin", "goal": goal, "name": name, "tool": show_tool(&t), "examples": a["examples"], "because": text("because")}));
+        if let Err(why) = self.try_out(&t, &takes, &examples)? { return Ok(Err(why)) }
+        Ok(Ok(self.add(goal, a, t, examples.len())))
+    }
+    fn add(&mut self, goal: &str, a: &Value, t: Tool, tries: usize) -> String {
+        let name = t.name.clone();
+        self.log.push(json!({"event": "coin", "goal": goal, "name": name, "tool": show_tool(&t), "examples": a["examples"], "because": a["because"].as_str().unwrap_or("").trim()}));
         let better = self.tools.iter().any(|t| t.name == name);
         if better { self.forget(&name, "its word was replaced"); self.tools.retain(|t| t.name != name); self.coined.retain(|c| *c != name) }
         if self.kernel >= 5 { self.world.words.push(t.clone()) }
         self.tools.push(t);
         self.coined.push(name.clone());
-        Ok(Ok(format!("`{name}` is now part of the language. You can call it from any waypoint. A second version, written separately, agrees with it on the calls you gave{}. Both will be run every time, and if they ever differ, it is removed.", if examples.len() == 1 { String::new() } else { format!(" ({})", examples.len()) })))
+        format!("`{name}` is now part of the language. You can call it from any waypoint. A second version, written separately, agrees with it on the calls you gave{}. Both will be run every time, and if they ever differ, it is removed.", if tries == 1 { String::new() } else { format!(" ({})", tries) })
     }
     /// What is reached, what is open, and what would count.
     fn signpost(&mut self, points: &[Point], t: &Trip, goal: &str) -> Result<String, String> {
@@ -268,7 +322,10 @@ impl<'a> Rt<'a> {
             v.push(f(&format!("arrive_{}", p.name), &d, json!({"value": schema(p.ty.as_ref().unwrap())}), json!(["value"])));
         }
         for t in self.tools.iter().filter(|t| usable.contains(&t.name)) {
-            v.push(f(&t.name, &t.says, Value::Object(t.params.iter().map(|(n, ty)| (n.clone(), schema(ty))).collect()), json!(t.params.iter().map(|p| &p.0).collect::<Vec<_>>())));
+            // Only once there are words, and only to code that can use them.
+            let words: Vec<String> = if t.twin.is_none() && matches!(t.body, Body::Python(_)) { self.world.words.iter().map(|w| format!("words.{}({})", w.name, w.params.iter().map(|p| p.0.as_str()).collect::<Vec<_>>().join(", "))).collect() } else { vec![] };
+            let says = if words.is_empty() { t.says.clone() } else { format!("{} Python can use the words of this language: `import words`, and each call returns what the word prints, as text. There are: {}.", t.says, words.join(", ")) };
+            v.push(f(&t.name, &says, Value::Object(t.params.iter().map(|(n, ty)| (n.clone(), schema(ty))).collect()), json!(t.params.iter().map(|p| &p.0).collect::<Vec<_>>())));
         }
         v.push(f("search", "Find lines of a named value containing some text. Separate alternatives with |.", json!({"name": {"type": "string"}, "pattern": {"type": "string"}}), json!(["name", "pattern"])));
         v.push(f("open", "Show 80 lines of a named value.", json!({"name": {"type": "string"}, "line": {"type": "integer", "description": "first line to show"}}), json!(["name"])));
@@ -787,5 +844,18 @@ mod words {
         let p = parse(P).unwrap(); let (_, r, _) = record("p", &p, Model::Script([q, idle(12)].concat().into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap();
         let told: Vec<String> = r.shown.windows(2).filter(|w| w[0]["content"].as_str().unwrap_or("").starts_with("You write one small Python script")).map(|w| w[1]["content"].as_str().unwrap().to_string()).collect();
         let last = told.last().unwrap(); assert!(last.contains("Total of b.csv?") && last.contains("words.amount(text): Turns an amount") && !last.contains("int(words") && !last.contains("1002"), "{last}");
+    }
+    #[test]
+    fn the_second_author_may_mend_a_crash_but_learns_nothing_about_the_first() {
+        let crash = "import sys\nprint(undefined)";
+        let mut q = vec![coin("total", CAREFUL, good()), second(crash), second(CAREFUL)];
+        q.extend(s(&["use total {\"path\": \"a.csv\"}", "arrive first: 15", "use total {\"path\": \"b.csv\"}", "arrive second: 1002"]));
+        let (ok, out, log) = run(P, &q); assert!(ok && out.iter().all(|o| o.1), "{out:?} {}", why(&log));
+        let p = parse(P).unwrap(); let (_, r, _) = record("p", &p, Model::Script(q.into()), Policy::Cards, Value::Null, data(), x(vec![], false)).unwrap();
+        let told = r.shown.iter().filter_map(|m| m["content"].as_str()).find(|c| c.contains("Correct it and send")).unwrap().to_string();
+        assert!(told.contains("undefined") && !told.contains("1002") && !told.contains("DictReader"), "{told}");
+        // Three crashes and the word is turned away. A first version that does not run is turned away before anyone else is asked.
+        let (_, _, log) = run(P, &[vec![coin("total", CAREFUL, good()), second(crash), second(crash), second(crash)], idle(12)].concat()); assert!(why(&log).contains("three times")); assert_eq!(has(&log, "coin"), 0);
+        let (_, _, log) = run(P, &[vec![coin("total", crash, good())], idle(12)].concat()); assert!(why(&log).contains("your code failed")); assert!(!log.iter().any(|e| e["tool"] == "write_code"));
     }
 }

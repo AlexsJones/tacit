@@ -9,7 +9,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         q = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         # Only what the service understands. Temperature and choice of tool are kept; local-only settings are dropped.
-        body = {"model": model, "messages": q["messages"], "tools": q["tools"], "tool_choice": "required", "temperature": q["temperature"], "max_tokens": max(q["max_tokens"], 4000), "thinking": {"type": "disabled"}}
+        body = {"model": model, "messages": q["messages"], "tools": q["tools"], "tool_choice": "required", "temperature": q["temperature"], "max_tokens": max(q["max_tokens"], 8000), "thinking": {"type": "disabled"}}
         for i in range(5):
             try:
                 r = urllib.request.Request("https://api.deepseek.com/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + key})
