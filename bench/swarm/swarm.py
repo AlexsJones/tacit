@@ -11,9 +11,14 @@ exec(compile(sys.argv[1], "code", "exec"))
 """
 '''
 FILES = "".join(f'    {n}: Text = file("{f}")\n' for n, f in (("period", "period.txt"), ("customers", "customers.csv"), ("invoices", "invoices.csv"), ("credits", "credits.csv"), ("bank", "bank.csv"), ("rates", "rates.csv")))
-PEEK = LOOK.replace("tool python(", "tool look(").replace('"Run Python to explore and calculate. It can read the files but not change them. Print what you want to see."', '"Run Python to see what your words really give, or to find a mistake. `import words` gives you your words. Print what you want to see. It is for looking only: an answer has to come from a word."')
+PEEK = '''tool trace(code: Text) "Run Python that calls your words on the real files, and prints the half-way results: which rows matched, which did not, and what each gave. Start with `import words`. It is for finding mistakes in words: an answer has to come from a word." = python """
+import sys
+if "words." not in sys.argv[1]: sys.exit("This only runs code that calls your words. The files are already shown to you in full. If you have no word yet, make one with `coin`.")
+exec(compile(sys.argv[1], "code", "exec"))
+"""
+'''
 GROW = PEEK + 'context Books {\n' + FILES + '    note: Text = file("note.txt")\n}\nagent solve(b: Books) {\n    reach balances within 30 coins 10 {\n        waypoint balances: Text """' + RULES + '''
-You are also growing a language that other workers will use, on books that may be messy in ways these are not. So your words must follow the rules above, not only the data in front of you. You can see every file already, so start making words at once: a word can be improved later, but a run that ends without words leaves nothing behind. Make small words that each do one job and build on them. Before you trust a word, look at what it gives on the real files: a word can run without an error and still miss everything. The last word must be called month_end, take nothing, and print the whole answer.""" requires printed("month_end", balances)
+You are also growing a language that other workers will use, on books that may be messy in ways these are not. So your words must follow the rules above, not only the data in front of you. You can see every file already, so start making words at once: a word can be improved later, but a run that ends without words leaves nothing behind. Make small words that each do one job and build on them. A word can run without an error and still miss everything, so once you have words, trace what they give on the real files. The last word must be called month_end, take nothing, and print the whole answer.""" requires printed("month_end", balances)
     }
 }
 '''
@@ -22,7 +27,7 @@ PLAIN = LOOK + 'context Books {\n' + FILES + '}\nagent solve(b: Books) {\n    re
 }
 '''
 # Until a word called month_end exists, a check cannot name it. "word" accepts any word, and the runner insists on the name.
-GROW = GROW.replace('requires printed("month_end", balances)', 'using look requires printed("word", balances)')
+GROW = GROW.replace('requires printed("month_end", balances)', 'using trace requires printed("word", balances)')
 def put(f, s): os.makedirs(os.path.dirname(f), exist_ok=True); open(f + ".new", "w").write(s); os.replace(f + ".new", f)
 def tacit(*a, **k): return subprocess.run([T, *a], capture_output=True, text=True, **k)
 def events(f): return [json.loads(l) for l in open(f)] if os.path.exists(f) else []
@@ -73,7 +78,7 @@ def worker(name, jobs):
             if not undone: lang, best = new, score
             got = answer(f"{base}.jsonl"); res = mark(got, want)
             if res == "right" and mark(month_end(new, data), want) != "right": res = "right, but not by month_end"; note = "The total was right, but it must come from a word called month_end that takes nothing.\n"
-            elif res == "wrong": bad = [c for c, v in wants[d].items() if read(got).get(c) != v]; note = f"Your last answer for these same books was wrong:\n{got}\nThese balances are wrong: {'; '.join(bad)}. Trace one of them with `look`, row by row, find which word does not follow the rules, and add a better version under the same name.\n"
+            elif res == "wrong": bad = [c for c, v in wants[d].items() if read(got).get(c) != v]; note = f"Your last answer for these same books was wrong:\n{got}\nThese balances are wrong: {'; '.join(bad)}. Use `trace` to follow one of them row by row, find which word does not follow the rules, and add a better version under the same name.\n"
             elif res == "stopped": note = "You ran out of steps on these same books before giving an answer. Your words are still here.\n"
             rows.append((os.path.basename(d), go, res, score, undone)); e = events(f"{base}.jsonl")
             # A whole answer that was turned away is worth keeping as a draft. Otherwise it dies with the conversation.

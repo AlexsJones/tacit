@@ -22,7 +22,18 @@ One worker started with no words and one job: work out what each customer of a s
 - **74** no answer, because its two versions differed
 - **0** wrong
 It answered just over half the time. The rest of the time it stopped, and did not guess.
-*This is one worker on one kind of task. Others in the same practice got no total right. Two versions can also share a mistake, as you will see further down.*
+
+**Then we compared it with a second worker's language.**
+A second worker, starting from the same place, grew a different language. On the same 160 sets it gave more right answers, but also wrong ones:
+- **96** right
+- **32** no answer
+- **32** wrong. Its two versions had made the same mistake, so they agreed.
+
+**Not one of those 32 wrong answers was confirmed by the first worker.** Where both workers gave the same answer, all 77 were right. That is why we compare languages, and do not trust one that only agrees with itself.
+
+*These are two workers on one kind of made-up task. A third worker in the same practice got no total right.*
+
+(For the picture: the 160 sets, as first worker / second worker: right and right 77, no answer and no answer 28, no answer and wrong 27, no answer and right 19, right and wrong 5, right and no answer 4. This is in `src/specimen.json` under `two_workers`. Someone should be able to see that wrong answers never line up.)
 
 ## 3. The swarm  (label: Vision. Not tested yet)
 **One source, many ways to grow**

@@ -255,5 +255,49 @@
   "refused, because the two versions differed": 74,
   "wrong": 0,
   "calls to a model": 0
+ },
+ "two_workers": {
+  "first": {
+   "right": 86,
+   "no answer": 74,
+   "wrong": 0
+  },
+  "second": {
+   "right": 96,
+   "no answer": 32,
+   "wrong": 32
+  },
+  "both": [
+   [
+    "right",
+    "right",
+    77
+   ],
+   [
+    "no answer",
+    "no answer",
+    28
+   ],
+   [
+    "no answer",
+    "wrong",
+    27
+   ],
+   [
+    "no answer",
+    "right",
+    19
+   ],
+   [
+    "right",
+    "wrong",
+    5
+   ],
+   [
+    "right",
+    "no answer",
+    4
+   ]
+  ]
  }
 }

@@ -30,15 +30,28 @@ const highlight = (code) => code.split('\n').map((line) => {
   }).join('');
 }).join('\n');
 
-// the twelve principles, from the site source, without their symbols
-const tpl = readFileSync(join(site, 'src', 'template.html'), 'utf8');
-const block = tpl.split('Twelve load-bearing principles</h2>')[1].split('</ol>')[0];
-const laws = [...block.matchAll(/<li>\{\{g:\w+\}\}<div><h3>(.*?)<\/h3><p>(.*?)<\/p><p class="without">(.*?)<\/p><p class="today">(.*?)<\/p><\/div><\/li>/g)];
-if (laws.length !== 12) throw new Error('expected 12 principles, found ' + laws.length);
-const statusClass = (t) => /^Holds in the prototype$|^Holds, even/.test(t) ? 'holds' : /^Measured/.test(t) ? 'meas' : 'mixed';
-const principles = laws.map((m, i) => `    <li><span class="no" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span><h3>${m[1]}</h3><p>${m[2]}</p><p class="without">${m[3]}</p><p class="today ${statusClass(m[4])}">${m[4]}</p></li>`).join('\n');
+// the ten principles, from ../PRINCIPLES.md
+const md = readFileSync(join(here, '..', 'PRINCIPLES.md'), 'utf8');
+const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+const groups = md.split(/^## /m).slice(1).map((g) => {
+  const [title, ...rest] = g.split('\n');
+  const items = rest.filter((l) => /^\d+\. /.test(l)).map((l) => {
+    const m = l.match(/^(\d+)\. \*\*(.+?)\*\* (.+?) \*(Without it, .+?)\* (.+)$/);
+    if (!m) throw new Error('principle did not parse: ' + l);
+    return { n: m[1], title: m[2], text: m[3], without: m[4], status: m[5] };
+  });
+  return { title: title.trim(), items };
+});
+const lawCount = groups.reduce((n, g) => n + g.items.length, 0);
+if (lawCount !== 10) throw new Error('expected 10 principles, found ' + lawCount);
+const statusClass = (t) => /^Holds in the prototype$/.test(t) ? 'holds' : /^Holds/.test(t) ? 'holds part' : /^Measured/.test(t) ? 'meas' : 'new';
+const principles = groups.map((g) => `  <div class="law-group"><h3 class="group">${inline(g.title)}</h3>\n  <ol class="laws" start="${g.items[0].n}">\n` + g.items.map((it) =>
+  `    <li><details open><summary><span class="no" aria-hidden="true">${it.n.padStart(2, '0')}</span><span class="lt">${inline(it.title)}</span><span class="today ${statusClass(it.status)}">${inline(it.status)}</span></summary><p>${inline(it.text)}</p><p class="without">${inline(it.without)}</p></details></li>`).join('\n') + '\n  </ol></div>').join('\n');
 
-const js = ['sim.js', 'cpu.js', 'main.js'].map((f) => readFileSync(src(f), 'utf8')).join('\n;\n');
+const specimen = readFileSync(src('specimen.json'), 'utf8');
+JSON.parse(specimen);
+
+const js = ['sim.js', 'cpu.js', 'word.js', 'grew.js', 'main.js'].map((f) => readFileSync(src(f), 'utf8')).join('\n;\n');
 
 let html = readFileSync(src('template.html'), 'utf8');
 html = html
@@ -46,6 +59,7 @@ html = html
   .replace('/*CSS*/', () => readFileSync(src('style.css'), 'utf8'))
   .replace('<!--PROGRAM-->', () => highlight(program))
   .replace('<!--PRINCIPLES-->', () => principles)
+  .replace('<!--SPECIMEN-->', () => specimen.replace(/</g, '\\u003c'))
   .replace('//JS', () => '(()=>{"use strict";\n' + js.replace(/<\/script/gi, '<\\/script') + '\n})();');
 if (/<!--[A-Z]+-->|\/\*FONTS\*\/|\/\*CSS\*\//.test(html)) throw new Error('unfilled placeholder');
 if (/(src|href)=["']https?:/i.test(html) || /url\(\s*['"]?https?:/i.test(html)) throw new Error('outside request found');

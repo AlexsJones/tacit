@@ -13,6 +13,6 @@ A principle is load-bearing if taking it away breaks the others. Each one says w
 
 ## Why the evolution can be believed
 7. **The language grows in small parts, each checked by itself.** Bigger words are built from smaller ones. *Without it, nothing complex can be checked or compared.* New. Being tested
-8. **Agreement counts only as far as it is independent.** Two answers from the same description can share the same mistake. *Without it, a swarm elects its shared mistake.* New. Seen in two small tests
+8. **Agreement counts only as far as it is independent.** Two answers from the same description can share the same mistake. *Without it, a swarm elects its shared mistake.* New. Seen in three small tests
 9. **Every change is exact, and has to earn its place.** Changes can be listed, undone and compared, and are kept only if they help. *Without it, self-modification is just drift.* Measured on one task
 10. **Explanations are tested, never just told.** Replay it, remove it, give it to fresh workers. *Without it, we believe whichever story sounds best.* Works on one example. Not yet tested on a swarm
