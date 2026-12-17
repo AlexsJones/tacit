@@ -117,7 +117,7 @@ impl World {
             (items.iter().zip(&w).map(|(x, w)| (x.0, x.1, (w + chance * x.3 / (1.0 + x.3)) / (sum + chance))).collect(), sum / (sum + chance) >= 0.9)
         };
         // How often each amount happens is learnt from all balances together, also from those that can be read in several ways. An amount that nobody needs sinks to next to nothing.
-        let mut often = vec![0.04; amounts.len()]; let mut out = vec![]; const ROUNDS: usize = 8; for round in 0..ROUNDS {
+        /* with many amounts each starts lower, so that a balance is not expected to have dozens of them */ let mut often = vec![(1.6 / amounts.len().max(1) as f64).min(0.04); amounts.len()]; let mut out = vec![]; const ROUNDS: usize = 8; for round in 0..ROUNDS {
             let next = AtomicUsize::new(0); let found: Mutex<Vec<(usize, (Vec<(usize, usize, f64)>, bool))>> = Mutex::new(vec![]); std::thread::scope(|t| for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()) { t.spawn(|| loop { let k = next.fetch_add(1, SeqCst); if k >= self.keys.len() { break } let m = one(k, &often); found.lock().unwrap().push((k, m)) }); });
             out = found.into_inner().unwrap(); out.sort_by_key(|x| x.0); if round + 1 < ROUNDS { let mut n = vec![(0.1, 2.0); amounts.len()]; for (k, (m, _)) in &out { for (a, i, p) in m { if !fires[*a][*k].contains(&all[*a][*k][*i].0) { n[*a].1 += 1.0; n[*a].0 += p } } } often = n.iter().map(|x: &(f64, f64)| (x.0 / x.1).clamp(0.0003, 0.5)).collect() }
         }

@@ -1,6 +1,6 @@
-// 20 rules at once. Workers name amounts, several each. Tacit reads all amounts together, works out when each happens, and holds what is proven.
+// 20 rules at once. Workers name candidate amounts, many each and with no condition. Tacit reads all of them together, works out which happen and when, and holds what is proven.
 let known = plain("KNOWN.md")
-let amounts = []                     // lines whose amount a worker believes in
+let amounts = []                     // candidate amounts, with no condition
 let facts = []                       // what workers think is worth looking at
 let held = []                        // proven
 repeat 6 {
@@ -9,7 +9,7 @@ repeat 6 {
     fork 4 into amounts {
         leave each measure_each(held, amounts, ask(text("FIND.md"))).lines
     }
-    held = prove([held, amounts, conditions(held, amounts, [known, facts], 3)])
+    held = prove([held, conditions(held, amounts, [known, facts], 3)])
     let open = still_missing(held, amounts)
     fork 2 into facts {
         let line = if open[worker - 1] == nothing then open[0] else open[worker - 1]
@@ -20,6 +20,6 @@ repeat 6 {
         }
     }
     // a rule that is held clears the view on the others, so twice
-    repeat 2 { held = prove([held, amounts, conditions(held, amounts, [known, facts], 3)]) }
+    repeat 2 { held = prove([held, conditions(held, amounts, [known, facts], 3)]) }
 }
 give held

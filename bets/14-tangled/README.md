@@ -29,3 +29,5 @@ In `12-many` and `13-wrong-amounts` Tacit was given the amounts. Here nobody giv
 A new practice company (`rig tangled 20 6`), the same workers, runs and pass mark: at least 8 of the 20 right amounts named. Limit $0.12 and one hour. If it fails again, this stops.
 
 **A pass would show less than it sounds:** naming many candidates makes it easy to hit right amounts. So what matters beside it is how many rules come out whole.
+
+**Dry runs before the second try, with a script in the place of the workers ($0):** the script names 30 random round amounts in each answer. That gave about 200 different candidates with 9 or 10 of the 20 right ones among them, and Tacit found no whole rule. Two things were changed for it, both before freezing: with more than 40 candidates each starts lower than 4% (1.6 divided by how many there are; 40 or fewer are read as before), and candidates with no condition are not sent to the proof. Even so: 5 lines held, 0 rules whole. So with half of the right amounts missing and many wrong ones, nothing can be read, and the second try is mostly about what real workers put on their lists.
