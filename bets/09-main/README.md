@@ -58,9 +58,20 @@ Three new companies, two swarms on each side for each of them. Balances right on
 ## Rehearsal 2 (not counted, the three used-up companies, main agent's side only)
 First idea for the one change: words for what is left over again and again (`clues`, `behind`, `simplest`). The main agent used them well, and it made **no difference**: 214 of 360, and the same programs without them got 428 of 720. A worker was told "30.00 more, in 15 balances", saw seven of those, and guessed "kind 50", then "kind 50 and older than a week", then "kind 50 and not in GBP". The rule was "more than 5,000 pounds". So the clue was not what was missing. **A small worker has one guess for each question, and it guesses the condition wrong.** These words stay in the language and are no longer on the main agent's page.
 
-## The second try: one change
-**One answer may hold many lines.** `measure_each(HELD, LEFT, ANSWER)` tries each of up to 40 lines by itself and tells the worker how they compare. `leave each LIST` puts them all in the list. Asking costs a run, and measuring costs nothing. The main agent reads about it on the page with the words and decides for itself whether to use it. The program written by hand stays as it is.
+## Rehearsal 3 (not counted, the same companies, main agent's side only)
+Second idea: one answer may hold many lines (`measure_each`). Workers sent 10 to 16 lines in each answer, and the result was 220 of 360. That is 6 more than without it, which is noise, so it is **no real difference** either. They found the amounts at once ("30.00", "3% of full") and not when they apply. Company 3 ended with eight pieces and none of its three rules whole.
 
-Both sides also run on a better core, so this makes no difference between them: `prove` also starts its search from the lines that seem to help, and `measure` tells a worker when a line leaves less to explain.
+## Small bet: show where an amount happened (36 Haiku questions, $0.13)
+A line has an amount and a condition. `where_it_happened(HELD, LINE, N)` takes the amount without the condition and deduces from the pennies in which places it is missing. Without a model, on the nine rules of the used-up companies and with nothing held: about 1,950 marked places could be checked, and 6 of those marks were wrong.
+
+Question: does a worker get from a half-right line to the whole rule in one go? Pass mark, set before: at least 9 of 18, and twice as many as with what it hears today. **PASSED: 11 of 18, and 3 of 18 as today** (`probe-where/run-1`). The first start of this probe asked nobody anything because of a keyword used as a name, and is no result.
+What it does not show: I wrote the half-right lines, and their amounts were right. Two of the nine rules were never found, and both look at the customer's other invoices.
+
+## The second try: one change
+**The language can say where an amount happened.** The main agent reads about `where_it_happened` on the page with the words and decides for itself whether to use it. `clues`, `behind`, `simplest`, `measure_each` and `leave each` stay in the language and are not on that page. The program written by hand stays as it is.
+
+Both sides also run on a better core, so this makes no difference between them: `prove` also starts its search from the lines that seem to help, `measure` tells a worker when a line leaves less to explain, and `measure` lets a line take the place of held lines that do a part of the same. Before, a whole rule was tried on top of its own pieces and looked wrong.
 
 The pass mark stays: at least as many balances right as the one written by hand, over three new companies with two swarms each.
+
+Before it, rehearsal 4 on the used-up companies 1 and 3, main agent's side only. The second try is only spent if that gets at least 140 of 240 (so far 94 to 113, by hand 112).

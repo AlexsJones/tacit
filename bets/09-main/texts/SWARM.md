@@ -19,11 +19,7 @@ A Tacit program can send out workers. A worker is another AI agent. It knows not
   - `.done`: true if it put right everything that was wrong and spoiled nothing, or if the worker gave the same line as before
   - `.fixed` and `.spoiled`: how many balances
   - `.says`: a text for the worker. What its line did, whether the proof would take it, also together with lines in LEFT, and some balances that it changed, spoiled or missed
-- `measure_each(HELD, LEFT, ANSWER)` does the same with up to 40 lines in one code block, each tried by itself. Asking costs a run and measuring costs nothing, so a worker can put ten or twenty conditions for the same difference in one answer, and the past months show which one it is. A small worker is better at naming many possible conditions than at picking the right one. It gives a record:
-  - `.lines`: all the lines that run and change something. `leave each RESULT.lines` puts each of them in the list
-  - `.best`: the best of them, and `.fixed` and `.spoiled` for that one
-  - `.done`: true if the best one puts everything right, or if there was no line that is new
-  - `.says`: a text for the worker. All its lines, the best first, with how many balances each puts right and spoils, and some balances that the best one spoils or misses
+- `where_it_happened(HELD, LINE, N)` is a text for a worker that has a line. Tacit takes the amount of LINE without its condition, and works out from the past months in which places exactly that amount is missing. The worker sees up to N places where it happened and N where it did not, first of all those that the line's condition gets wrong. This comes from the pennies and is no guess. A small worker finds an amount easily and the condition badly, and here it can read off the condition. If the amount is wrong, the text says so. For example `{{where_it_happened(held, result.line, 14)}}` in the text for its next try, beside `{{result.says}}`
 - `prove(LINES)` gives the lines that hold up: out of all of them, the group that puts the most balances right and spoils none. Only lines that went through `prove` can be given as the result.
 - `helping(LINES, HELD)` gives the lines that seem to help and are not proven, when HELD is there already. Each has behind it how many balances it helps and hurts. It is a good guess and no proof.
 - `solved(HELD)` is true if all past balances are right with these lines.
