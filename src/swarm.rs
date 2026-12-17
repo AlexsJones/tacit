@@ -70,7 +70,7 @@ impl World {
         let mut v: Vec<(String, Vec<usize>)> = m.into_iter().filter(|x| x.1.len() >= if x.0.contains('%') { 3 } else { 2 }).collect(); v.sort_by_key(|x| usize::MAX - x.1.len()); v
     }
     /// Lines that seem to help and are not proven: each written as a `try`, with how many balances it helps and how many it hurts. The ones that help most come first.
-    fn helping(&self, left: &[String], held: &[String]) -> Vec<String> {
+    pub fn helping(&self, left: &[String], held: &[String]) -> Vec<String> {
         let v: Vec<(String, Vec<i64>)> = self.different(left).into_iter().filter(|x| !held.contains(&x.0)).collect(); let off: Vec<i64> = self.off().iter().zip(self.sum(held)).map(|(a, b)| a - b).collect();
         let mut o: Vec<(Help, String)> = helps(&off, &v.iter().map(|x| x.1.clone()).collect::<Vec<_>>()).into_iter().zip(&v).filter(|x| x.0.is_enough()).map(|(h, x)| (h, format!("{}   [helps {}, hurts {}]", as_try(&x.0), h.helps, h.hurts))).collect(); o.sort_by(|a, b| b.0.saves.total_cmp(&a.0.saves));
         let o: Vec<String> = o.into_iter().map(|x| x.1).collect(); self.note(json!({"event": "helping", "left": left.len(), "held": held.len(), "try": o, "seconds": self.began.elapsed().as_secs_f64()})); o
