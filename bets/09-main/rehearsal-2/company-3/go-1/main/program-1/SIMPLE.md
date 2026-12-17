@@ -1,0 +1,1 @@
+The wrong balances above are those with the fewest invoices, so there is little that can be behind each difference. Take the one that is easiest to explain, find the rule behind it, and check it with the others. Others are following the most frequent clues, so a rule that shows in only a few balances is welcome too.

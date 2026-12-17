@@ -3,7 +3,7 @@
 use super::*;
 use std::{collections::BTreeMap, fs, io::Write, path::PathBuf, sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Mutex}, time::Instant};
 
-pub const CALLS: [&str; 20] = ["clues", "behind", "simplest", "plain", "runs_left", "helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
+pub const CALLS: [&str; 21] = ["measure_each", "clues", "behind", "simplest", "plain", "runs_left", "helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
 pub struct Said { pub text: String, pub tokens: u64, pub seconds: f64 }
 /// Who asks, and the conversation so far.
 pub type Asker = Box<dyn Fn(&str, &Value) -> Res<Said> + Send + Sync>;
@@ -22,7 +22,7 @@ fn record(v: Vec<(&str, V)>) -> V { let (c, r): (Vec<_>, Vec<_>) = v.into_iter()
 fn same_line(l: &str) -> String { let l = bare(l.trim()); l.strip_prefix("try ").map(|x| format!("rule {x}")).unwrap_or(l) }
 /// The line as something to try. Only `prove` makes a `rule` of it.
 fn as_try(l: &str) -> String { let l = same_line(l); l.strip_prefix("rule ").map(|x| format!("try {x}")).unwrap_or(l) }
-fn lines_of(v: &V) -> Vec<String> { let mut o: Vec<String> = vec![]; for l in texts(v).iter().map(|l| same_line(l)) { if !o.contains(&l) { o.push(l) } } o }
+fn lines_of(v: &V) -> Vec<String> { let mut o: Vec<String> = vec![]; let all: Vec<String> = if let V::List(l) = v { l.iter().flat_map(|x| if matches!(x, V::List(_)) { lines_of(x) } else { texts(&V::List(vec![x.clone()])) }).collect() } else { texts(v) }; for l in all.iter().map(|l| same_line(l)) { if !o.contains(&l) { o.push(l) } } o }
 /// The lines in the last block of code of a reply.
 fn block(s: &str) -> Option<Vec<String>> { let p: Vec<&str> = s.split("```").collect(); (p.len() > 2).then(|| p[(p.len() - 1) / 2 * 2 - 1]).and_then(|b| b.split_once('\n')).map(|x| x.1.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with("//")).collect()) }
 fn one_line(s: &str) -> Res<String> {
@@ -105,6 +105,20 @@ impl World {
         let a = self.cases(&with, &now, "with your line the program", 3, seed ^ 1, |i| before[i] == self.right[i] && now[i] != self.right[i])?; if !a.is_empty() { t += &format!("\nSPOILED BY YOUR LINE\n{a}") }
         let a = self.cases(&with, &now, "with your line the program", 3, seed ^ 2, |i| now[i] == before[i] && now[i] != self.right[i])?; if !a.is_empty() { t += &format!("\nNOT CHANGED BY YOUR LINE, AND WRONG\n{a}") }
         end(V::Text(as_try(&l)), s.wrong == s.fixed && s.spoiled == 0, t, s, help)
+    }
+    /// Many lines in one answer. Measuring is free and asking is not, so a worker can try a whole list of conditions at once, and hears how they compare.
+    fn measure_each(&self, me: &mut Me, held: &[String], left: &[String], reply: &str) -> Res<V> {
+        let given: Vec<String> = block(reply).unwrap_or_default().iter().filter(|l| l.starts_with("rule ") || l.starts_with("try ")).map(|l| same_line(l)).take(40).collect(); let mut mine: Vec<String> = vec![]; for l in given { if !mine.contains(&l) { mine.push(l) } }
+        let new: Vec<String> = mine.iter().filter(|l| !me.tried.contains(l)).cloned().collect(); me.tried.extend(new.iter().cloned()); let off = self.off(); let start = self.sum(held); let left_over = minus(&off, &start); let base = length(&left_over, 1.0); let now: Vec<i64> = self.start.iter().zip(&start).map(|(a, b)| a + b).collect();
+        let (mut good, mut bad) = (vec![], vec![]); for l in &mine { match &*self.does(l) { Ok(d) => { let s = self.score(&now, &plus(&now, d)); let n = (0..d.len()).filter(|i| d[*i] != 0).count(); good.push((s, base - length(&minus(&left_over, d), 1.0), n, l.clone())) } Err(e) => bad.push((l.clone(), e.clone())) } }
+        good.sort_by(|a, b| (b.0.fixed as i64 - b.0.spoiled as i64, b.1).partial_cmp(&(a.0.fixed as i64 - a.0.spoiled as i64, a.1)).unwrap()); self.note(json!({"event": "measure each", "who": me.who, "lines": good.iter().map(|x| json!([x.3, x.0.fixed, x.0.spoiled])).collect::<Vec<_>>(), "errors": bad.len()}));
+        let mut t = String::new(); if mine.is_empty() { t += "There is no code block with lines that begin with `rule NAME at WAYPOINT:` in your answer.\n" } else { t += &format!("Each line was tried by itself, beside the program as it is. {} balances were wrong and {} were right. The best first:\n", good.first().map_or(0, |x| x.0.wrong), good.first().map_or(0, |x| x.0.fine)); for (s, saves, n, l) in &good { t += &format!("- `{l}` changes {n}, puts right {}, spoils {}{}\n", s.fixed, s.spoiled, if *n > 0 && s.fixed <= s.spoiled && *saves > 8.0 { ", and leaves less to explain" } else { "" }) } for (l, e) in bad.iter().take(5) { t += &format!("- `{l}` does not run: {e}\n") } }
+        let lines: Vec<String> = good.iter().filter(|x| x.2 > 0).map(|x| as_try(&x.3)).collect(); let mut r = vec![("lines", list(lines)), ("done", V::Bool(!mine.is_empty() && new.is_empty()))]; let mut num = [0, 0]; let mut best = V::Nothing; let mut seems = false;
+        if let Some((s, _, n, l)) = good.first().filter(|x| x.2 > 0) {
+            let _ = n; best = V::Text(as_try(l)); num = [s.fixed, s.spoiled]; seems = self.beside(held, l).is_enough(); if s.fixed == s.wrong && s.spoiled == 0 { r[1].1 = V::Bool(true) } let h: Vec<&str> = held.iter().map(|s| s.as_str()).collect(); let with = [&h[..], &[l.as_str()]].concat(); let then = self.balances(&with)?; if self.adds(held, l) { t += "\nThe first of them earns its place. It may still be only a part of one house rule, or a little too wide.\n" } else { let all: Vec<String> = held.iter().chain(left).chain(good.iter().map(|x| &x.3)).cloned().collect(); if all.len() <= 60 { let (g, n) = self.best(&all, Some(l), 2); if n > 0 && g.len() > 1 { t += &format!("\nThe first of them earns its place together with {}: they put right {n} and spoil none.\n", g.iter().filter(|x| *x != l).map(|x| format!("`{x}`")).collect::<Vec<_>>().join(" and ")) } } }
+            let seed = hash(&format!("{}{}", me.who, me.tried.len())); for (what, n, a) in [("SPOILED BY THE FIRST ONE", 3, self.cases(&with, &then, "with that line the program", 3, seed ^ 1, |i| now[i] == self.right[i] && then[i] != self.right[i])?), ("NOT CHANGED BY THE FIRST ONE, AND WRONG", 3, self.cases(&with, &then, "with that line the program", 3, seed ^ 2, |i| then[i] == now[i] && then[i] != self.right[i])?)] { let _ = n; if !a.is_empty() { t += &format!("\n{what}\n{a}") } }
+        }
+        r.extend([("best", best), ("says", V::Text(t)), ("fixed", V::Num(num[0] as i128 * ONE)), ("spoiled", V::Num(num[1] as i128 * ONE)), ("seems", V::Bool(seems))]); Ok(record(r))
     }
     /// The search above looks at five lines at most, and a program can need more. This goes on from the group it found, with one more line or two at a time, and by the same measure: the whole group puts more right than before, and spoils nothing that the starting program had right.
     fn more(&self, mut g: Vec<String>, mut n: usize, left: &[String]) -> (Vec<String>, usize) {
@@ -245,6 +259,7 @@ pub fn call(r: &mut Run, f: &str, v: Vec<V>) -> Res<V> {
         }
         "runs_left" => V::Num(w.most.saturating_sub(w.asked.load(SeqCst)).min(1_000_000) as i128 * ONE),
         "measure" => { let (h, l, s) = (lines_of(at(0)?), lines_of(at(1)?), at(2)?.show()); w.measure(r.me.as_mut().unwrap(), &h, &l, &s)? }
+        "measure_each" => { let (h, l, s) = (lines_of(at(0)?), lines_of(at(1)?), at(2)?.show()); w.measure_each(r.me.as_mut().unwrap(), &h, &l, &s)? }
         "runs" => { let l = block(&at(0)?.show()).unwrap_or_default(); let h: Vec<&str> = l.iter().map(|s| s.as_str()).collect(); let e = if l.is_empty() { Some("There is no code block with rules in your answer.".to_string()) } else { w.balances(&h).err() }; record(vec![("lines", list(l)), ("done", V::Bool(e.is_none())), ("says", V::Text(e.unwrap_or_default()))]) }
         "prove" => { let p = w.prove(&lines_of(at(0)?))?; w.proven.lock().unwrap().extend(p.iter().cloned()); *w.last.lock().unwrap() = p.clone(); list(p) } "helping" => { let h = match v.get(1) { Some(h) => lines_of(h), None => vec![] }; list(w.helping(&lines_of(at(0)?), &h)) } "program" => { let h = texts(at(0)?); V::Text(join(&w.goal, &h.iter().map(|s| s.as_str()).collect::<Vec<_>>())?) }
         // Are all past balances right with these lines?
@@ -260,14 +275,14 @@ pub fn call(r: &mut Run, f: &str, v: Vec<V>) -> Res<V> {
         _ => return Err(format!("there is no `{f}`")),
     })
 }
-enum W { Let(String, E), Act(A), Repeat(E, Vec<(W, usize)>), Fork(E, String, Vec<(W, usize)>), Leave(E), Stop(E), Give(E) }
+enum W { Let(String, E), Act(A), Repeat(E, Vec<(W, usize)>), Fork(E, String, Vec<(W, usize)>), Leave(E, bool), Stop(E), Give(E) }
 fn read(p: &mut P, top: bool) -> Res<Vec<(W, usize)>> {
     let mut out = vec![];
     loop {
         while p.eat(";") {} if *p.peek() == T::End { return if top { Ok(out) } else { p.err("a `}` is missing".into()) } } if !top && p.eat("}") { return Ok(out) } let l = p.line();
         out.push((if p.eat("let") { let n = p.name("a name")?; p.want("=")?; W::Let(n, p.expr()?) } else if p.eat("repeat") { let n = p.or()?; p.want("{")?; W::Repeat(n, read(p, false)?) }
             else if p.eat("fork") { let n = p.or()?; p.want("into")?; let to = p.name("the name of a list")?; p.want("{")?; W::Fork(n, to, read(p, false)?) }
-            else if p.eat("leave") { W::Leave(p.expr()?) } else if p.eat("stop") { p.want("when")?; W::Stop(p.or()?) } else if p.eat("give") { W::Give(p.expr()?) } else { W::Act(p.act()?) }, l))
+            else if p.eat("leave") { let each = p.eat("each"); W::Leave(p.expr()?, each) } else if p.eat("stop") { p.want("when")?; W::Stop(p.or()?) } else if p.eat("give") { W::Give(p.expr()?) } else { W::Act(p.act()?) }, l))
     }
 }
 fn blank(vars: HashMap<String, V>, me: Me) -> Run { Run { tables: HashMap::new(), files: HashMap::new(), scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0, me: Some(me) } }
@@ -275,7 +290,7 @@ fn blank(vars: HashMap<String, V>, me: Me) -> Run { Run { tables: HashMap::new()
 fn go(r: &mut Run, b: &[(W, usize)], left: &mut Vec<V>, out: &mut Option<V>) -> Res<bool> {
     for (w, line) in b {
         let z = (|| -> Res<bool> { match w {
-            W::Let(n, e) => { let v = r.eval(e)?; r.scopes.last_mut().unwrap().vars.insert(n.clone(), v); } W::Act(a) => { r.act(a)?; } W::Leave(e) => left.push(r.eval(e)?), W::Stop(e) => return r.truth(e), W::Give(e) => *out = Some(r.eval(e)?),
+            W::Let(n, e) => { let v = r.eval(e)?; r.scopes.last_mut().unwrap().vars.insert(n.clone(), v); } W::Act(a) => { r.act(a)?; } W::Leave(e, each) => match r.eval(e)? { V::List(l) if *each => left.extend(l), v => left.push(v) }, W::Stop(e) => return r.truth(e), W::Give(e) => *out = Some(r.eval(e)?),
             W::Repeat(n, b) => for _ in 0..r.num(n)? / ONE { r.scopes.push(Scope { vars: HashMap::new(), row: None, noun: String::new(), filter: false }); let z = go(r, b, left, out); r.scopes.pop(); if z? { break } },
             W::Fork(n, to, b) => {
                 let n = (r.num(n)? / ONE) as usize; let V::List(mut had) = r.find(to)? else { return Err(format!("`{to}` is not a list. Make it first with: let {to} = []")) }; let mut vars = HashMap::new(); for s in &r.scopes { vars.extend(s.vars.clone()) } let me = r.me.as_mut().unwrap(); me.forks += 1; let (world, who) = (me.world.clone(), format!("{}g{}", me.who, me.forks));
@@ -431,6 +446,16 @@ mod tests {
     }
     /// Twelve rules, and a line that is right puts next to nothing right by itself.
     #[test] fn a_worker_hears_when_there_is_less_left_to_explain() { let names: Vec<String> = (0..60).map(|k| format!("P{k}")).collect(); let rows: Vec<(String, String)> = (0..60).map(|k| { let n = 20 + k * 3; let o = if k % 2 == 0 { 700 } else { 0 } + if k % 3 == 0 { 137 * (k % 7 + 1) } else { 55 * (k % 4 + 1) }; (format!("{n},{}", k % 2 + 1), format!("{}.{:02}", n + o / 100, o % 100)) }).collect(); let all: Vec<_> = names.iter().zip(&rows).map(|(n, r)| (n.as_str(), r.0.as_str(), r.1.as_str())).collect(); let (w, _) = books(Box::new(|_, _| Err("no".into())), &all); let mut me = Me { world: w.clone(), who: "g1w1".into(), forks: 0, talk: vec![], tried: vec![] }; let V::Row(t, i) = w.measure(&mut me, &[], &[], "```tacit\nrule a at row: when kind == 1 w += 7\n```").unwrap() else { panic!() }; assert!(Run::cell(&t, i, "says").unwrap().show().contains("balances are closer to being explained with it")) }
+    #[test] fn many_lines_in_one_answer() {
+        let a = "so\n```tacit\nrule a at row: when n > 25 w += 5\nrule b at row: when n > 10 w += 5 [helps 900, hurts 0]\ntry c at row: when kind == 2 w -= 5\nrule d at row: when m > 1 w += 5\nrule e at row: when n > 999 w += 5\n```"; let (w, d) = world(Box::new(|_, _| Err("no".into()))); let mut me = Me { world: w.clone(), who: "g1w1".into(), forks: 0, talk: vec![], tried: vec![] };
+        let V::Row(t, i) = w.measure_each(&mut me, &[], &[], a).unwrap() else { panic!() }; let c = |n: &str| Run::cell(&t, i, n).unwrap().show(); let s = c("says"); assert_eq!(c("best"), "try b at row: when n > 10 w += 5"); assert!(s.contains("6 balances were wrong and 2 were right") || s.contains("balances were wrong"), "{s}"); assert!(s.contains("`rule d at row: when m > 1 w += 5` does not run") && s.contains("`rule b at row: when n > 10 w += 5` changes 4") && !s.contains("900"), "{s}"); let V::List(l) = Run::cell(&t, i, "lines").unwrap() else { panic!() }; assert_eq!(l.len(), 3);
+        let V::Row(t, i) = w.measure_each(&mut me, &[], &[], a).unwrap() else { panic!() }; assert_eq!(Run::cell(&t, i, "done").unwrap().show(), "true"); let V::Row(t, i) = w.measure_each(&mut me, &[], &[], "nothing").unwrap() else { panic!() }; assert_eq!(Run::cell(&t, i, "best").unwrap().show(), V::Nothing.show());
+        drop(d); let a = a.to_string(); let (w, _) = world(Box::new(move |_, _| Ok(Said { text: a.clone(), tokens: 1, seconds: 0.0 }))); assert_eq!(run(w, "let left = []\nfork 1 into left { leave each measure_each([], [], ask(\"q\")).lines }\nlet n = count(left)\ngive if n == 3 then prove(left) else []").unwrap(), ["rule b at row: when n > 10 w += 5", "rule c at row: when kind == 2 w -= 5"]);
+    }
+    /// Old recordings count on this: a list that is left stays one thing, and only `leave each` spreads it out. The proof finds the lines either way.
+    #[test] fn a_list_is_left_whole_or_each() {
+        let a = "```tacit\nrule b at row: when n > 10 w += 5\nrule c at row: when kind == 2 w -= 5\n```"; for (word, n) in [("leave", 1), ("leave each", 2)] { let (w, _) = world(Box::new(move |_, _| Ok(Said { text: a.into(), tokens: 1, seconds: 0.0 }))); let got = run(w, &format!("let left = []\nfork 1 into left {{ {word} measure_each([], [], ask(\"q\")).lines }}\nlet n = count(left)\ngive if n == {n} then prove(left) else []")).unwrap(); assert_eq!(got.len(), 2, "{word}") }
+    }
     #[test] fn nobody_gets_more_runs_than_a_person_allows() { let a = limited(Box::new(|_, _| say(X)), 3, 1); let t = json!([]); assert!(a("a", &t).is_ok() && a("b", &t).is_ok()); assert_eq!(a("c", &t).err().unwrap(), NO_RUNS); let a = limited(Box::new(|_, _| Err("away".into())), 1, 0); assert_eq!(a("a", &t).err().unwrap(), "away"); assert_eq!(a("a", &t).err().unwrap(), "away") }
     #[test] fn files_in_an_answer() { let f = files("x\n=== a.md ===\none\n```tacit\ny\n```\n=== program.tacit\n```tacit\ngive []\n```\n===\nbye"); assert_eq!(f, [("a.md".to_string(), "one\n```tacit\ny\n```\n".to_string()), ("program.tacit".into(), "give []\n".into())]) }
     #[test] fn only_a_swarm_can_ask() { let d = world(Box::new(|_, _| Err("no".into()))).1; let e = |l: &str| Run::new(&d.join("00"), &json!({})).unwrap().run(&parse(&join(GOAL, &[l]).unwrap()).unwrap()).unwrap_err(); assert!(e("rule x at row: w += ask(\"how much?\")").contains("there is no `ask` here")); assert!(e("rule x at row: w += text(\"01.csv\")").contains("there is no `text` here")); }

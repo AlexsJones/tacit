@@ -1,0 +1,2 @@
+rule unpaid_first_of_month_fee at invoice: when paid == 0 and day(date) == 1 left += 1.5% of full
+rule per_invoice_charge at invoice: when all(mine.paid == 0) and left > 0  left += 2% of left

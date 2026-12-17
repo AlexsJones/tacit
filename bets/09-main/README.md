@@ -55,8 +55,11 @@ Three new companies, two swarms on each side for each of them. Balances right on
 
 **A slip of mine:** the rig was rebuilt while the run was going on. The part that passes questions on was the same, no question failed, and Tacit itself was not touched.
 
+## Rehearsal 2 (not counted, the three used-up companies, main agent's side only)
+First idea for the one change: words for what is left over again and again (`clues`, `behind`, `simplest`). The main agent used them well, and it made **no difference**: 214 of 360, and the same programs without them got 428 of 720. A worker was told "30.00 more, in 15 balances", saw seven of those, and guessed "kind 50", then "kind 50 and older than a week", then "kind 50 and not in GBP". The rule was "more than 5,000 pounds". So the clue was not what was missing. **A small worker has one guess for each question, and it guesses the condition wrong.** These words stay in the language and are no longer on the main agent's page.
+
 ## The second try: one change
-**The language gets words for what is left over.** `clues(HELD, N)` lists the amounts and percentages that are left over again and again, and `behind(HELD, CLUE, N)` shows the balances behind one of them. The main agent reads about them on the page with the words, and decides for itself whether to use them. The program written by hand stays as it is.
+**One answer may hold many lines.** `measure_each(HELD, LEFT, ANSWER)` tries each of up to 40 lines by itself and tells the worker how they compare. `leave each LIST` puts them all in the list. Asking costs a run, and measuring costs nothing. The main agent reads about it on the page with the words and decides for itself whether to use it. The program written by hand stays as it is.
 
 Both sides also run on a better core, so this makes no difference between them: `prove` also starts its search from the lines that seem to help, and `measure` tells a worker when a line leaves less to explain.
 
