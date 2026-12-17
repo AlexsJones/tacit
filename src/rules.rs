@@ -1,0 +1,398 @@
+//! Words written in Tacit itself. Rows of tables, worked through from top to bottom, one rule to a line.
+//! Nothing here knows about invoices: tables are the .csv files that are there, and numbers are exact.
+use serde_json::{json, Map, Value};
+use std::{collections::HashMap, path::Path, rc::Rc};
+
+type Res<T> = Result<T, String>;
+const ONE: i128 = 1_000_000_000;
+
+// ---------------------------------------------------------------- values
+#[derive(Debug)]
+pub struct Table { pub cols: Vec<String>, pub rows: Vec<Vec<V>> }
+#[derive(Clone, Debug)]
+pub enum V { /** nine decimal places, exact */ Num(i128), Text(String), /** days since 1970 */ Date(i64), Bool(bool), List(Vec<V>), Rows(Rc<Table>, Vec<usize>), Row(Rc<Table>, usize), Nothing }
+
+fn civil(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468; let era = z.div_euclid(146_097); let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153; let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + (m <= 2) as i64, m, doy - (153 * mp + 2) / 5 + 1)
+}
+fn days(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y }; let era = y.div_euclid(400); let yoe = y.rem_euclid(400);
+    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1 - 719_468
+}
+/// The same day `n` months on, or the last day of that month if it is shorter.
+fn months_on(d: i64, n: i64) -> i64 {
+    let (y, m, day) = civil(d); let k = y * 12 + m - 1 + n; let (y, m) = (k.div_euclid(12), k.rem_euclid(12) + 1);
+    let long = days(if m == 12 { y + 1 } else { y }, if m == 12 { 1 } else { m + 1 }, 1) - days(y, m, 1); days(y, m, day.min(long))
+}
+fn iso(s: &str) -> Option<i64> {
+    let b = s.as_bytes(); if b.len() != 10 || b[4] != b'-' || b[7] != b'-' { return None }
+    let (y, m, d): (i64, i64, i64) = (s[..4].parse().ok()?, s[5..7].parse().ok()?, s[8..].parse().ok()?);
+    let z = days(y, m, d); (civil(z) == (y, m, d)).then_some(z)
+}
+const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+/// The first date in a text, written 2026-02-28 or 28 February 2026.
+fn date_in(s: &str) -> Option<i64> {
+    let w: Vec<&str> = s.split(|c: char| !(c.is_alphanumeric() || c == '-')).filter(|w| !w.is_empty()).collect();
+    (0..w.len()).find_map(|i| iso(w[i]).or_else(|| {
+        let (d, m, y) = (w[i].parse().ok()?, MONTHS.iter().position(|m| w.get(i + 1).is_some_and(|x| x.to_lowercase() == *m))? as i64 + 1, w.get(i + 2)?.parse().ok()?);
+        Some(days(y, m, d))
+    }))
+}
+fn number(s: &str) -> Option<i128> {
+    let (neg, t) = match s.strip_prefix('-') { Some(t) => (true, t), None => (false, s) };
+    let (a, b) = t.split_once('.').unwrap_or((t, ""));
+    if a.is_empty() || a.len() > 18 || b.len() > 9 || !a.bytes().chain(b.bytes()).all(|c| c.is_ascii_digit()) || (t.contains('.') && b.is_empty()) { return None }
+    let n = a.parse::<i128>().ok()? * ONE + format!("{b:0<9}").parse::<i128>().ok()?; Some(if neg { -n } else { n })
+}
+/// Division that rounds halves away from zero, as people do with money.
+fn div(a: i128, b: i128) -> i128 { let (q, r) = (a / b, a % b); if r.abs() * 2 >= b.abs() { q + if (a < 0) == (b < 0) { 1 } else { -1 } } else { q } }
+fn places(n: i128, p: u32) -> i128 { let u = ONE / 10i128.pow(p.min(9)); div(n, u) * u }
+fn times(a: i128, b: i128) -> Res<i128> { a.checked_mul(b).map(|x| div(x, ONE)).ok_or("a number became too large".into()) }
+pub fn money(n: i128) -> String { let c = div(n, ONE / 100); format!("{}{}.{:02}", if c < 0 { "-" } else { "" }, c.abs() / 100, c.abs() % 100) }
+fn plain(n: i128) -> String {
+    let (a, b) = (n.abs() / ONE, n.abs() % ONE); let f = format!("{b:09}"); let f = f.trim_end_matches('0');
+    format!("{}{a}{}", if n < 0 { "-" } else { "" }, if f.is_empty() { String::new() } else { format!(".{f:0<2}") })
+}
+impl V {
+    pub fn show(&self) -> String {
+        match self {
+            V::Num(n) => plain(*n), V::Text(s) => s.clone(), V::Date(d) => { let (y, m, d) = civil(*d); format!("{y:04}-{m:02}-{d:02}") } V::Bool(b) => b.to_string(), V::Nothing => "none".into(),
+            V::List(l) => format!("[{}]", l.iter().map(V::show).collect::<Vec<_>>().join(", ")), V::Rows(_, r) => format!("{} rows", r.len()), V::Row(t, i) => format!("({})", t.rows[*i].iter().map(V::show).collect::<Vec<_>>().join(", ")),
+        }
+    }
+    fn kind(&self) -> &'static str { match self { V::Num(_) => "a number", V::Text(_) => "text", V::Date(_) => "a date", V::Bool(_) => "true or false", V::List(_) => "several values", V::Rows(..) => "a table", V::Row(..) => "a row", V::Nothing => "none" } }
+    fn from(v: &Value) -> V { match v { Value::Array(a) => V::List(a.iter().map(V::from).collect()), Value::Bool(b) => V::Bool(*b), Value::String(s) => V::cell(s), Value::Null => V::Nothing, x => number(&x.to_string()).map_or(V::Nothing, V::Num) } }
+    fn cell(s: &str) -> V { iso(s).map(V::Date).unwrap_or_else(|| V::Text(s.into())) }
+}
+pub fn csv(s: &str) -> Table {
+    let (mut rows, mut row, mut cell, mut quoted) = (vec![], vec![], String::new(), false); let mut c = s.chars().peekable();
+    while let Some(x) = c.next() {
+        match x {
+            '"' if quoted && c.peek() == Some(&'"') => { cell.push('"'); c.next(); } '"' => quoted = !quoted,
+            ',' if !quoted => row.push(std::mem::take(&mut cell)), '\r' if !quoted => {}
+            '\n' if !quoted => { row.push(std::mem::take(&mut cell)); rows.push(std::mem::take(&mut row)) } x => cell.push(x),
+        }
+    }
+    if !cell.is_empty() || !row.is_empty() { row.push(cell); rows.push(row) }
+    rows.retain(|r: &Vec<String>| r.iter().any(|c| !c.is_empty())); if rows.is_empty() { return Table { cols: vec![], rows: vec![] } }
+    let cols = rows.remove(0);
+    // A column is a column of numbers, or of dates, only if every value in it is one.
+    let is = |i: usize, f: &dyn Fn(&str) -> bool| rows.iter().filter_map(|r| r.get(i)).filter(|c| !c.is_empty()).all(|c| f(c));
+    let kinds: Vec<u8> = (0..cols.len()).map(|i| if is(i, &|c| number(c).is_some()) { 1 } else if is(i, &|c| iso(c).is_some()) { 2 } else { 0 }).collect();
+    let rows = rows.iter().map(|r| kinds.iter().enumerate().map(|(i, k)| { let c = r.get(i).map_or("", |c| c.as_str()); if c.is_empty() { V::Nothing } else { match k { 1 => V::Num(number(c).unwrap()), 2 => V::Date(iso(c).unwrap()), _ => V::Text(c.into()) } } }).collect()).collect();
+    Table { cols, rows }
+}
+
+// ---------------------------------------------------------------- reading
+#[derive(Clone, Debug, PartialEq)]
+enum T { Num(i128), Text(String), Name(String), Sym(&'static str), End }
+const SYMS: [&str; 26] = ["==", "!=", "<=", ">=", "+=", "-=", "*=", "&&", "||", "<", ">", "=", "+", "-", "*", "/", "%", "(", ")", "[", "]", "{", "}", ",", ";", ":"];
+fn lex(s: &str) -> Res<Vec<(T, usize)>> {
+    let c: Vec<char> = s.chars().collect(); let (mut i, mut line, mut out) = (0, 1, vec![]);
+    while i < c.len() {
+        let at = |s: &str| c[i..].iter().take(s.len()).collect::<String>() == s;
+        if c[i] == '\n' { line += 1; i += 1 } else if c[i].is_whitespace() || c[i] == '£' { i += 1 }
+        else if at("//") || c[i] == '#' { while i < c.len() && c[i] != '\n' { i += 1 } }
+        else if c[i] == '"' || c[i] == '\'' {
+            let q = c[i]; let mut t = String::new(); i += 1;
+            while i < c.len() && c[i] != q && c[i] != '\n' { if c[i] == '\\' && i + 1 < c.len() { i += 1 } t.push(c[i]); i += 1 }
+            if c.get(i) != Some(&q) { return Err(format!("line {line}: this text has no closing quote")) } i += 1; out.push((T::Text(t), line))
+        } else if c[i].is_ascii_digit() {
+            let b = i; while i < c.len() && (c[i].is_ascii_digit() || c[i] == '.' && c.get(i + 1).is_some_and(|d| d.is_ascii_digit()) || c[i] == '_') { i += 1 }
+            // 2026-02-28 is a date, with no quotes needed
+            let d: String = c[b..(b + 10).min(c.len())].iter().collect(); if i == b + 4 && iso(&d).is_some() { i = b + 10; out.push((T::Text(d), line)); continue }
+            let w: String = c[b..i].iter().filter(|c| **c != '_').collect(); out.push((T::Num(number(&w).ok_or(format!("line {line}: `{w}` is not a number"))?), line))
+        } else if c[i].is_alphabetic() || c[i] == '_' { let b = i; while i < c.len() && (c[i].is_alphanumeric() || c[i] == '_') { i += 1 } out.push((T::Name(c[b..i].iter().collect()), line)) }
+        else if c[i] == '.' { out.push((T::Sym("."), line)); i += 1 }
+        else if let Some(s) = SYMS.iter().find(|s| at(s)) { i += s.len(); out.push((T::Sym(s), line)) }
+        else { return Err(format!("line {line}: `{}` has no meaning here", c[i])) }
+    }
+    out.push((T::End, line)); Ok(out)
+}
+#[derive(Clone, Debug)]
+enum E { Num(i128), Text(String), Name(String), Dot(Box<E>, String), At(Box<E>, Box<E>), List(Vec<E>), Call(String, Vec<E>), Where(Box<E>, Box<E>), Bin(&'static str, Box<E>, Box<E>), Not(Box<E>), Neg(Box<E>), /** N% of X, to the penny */ Share(Box<E>, Box<E>), If(Box<E>, Box<E>, Box<E>) }
+#[derive(Clone, Debug)]
+enum A { Skip, Set(String, Option<E>, &'static str, E) }
+#[derive(Clone, Debug)]
+enum S { Let(String, E), Rule { name: Option<String>, when: Option<E>, then: Vec<A>, or: Vec<A> }, Total(String, String, String), Each { noun: String, table: E, when: Option<E>, body: Vec<(S, usize)> }, Give(E) }
+pub struct Program { body: Vec<(S, usize)> }
+struct P { t: Vec<(T, usize)>, i: usize }
+const WORDS: [&str; 18] = ["let", "rule", "when", "then", "else", "if", "skip", "each", "in", "where", "and", "or", "not", "of", "total", "give", "for", "is"];
+impl P {
+    fn peek(&self) -> &T { &self.t[self.i].0 }
+    fn line(&self) -> usize { self.t[self.i].1 }
+    fn is(&self, w: &str) -> bool { match self.peek() { T::Name(n) => n == w, T::Sym(s) => *s == w, _ => false } }
+    fn eat(&mut self, w: &str) -> bool { let y = self.is(w); self.i += y as usize; y }
+    fn err<X>(&self, m: String) -> Res<X> { Err(format!("line {}: {m}", self.line())) }
+    fn seen(&self) -> String { match self.peek() { T::Num(n) => plain(*n), T::Text(s) => format!("\"{s}\""), T::Name(n) => n.clone(), T::Sym(s) => s.to_string(), T::End => "the end".into() } }
+    fn want(&mut self, w: &str) -> Res<()> { if self.eat(w) { Ok(()) } else { self.err(format!("expected `{w}` here, and found `{}`", self.seen())) } }
+    fn name(&mut self, what: &str) -> Res<String> { match self.peek().clone() { T::Name(n) if !WORDS.contains(&n.as_str()) => { self.i += 1; Ok(n) } _ => self.err(format!("expected {what} here, and found `{}`", self.seen())) } }
+    fn body(&mut self, top: bool) -> Res<Vec<(S, usize)>> {
+        let mut out = vec![];
+        loop { while self.eat(";") {} if *self.peek() == T::End { return if top { Ok(out) } else { self.err("a `}` is missing".into()) } } if !top && self.eat("}") { return Ok(out) } let l = self.line(); out.push((self.stmt()?, l)) }
+    }
+    fn stmt(&mut self) -> Res<S> {
+        if self.eat("let") { let n = self.name("a name")?; self.want("=")?; return Ok(S::Let(n, self.expr()?)) }
+        if self.eat("give") { return Ok(S::Give(self.expr()?)) }
+        if self.eat("total") { let n = self.name("a name")?; self.want("for")?; self.want("each")?; let c = self.name("a column")?; self.want("in")?; return Ok(S::Total(n, c, self.name("a table")?)) }
+        if self.eat("each") { let noun = self.name("a name for one row")?; self.want("in")?; let table = self.or()?; let when = if self.eat("where") { Some(self.or()?) } else { None }; self.want("{")?; return Ok(S::Each { noun, table, when, body: self.body(false)? }) }
+        let name = if self.eat("rule") { let n = self.name("a name for the rule")?; self.want(":")?; Some(n) } else { None };
+        let when = if self.eat("when") || self.eat("if") { let c = self.or()?; let _ = self.eat("then") || self.eat(",") || self.eat(":"); Some(c) } else { None };
+        let then = self.acts()?; let or = if when.is_some() && self.eat("else") { self.acts()? } else { vec![] }; Ok(S::Rule { name, when, then, or })
+    }
+    fn acts(&mut self) -> Res<Vec<A>> {
+        let brace = self.eat("{"); let mut out = vec![self.act()?];
+        loop { let more = self.eat(";") || self.eat(","); if brace && self.eat("}") { return Ok(out) } if !brace && !more || !brace && matches!(self.peek(), T::End) { return Ok(out) } if !brace && (["let", "rule", "when", "each", "give", "}"].iter().any(|w| self.is(w))) { return Ok(out) } out.push(self.act()?) }
+    }
+    fn act(&mut self) -> Res<A> {
+        if self.eat("skip") { return Ok(A::Skip) }
+        let n = self.name("`skip`, or a name to change")?; let at = if self.eat("[") { let e = self.expr()?; self.want("]")?; Some(e) } else { None };
+        for op in ["=", "+=", "-=", "*="] { if self.eat(op) { return Ok(A::Set(n, at, op, self.expr()?)) } }
+        self.err(format!("after `{n}` comes `=`, `+=`, `-=` or `*=`, and not `{}`", self.seen()))
+    }
+    fn expr(&mut self) -> Res<E> { let e = self.or()?; if self.eat("where") { return Ok(E::Where(Box::new(e), Box::new(self.or()?))) } Ok(e) }
+    fn or(&mut self) -> Res<E> { let mut a = self.and()?; while self.eat("or") || self.eat("||") { a = E::Bin("or", Box::new(a), Box::new(self.and()?)) } Ok(a) }
+    fn and(&mut self) -> Res<E> { let mut a = self.not()?; while self.eat("and") || self.eat("&&") { a = E::Bin("and", Box::new(a), Box::new(self.not()?)) } Ok(a) }
+    fn not(&mut self) -> Res<E> { if self.eat("not") { Ok(E::Not(Box::new(self.not()?))) } else { self.cmp() } }
+    fn cmp(&mut self) -> Res<E> {
+        let mut a = self.sum()?; let mut all: Option<E> = None;
+        loop {
+            let op = if let Some(op) = ["==", "!=", "<=", ">=", "<", ">", "in"].into_iter().find(|o| self.is(o)) { self.i += 1; op } else if self.is("not") && self.t.get(self.i + 1).is_some_and(|t| t.0 == T::Name("in".into())) { self.i += 2; "not in" }
+                else if self.eat("is") { if self.eat("not") { "!=" } else { "==" } } else { return Ok(all.unwrap_or(a)) };
+            let b = self.sum()?; let c = E::Bin(op, Box::new(a), Box::new(b.clone())); all = Some(match all { Some(x) => E::Bin("and", Box::new(x), Box::new(c)), None => c }); a = b;
+        }
+    }
+    fn sum(&mut self) -> Res<E> { let mut a = self.mul()?; loop { let op = if self.eat("+") { "+" } else if self.eat("-") { "-" } else { return Ok(a) }; a = E::Bin(op, Box::new(a), Box::new(self.mul()?)) } }
+    fn mul(&mut self) -> Res<E> { let mut a = self.unary()?; loop { let op = if self.eat("*") { "*" } else if self.eat("/") { "/" } else { return Ok(a) }; a = E::Bin(op, Box::new(a), Box::new(self.unary()?)) } }
+    fn unary(&mut self) -> Res<E> {
+        if self.eat("-") { return Ok(E::Neg(Box::new(self.unary()?))) }
+        let mut e = self.prime()?;
+        loop {
+            if self.eat(".") { let n = match self.peek().clone() { T::Name(n) => { self.i += 1; n } _ => return self.err("a column comes after `.`".into()) }; e = E::Dot(Box::new(e), n) }
+            else if self.eat("[") { let i = self.expr()?; self.want("]")?; e = E::At(Box::new(e), Box::new(i)) }
+            else if self.eat("%") { if self.eat("of") { return Ok(E::Share(Box::new(e), Box::new(self.unary()?))) } e = E::Bin("/", Box::new(e), Box::new(E::Num(100 * ONE))) }
+            else if matches!(e, E::Num(_)) && (self.is("days") || self.is("day")) { self.i += 1 }
+            else { return Ok(e) }
+        }
+    }
+    fn list(&mut self, end: &str) -> Res<Vec<E>> { let mut v = vec![]; while !self.eat(end) { v.push(self.expr()?); if !self.eat(",") { self.want(end)?; break } } Ok(v) }
+    fn prime(&mut self) -> Res<E> {
+        if self.eat("(") { let e = self.expr()?; self.want(")")?; return Ok(e) }
+        if self.eat("[") { return Ok(E::List(self.list("]")?)) }
+        if self.eat("if") { let c = self.or()?; self.want("then")?; let a = self.expr()?; self.want("else")?; return Ok(E::If(Box::new(c), Box::new(a), Box::new(self.expr()?))) }
+        match self.peek().clone() {
+            T::Num(n) => { self.i += 1; Ok(E::Num(n)) } T::Text(s) => { self.i += 1; Ok(E::Text(s)) }
+            T::Name(n) if !WORDS.contains(&n.as_str()) => {
+                self.i += 1; if self.eat("(") { let a = self.list(")")?; if !CALLS.contains(&n.as_str()) { self.i -= 1; return self.err(format!("there is no `{n}(...)`. There are: {}", CALLS.join(", "))) } return Ok(E::Call(n, a)) }
+                Ok(E::Name(n))
+            }
+            _ => self.err(format!("expected a value here, and found `{}`", self.seen())),
+        }
+    }
+}
+const CALLS: [&str; 25] = ["sum", "count", "any", "all", "min", "max", "first", "last", "average", "round", "floor", "ceil", "abs", "date_in", "first_of_month", "last_of_month", "add_months", "day", "month", "year", "weekday", "contains", "starts_with", "ends_with", "lower"];
+pub fn parse(s: &str) -> Res<Program> { let mut p = P { t: lex(s)?, i: 0 }; Ok(Program { body: p.body(true)? }) }
+
+// ---------------------------------------------------------------- running
+struct Scope { vars: HashMap<String, V>, row: Option<(Rc<Table>, usize)>, noun: String, /** the row that a `where` is looking at: its columns are written with the table's name */ filter: bool }
+pub struct Run { tables: HashMap<String, Rc<Table>>, files: HashMap<String, String>, scopes: Vec<Scope>, totals: Vec<(String, Vec<(String, i128)>)>, /** how many rows each rule changed */ pub fired: Vec<(String, u64)>, steps: u64 }
+enum Next { On, Skip }
+fn order(a: &V, b: &V) -> Option<std::cmp::Ordering> {
+    Some(match (a, b) {
+        (V::Num(a), V::Num(b)) => a.cmp(b), (V::Text(a), V::Text(b)) => a.cmp(b), (V::Date(a), V::Date(b)) => a.cmp(b), (V::Bool(a), V::Bool(b)) => a.cmp(b),
+        // "30" and 30 are the same thing to whoever wrote the file, and so are "2026-02-28" and that day.
+        (V::Num(a), V::Text(b)) => a.cmp(&number(b)?), (V::Text(a), V::Num(b)) => number(a)?.cmp(b), (V::Date(a), V::Text(b)) => a.cmp(&iso(b)?), (V::Text(a), V::Date(b)) => iso(a)?.cmp(b), _ => return None })
+}
+fn same(a: &V, b: &V) -> bool { matches!((a, b), (V::Nothing, V::Nothing)) || order(a, b) == Some(std::cmp::Ordering::Equal) }
+fn bin(op: &str, a: &V, b: &V) -> Res<V> {
+    if op == "in" || op == "not in" { let V::List(l) = b else { return Err(format!("`in` looks in several values, and {} is {}", b.show(), b.kind())) }; if let V::List(x) = a { return Ok(V::List(x.iter().map(|x| bin(op, x, b)).collect::<Res<_>>()?)) } return Ok(V::Bool(l.iter().any(|x| same(a, x)) == (op == "in"))) }
+    // An empty cell among several values stays empty. On its own it is a mistake worth hearing about.
+    let each = |x: &V, y: &V| if "+-*/".contains(op) && (matches!(x, V::Nothing) || matches!(y, V::Nothing)) { Ok(V::Nothing) } else { bin(op, x, y) };
+    match (a, b) {
+        (V::List(x), V::List(y)) => { if x.len() != y.len() { return Err(format!("`{op}` was given {} values on one side and {} on the other", x.len(), y.len())) } return Ok(V::List(x.iter().zip(y).map(|(x, y)| each(x, y)).collect::<Res<_>>()?)) }
+        (V::List(x), _) => return Ok(V::List(x.iter().map(|x| each(x, b)).collect::<Res<_>>()?)), (_, V::List(y)) => return Ok(V::List(y.iter().map(|y| each(a, y)).collect::<Res<_>>()?)), _ => {} }
+    Ok(match op {
+        "==" => V::Bool(same(a, b)), "!=" => V::Bool(!same(a, b)),
+        "<" | ">" | "<=" | ">=" => { if matches!(a, V::Nothing) || matches!(b, V::Nothing) { return Ok(V::Bool(false)) } let o = order(a, b).ok_or(format!("`{op}` cannot compare {} ({}) with {} ({})", a.show(), a.kind(), b.show(), b.kind()))?; V::Bool(match op { "<" => o.is_lt(), ">" => o.is_gt(), "<=" => o.is_le(), _ => o.is_ge() }) }
+        _ => match (op, a, b) {
+            ("+", V::Num(a), V::Num(b)) => V::Num(a + b), ("-", V::Num(a), V::Num(b)) => V::Num(a - b), ("*", V::Num(a), V::Num(b)) => V::Num(times(*a, *b)?),
+            ("/", V::Num(_), V::Num(0)) => return Err("something was divided by zero".into()), ("/", V::Num(a), V::Num(b)) => V::Num(div(a.checked_mul(ONE).ok_or("a number became too large")?, *b)),
+            ("+", V::Date(d), V::Num(n)) | ("+", V::Num(n), V::Date(d)) => V::Date(d + (n / ONE) as i64), ("-", V::Date(d), V::Num(n)) => V::Date(d - (n / ONE) as i64), ("-", V::Date(a), V::Date(b)) => V::Num((a - b) as i128 * ONE),
+            ("+", V::Text(a), V::Text(b)) => V::Text(format!("{a}{b}")),
+            _ => return Err(format!("`{op}` cannot be used on {} ({}) and {} ({})", a.show(), a.kind(), b.show(), b.kind())) },
+    })
+}
+impl Run {
+    pub fn new(dir: &Path, given: &Value) -> Res<Run> {
+        let (mut tables, mut files) = (HashMap::new(), HashMap::new());
+        for f in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
+            let n = f.file_name().to_string_lossy().to_string(); let Ok(s) = std::fs::read_to_string(f.path()) else { continue };
+            if let Some(t) = n.strip_suffix(".csv") { tables.insert(t.to_string(), Rc::new(csv(&s))); } files.insert(n, s);
+        }
+        let vars = given.as_object().into_iter().flatten().map(|(k, v)| (k.clone(), V::from(v))).collect();
+        Ok(Run { tables, files, scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], steps: 0 })
+    }
+    fn whole(t: &Rc<Table>) -> V { V::Rows(t.clone(), (0..t.rows.len()).collect()) }
+    fn cell(t: &Table, i: usize, c: &str) -> Option<V> { t.cols.iter().position(|x| x == c).map(|k| t.rows[i][k].clone()) }
+    fn find(&self, n: &str) -> Res<V> {
+        for s in self.scopes.iter().rev().filter(|s| !s.filter) { if let Some(v) = s.vars.get(n) { return Ok(v.clone()) } if let Some(v) = s.row.as_ref().and_then(|(t, i)| Run::cell(t, *i, n)) { return Ok(v) } }
+        for s in self.scopes.iter().rev().filter(|s| s.filter) { if let Some(v) = s.row.as_ref().and_then(|(t, i)| Run::cell(t, *i, n)) { return Ok(v) } }
+        for s in self.scopes.iter().rev() { if s.noun == n { if let Some((t, i)) = &s.row { return Ok(V::Row(t.clone(), *i)) } } }
+        if let Some(t) = self.tables.get(n) { return Ok(Run::whole(t)) }
+        match n { "true" => return Ok(V::Bool(true)), "false" => return Ok(V::Bool(false)), "none" => return Ok(V::Nothing), _ => {} }
+        if self.totals.iter().any(|t| t.0 == n) { return Err(format!("`{n}` is a total for each name. Say which one, such as {n}[customer]")) }
+        let mut know: Vec<String> = self.scopes.iter().flat_map(|s| s.vars.keys().cloned().chain(s.row.iter().flat_map(|(t, _)| t.cols.clone()))).chain(self.tables.keys().cloned()).collect(); know.sort(); know.dedup();
+        Err(format!("there is no `{n}` here. {}There are: {}", if n.chars().all(|c| c.is_uppercase()) { format!("If it is text, write \"{n}\". ") } else { String::new() }, know.join(", ")))
+    }
+    fn truth(&mut self, e: &E) -> Res<bool> { match self.eval(e)? { V::Bool(b) => Ok(b), V::Nothing => Ok(false), V::List(_) => Err("this is true or false for each of several values. Say any(...) or all(...)".into()), v => Err(format!("{} is {}, and not true or false", v.show(), v.kind())) } }
+    fn num(&mut self, e: &E) -> Res<i128> { match self.eval(e)? { V::Num(n) => Ok(n), V::Nothing => Err("there is no value here to work with".into()), v => Err(format!("{} is {}, and not a number", v.show(), v.kind())) } }
+    fn eval(&mut self, e: &E) -> Res<V> {
+        self.steps += 1; if self.steps > 20_000_000 { return Err("this takes too long".into()) }
+        Ok(match e {
+            E::Num(n) => V::Num(*n), E::Text(s) => V::cell(s), E::Name(n) => self.find(n)?, E::List(l) => V::List(l.iter().map(|x| self.eval(x)).collect::<Res<_>>()?),
+            E::Dot(b, c) => {
+                // `bank.date` inside a `where` is that one row's date. Outside it is the dates of all its rows.
+                if let E::Name(n) = &**b { if let Some((t, i)) = self.scopes.iter().rev().find(|s| s.noun == *n && s.row.is_some()).and_then(|s| s.row.clone()) { return Run::cell(&t, i, c).ok_or(format!("`{n}` has no column `{c}`. It has: {}", t.cols.join(", "))) } }
+                match self.eval(b)? {
+                    V::Rows(t, r) => { let k = t.cols.iter().position(|x| x == c).ok_or(format!("there is no column `{c}`. There are: {}", t.cols.join(", ")))?; V::List(r.iter().map(|i| t.rows[*i][k].clone()).collect()) }
+                    V::Row(t, i) => Run::cell(&t, i, c).ok_or(format!("there is no column `{c}`. There are: {}", t.cols.join(", ")))?, V::Nothing => V::Nothing,
+                    V::Date(d) => { let (y, m, day) = civil(d); V::Num(ONE * match c.as_str() { "year" => y, "month" => m, "day" => day, _ => return Err(format!("a date has year, month and day, and no `{c}`")) } as i128) }
+                    v => return Err(format!("{} is {}, and has no columns", v.show(), v.kind())) }
+            }
+            E::At(b, i) => {
+                let k = self.eval(i)?; if let E::Name(n) = &**b { if let Some(t) = self.totals.iter().find(|t| t.0 == *n) { return t.1.iter().find(|x| x.0 == k.show()).map(|x| V::Num(x.1)).ok_or(format!("`{n}` has nothing for {}", k.show())) } }
+                match (self.eval(b)?, k) { (V::List(l), V::Num(n)) => { let n = n / ONE; let n = if n < 0 { n + l.len() as i128 } else { n }; l.get(n as usize).cloned().unwrap_or(V::Nothing) } (V::Row(t, i), V::Text(c)) => Run::cell(&t, i, &c).unwrap_or(V::Nothing), (v, k) => return Err(format!("{} cannot be asked for [{}]", v.kind(), k.show())) }
+            }
+            E::Where(b, c) => {
+                // `rates.pounds where ...` filters the rows first, and takes the column after that.
+                let (from, col) = match &**b { E::Dot(t, c) => (&**t, Some(c.clone())), x => (x, None) }; let noun = if let E::Name(n) = from { n.clone() } else { String::new() };
+                let V::Rows(t, r) = self.eval(from)? else { return Err("`where` goes after a table, such as bank where bank.invoice == invoice".into()) }; let mut keep = vec![];
+                for i in r { self.scopes.push(Scope { vars: HashMap::new(), row: Some((t.clone(), i)), noun: noun.clone(), filter: true }); let y = self.truth(c); self.scopes.pop(); if y? { keep.push(i) } }
+                match col { None => V::Rows(t, keep), Some(c) => { let k = t.cols.iter().position(|x| *x == c).ok_or(format!("`{noun}` has no column `{c}`. It has: {}", t.cols.join(", ")))?; V::List(keep.iter().map(|i| t.rows[*i][k].clone()).collect()) } }
+            }
+            E::Bin("and", a, b) | E::Bin("or", a, b) => {
+                let or = matches!(e, E::Bin("or", ..)); let x = self.eval(a)?;
+                if let V::List(x) = x { let V::List(y) = self.eval(b)? else { let y = self.truth(b)?; return Ok(V::List(x.iter().map(|x| V::Bool(if or { same(x, &V::Bool(true)) || y } else { same(x, &V::Bool(true)) && y })).collect())) }; if x.len() != y.len() { return Err("`and` was given a different number of values on each side".into()) } return Ok(V::List(x.iter().zip(&y).map(|(x, y)| { let (x, y) = (same(x, &V::Bool(true)), same(y, &V::Bool(true))); V::Bool(if or { x || y } else { x && y }) }).collect())) }
+                let x = self.truth(a)?; if x == or { V::Bool(or) } else { V::Bool(self.truth(b)?) }
+            }
+            E::Bin(op, a, b) => { let (a, b) = (self.eval(a)?, self.eval(b)?); bin(op, &a, &b)? }
+            E::Not(a) => V::Bool(!self.truth(a)?), E::Neg(a) => V::Num(-self.num(a)?),
+            E::Share(p, x) => { let (p, x) = (self.num(p)?, self.num(x)?); V::Num(places(times(p, x)? / 100, 2)) }
+            E::If(c, a, b) => if self.truth(c)? { self.eval(a)? } else { self.eval(b)? },
+            E::Call(f, a) => self.call(f, a)?,
+        })
+    }
+    fn call(&mut self, f: &str, a: &[E]) -> Res<V> {
+        let v: Vec<V> = a.iter().map(|x| self.eval(x)).collect::<Res<_>>()?; let need = |n: usize| if v.len() == n { Ok(()) } else { Err(format!("`{f}` takes {n} value(s), and was given {}", v.len())) };
+        let many = || -> Vec<V> { match v.as_slice() { [V::List(l)] => l.iter().filter(|x| !matches!(x, V::Nothing)).cloned().collect(), [V::Rows(t, r)] => r.iter().map(|i| V::Row(t.clone(), *i)).collect(), x => x.iter().filter(|x| !matches!(x, V::Nothing)).cloned().collect() } };
+        let n = |v: &V| match v { V::Num(n) => Ok(*n), v => Err(format!("`{f}` needs a number, and {} is {}", v.show(), v.kind())) }; let date = |v: &V| match v { V::Date(d) => Ok(*d), v => Err(format!("`{f}` needs a date, and {} is {}", v.show(), v.kind())) };
+        let text = |v: &V| v.show().to_lowercase(); let yes = |v: &V| match v { V::Bool(b) => Ok(*b), v => Err(format!("`{f}` needs something true or false for each, and {} is {}", v.show(), v.kind())) };
+        Ok(match f {
+            "sum" => { let mut s = 0; for x in many() { s += n(&x)? } V::Num(s) }
+            "count" => { let m = many(); V::Num(ONE * if !m.is_empty() && m.iter().all(|x| matches!(x, V::Bool(_))) { m.iter().filter(|x| matches!(x, V::Bool(true))).count() } else { m.len() } as i128) }
+            "any" | "all" => { if let [V::Rows(_, r)] = v.as_slice() { return Ok(V::Bool(!r.is_empty())) } let mut b = f == "all"; for x in many() { let y = yes(&x)?; b = if f == "all" { b && y } else { b || y } } V::Bool(b) }
+            "min" | "max" => { let mut m: Option<V> = None; for x in many() { let better = match &m { None => true, Some(y) => { let o = order(&x, y).ok_or(format!("`{f}` cannot compare {} with {}", x.show(), y.show()))?; if f == "min" { o.is_lt() } else { o.is_gt() } } }; if better { m = Some(x) } } m.unwrap_or(V::Nothing) }
+            "first" => many().first().cloned().unwrap_or(V::Nothing), "last" => many().last().cloned().unwrap_or(V::Nothing),
+            "average" => { let m = many(); if m.is_empty() { V::Nothing } else { let mut s = 0; for x in &m { s += n(x)? } V::Num(div(s, m.len() as i128)) } }
+            "round" => { if v.is_empty() || v.len() > 2 { need(1)? } V::Num(places(n(&v[0])?, if v.len() == 2 { (n(&v[1])? / ONE) as u32 } else { 2 })) }
+            "floor" => { need(1)?; V::Num(n(&v[0])?.div_euclid(ONE) * ONE) } "ceil" => { need(1)?; V::Num(-((-n(&v[0])?).div_euclid(ONE)) * ONE) } "abs" => { need(1)?; V::Num(n(&v[0])?.abs()) }
+            "date_in" => { need(1)?; let s = v[0].show(); let s = self.files.get(&s).unwrap_or(&s); date_in(s).map(V::Date).ok_or("`date_in` found no date there")? }
+            "first_of_month" => { need(1)?; let (y, m, _) = civil(date(&v[0])?); V::Date(days(y, m, 1)) } "last_of_month" => { need(1)?; let (y, m, _) = civil(date(&v[0])?); V::Date(months_on(days(y, m, 1), 1) - 1) }
+            "add_months" => { need(2)?; V::Date(months_on(date(&v[0])?, (n(&v[1])? / ONE) as i64)) }
+            "day" | "month" | "year" => { need(1)?; let (y, m, d) = civil(date(&v[0])?); V::Num(ONE * match f { "day" => d, "month" => m, _ => y } as i128) }
+            "weekday" => { need(1)?; V::Text(["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"][date(&v[0])?.rem_euclid(7) as usize].into()) }
+            "contains" => { need(2)?; V::Bool(text(&v[0]).contains(&text(&v[1]))) } "starts_with" => { need(2)?; V::Bool(text(&v[0]).starts_with(&text(&v[1]))) } "ends_with" => { need(2)?; V::Bool(text(&v[0]).ends_with(&text(&v[1]))) } "lower" => { need(1)?; V::Text(text(&v[0])) }
+            _ => return Err(format!("there is no `{f}`")),
+        })
+    }
+    fn act(&mut self, a: &A) -> Res<Next> {
+        let A::Set(n, at, op, e) = a else { return Ok(Next::Skip) }; let v = self.eval(e)?;
+        let new = |old: Res<V>| -> Res<V> { if *op == "=" { Ok(v.clone()) } else { bin(&op[..1], &old?, &v) } };
+        if let Some(k) = at {
+            let k = self.eval(k)?.show(); let i = self.totals.iter().position(|t| t.0 == *n).ok_or(format!("there is no total called `{n}`"))?; let j = self.totals[i].1.iter().position(|x| x.0 == k).ok_or(format!("`{n}` has nothing for {k}"))?;
+            match new(Ok(V::Num(self.totals[i].1[j].1)))? { V::Num(x) => self.totals[i].1[j].1 = x, x => return Err(format!("`{n}` adds up numbers, and {} is {}", x.show(), x.kind())) } return Ok(Next::On)
+        }
+        let x = new(self.find(n))?; let has = |s: &Scope| s.vars.contains_key(n) || s.row.as_ref().is_some_and(|(t, _)| t.cols.contains(n));
+        match self.scopes.iter_mut().rev().find(|s| has(s)) { Some(s) => { s.vars.insert(n.clone(), x); Ok(Next::On) } None => Err(format!("there is no `{n}` to change yet. Make it first with: let {n} = ...")) }
+    }
+    fn body(&mut self, b: &[(S, usize)], out: &mut Option<Value>) -> Res<Next> {
+        for (s, line) in b { if let Next::Skip = self.stmt(s, out).map_err(|e| if e.starts_with("line ") { e } else { format!("line {line}: {e}") })? { return Ok(Next::Skip) } } Ok(Next::On)
+    }
+    fn stmt(&mut self, s: &S, out: &mut Option<Value>) -> Res<Next> {
+        match s {
+            S::Let(n, e) => { let v = self.eval(e)?; self.scopes.last_mut().unwrap().vars.insert(n.clone(), v); }
+            S::Rule { name, when, then, or } => {
+                let y = match when { Some(c) => self.truth(c)?, None => true };
+                if let Some(n) = name { match self.fired.iter_mut().find(|f| f.0 == *n) { Some(f) => f.1 += y as u64, None => self.fired.push((n.clone(), y as u64)) } }
+                for a in if y { then } else { or } { if let Next::Skip = self.act(a)? { return Ok(Next::Skip) } }
+            }
+            S::Total(n, c, t) => { let t = self.tables.get(t).ok_or(format!("there is no table `{t}`"))?.clone(); let k = t.cols.iter().position(|x| x == c).ok_or(format!("there is no column `{c}`. There are: {}", t.cols.join(", ")))?; let mut m: Vec<(String, i128)> = vec![]; for r in &t.rows { let x = r[k].show(); if !m.iter().any(|y| y.0 == x) { m.push((x, 0)) } } self.totals.push((n.clone(), m)) }
+            S::Each { noun, table, when, body } => {
+                let V::Rows(t, r) = self.eval(table)? else { return Err("`each` goes through a table".into()) };
+                for i in r {
+                    self.scopes.push(Scope { vars: HashMap::new(), row: Some((t.clone(), i)), noun: noun.clone(), filter: false });
+                    let z = (|| { if match when { Some(c) => self.truth(c)?, None => true } { self.body(body, out)?; } Ok(()) })(); self.scopes.pop(); z.map_err(|e: String| if e.contains(", at ") { e } else { format!("{e}, at {}", V::Row(t.clone(), i).show()) })?
+                }
+            }
+            S::Give(e) => {
+                let name = if let E::Name(n) = e { n.clone() } else { String::new() };
+                *out = Some(match self.totals.iter().find(|t| t.0 == name) { Some(t) => Value::Object(t.1.iter().map(|(k, v)| (k.clone(), json!(money(*v)))).collect::<Map<_, _>>()), None => match self.eval(e)? { V::List(l) => l.iter().map(|x| json!(x.show())).collect(), v => json!(v.show()) } })
+            }
+        }
+        Ok(Next::On)
+    }
+    pub fn run(&mut self, p: &Program) -> Res<Value> { let mut out = None; self.body(&p.body, &mut out)?; out.ok_or("nothing was given back. End with `give` and a name".into()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const BASE: &str = r#"
+let month_end = date_in("period.txt")
+let month_start = first_of_month(month_end)
+total owed for each customer in customers
+each invoice in invoices where date <= month_end {
+    let payments = bank where bank.invoice == invoice and bank.date <= month_end
+    rule kind_30:       when kind == 30                                skip
+    rule never_came:    when invoice in missing                        skip
+    let rate_day = date
+    rule first_rate:    when currency != "GBP"                         rate_day = first_of_month(date)
+    let rate = if currency == "GBP" then 1 else last(rates.pounds where rates.currency == currency and rates.date <= rate_day)
+    let full = round(amount * rate)
+    let left = full - sum(payments.amount)
+    rule held_back:     when kind == 40                                left -= 5% of full
+    rule paid_early:    when any(payments.date <= date + 7 days)       left -= 2% of full
+    rule let_go:        when left > 0.00 and left < 1.00               left = 0.00
+    rule carried_over:  when left > 0.00 and date < month_start        left += 25.00
+    owed[customer] += left
+}
+give owed
+"#;
+    fn dir(files: &[(&str, &str)]) -> std::path::PathBuf { static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0); let d = std::env::temp_dir().join(format!("tacit-rules-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))); std::fs::create_dir_all(&d).unwrap(); for (n, s) in files { std::fs::write(d.join(n), s).unwrap() } d }
+    fn say(p: &str, files: &[(&str, &str)]) -> Res<Value> { Run::new(&dir(files), &json!({"missing": []}))?.run(&parse(p)?) }
+    /// The thirty cases of the first bet, whose answers came from another solver, checked over 6,000 months.
+    #[test] fn the_seven_rules_give_the_checked_answers() {
+        let (cases, want) = (include_str!("../bets/01-read/cases.txt"), include_str!("../bets/01-read/answers.txt")); let p = parse(BASE).unwrap(); let mut n = 0;
+        for (c, w) in cases.lines().zip(want.lines()) {
+            let c: Vec<&str> = c.split('|').collect(); let pay: String = c[4].split(',').filter_map(|x| x.split_once('=')).map(|(d, a)| format!("{d},INV-7,{a}\n")).collect();
+            let d = dir(&[("period.txt", "Month end: 30 April 2026\n"), ("customers.csv", "customer\nAsh & Co\n"), ("rates.csv", include_str!("../bets/01-read/rates.csv")), ("invoices.csv", &format!("invoice,customer,date,kind,currency,amount\nINV-7,Ash & Co,{},{},{},{}\n", c[0], c[1], c[2], c[3])), ("bank.csv", &format!("date,invoice,amount\n{pay}"))]);
+            let got = Run::new(&d, &if c[5] == "yes" { json!({"missing": ["INV-7"]}) } else { json!({"missing": []}) }).unwrap().run(&p).unwrap(); assert_eq!(got["Ash & Co"], json!(w), "{c:?}"); n += 1;
+        }
+        assert_eq!(n, 30);
+    }
+    #[test] fn numbers_and_dates_are_exact() {
+        for (e, w) in [("round(2.345)", "2.35"), ("round(-2.345)", "-2.35"), ("2.5% of 33.33", "0.83"), ("0.1 + 0.2", "0.30"), ("1 / 3 * 3", "0.999999999"), ("7 - 2 * 3", "1"), ("floor(-1.5)", "-2"), ("ceil(1.01)", "2"), ("max(0, 3 - 5)", "0"), ("5%", "0.05"),
+            ("2026-01-31 + 1", "2026-02-01"), ("add_months(2024-01-31, 1)", "2024-02-29"), ("last_of_month(2026-12-05)", "2026-12-31"), ("2026-03-01 - 2026-02-01", "28"), ("weekday(2026-12-17)", "Thursday"), ("2026-12-17.month", "12"), ("if 1 < 2 < 3 then \"yes\" else \"no\"", "yes"), ("not 3 in [1, 2]", "true"), ("\"30\" == 30", "true")] { assert_eq!(say(&format!("give {e}"), &[]).unwrap(), json!(w), "{e}") }
+    }
+    #[test] fn tables_are_filtered_and_added_up() {
+        let t = [("a.csv", "name,n,day\nx,1,2026-01-01\ny,2,2026-01-05\nx,3.50,2026-01-09\n\"z, \"\"q\"\"\",,2026-02-01\n")];
+        for (e, w) in [("sum(a.n)", "6.50"), ("sum(a.n where a.name == \"x\")", "4.50"), ("count(a where a.day < 2026-01-06)", "2"), ("any(a.n > 3)", "true"), ("count(a.n > 1)", "2"), ("last(a.name)", "z, \"q\""), ("max(a.day)", "2026-02-01"), ("last(a.n where a.name == \"w\") == none", "true"), ("sum(a.n * 2)", "13"), ("count(a where n > 1 and name == \"x\")", "1")] { assert_eq!(say(&format!("give {e}"), &t).unwrap(), json!(w), "{e}") }
+    }
+    #[test] fn mistakes_are_explained() {
+        let t = [("a.csv", "name,n\nGBP,1\n")];
+        for (p, w) in [("give GBP", "write \"GBP\""), ("each r in a { left += 1 }", "there is no `left`"), ("each r in a { rule x when n == 1 skip }", "expected `:`"), ("give a.m", "no column `m`"), ("give foo(1)", "there is no `foo(...)`"), ("let x = 1", "End with `give`"), ("give if a.n == 1 then 1 else 2", "Say any(...)"), ("each r in a { let x = n / 0 }", "line 1: something was divided by zero, at (GBP, 1)")] { let e = say(p, &t).unwrap_err(); assert!(e.contains(w), "{p}: {e}") }
+    }
+}

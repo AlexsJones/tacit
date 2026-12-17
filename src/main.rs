@@ -1,4 +1,4 @@
-mod check; mod compare; mod evolve; mod grow; mod model; mod reach; mod run; mod syntax; mod why; mod world;
+mod check; mod compare; mod evolve; mod grow; mod model; mod reach; mod rules; mod run; mod syntax; mod why; mod world;
 use model::Model; use run::*; use serde_json::{json, Value}; use std::{collections::BTreeMap, path::{Path, PathBuf}, process::exit}; use syntax::*;
 
 const HELP: &str = "tacit check FILE            compile-time checks
@@ -16,6 +16,7 @@ tacit id FILE               what exactly this language is: one fingerprint for t
 tacit compare FILE FILE2    what changed between two versions  [--json]
 tacit without FILE WORD     the program with one word taken out, and whatever was built from it
 tacit call FILE WORD [ARG..] run one word with no model  [--data DIR]
+tacit rules FILE            run rules written in Tacit itself, with no model  [--data DIR] [--given JSON]
 tacit attack FILE [WORD..]   try what each signature promises on many awkward values, with no model, then see whether its rules would notice a wrong answer
                             [--data DIR] [--start JSON] calls to start from  [--tries N] [--json]
 tacit replay LOG [FILE]     re-run a recording with no model; names the first thing that would change
@@ -120,6 +121,11 @@ fn main() {
                 if by.is_empty() { weak += 1; println!("UNPROVEN {f}:{line} commit {name} requires {src}\n         deleting this check breaks no test") } else { println!("proven   {f}:{line} {src}  <- {:?}", by[0]) }
             } }
             if weak > 0 { exit(1) }
+        }
+        "rules" => {
+            let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}"))); let given = o("given").map_or(json!({}), |g| serde_json::from_str(g).unwrap_or_else(|e| die(&format!("--given: {e}"))));
+            let go = || { let p = rules::parse(&s)?; let mut r = rules::Run::new(&dir(f), &given)?; let v = r.run(&p)?; Ok::<_, String>(json!({"gives": v, "fired": r.fired.iter().map(|(k, n)| (k.clone(), json!(n))).collect::<serde_json::Map<_, _>>()})) };
+            match go() { Ok(v) => println!("{v}"), Err(e) => die(&e) }
         }
         "run" | "plan" | "fork" => {
             // A fork is a recording up to one turn, a different choice there, and then whatever follows.
