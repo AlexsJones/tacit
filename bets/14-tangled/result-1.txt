@@ -1,0 +1,57 @@
+189 s
+   NAMED     1.41: 0% | 2% of an invoice's amount in pounds is added to it if there was no payment for any of the customer's invoices in the calendar month that the invoice is dated in.
+   not named 1.19: 0% | If any of a customer's invoices is fully paid, £25 is taken off their balance, once.
+   not named 4.18: 0% | An invoice of kind 50 dated on the last day of a month gets 15% off its amount in pounds.
+   not named 2.26: 0% | If a customer has more than one invoice of kind 50, every one after their first gets 50% off its amount in pounds. Go by the order of invoices.csv.
+   NAMED     1.20: 0% | If no payment for any of a customer's invoices is dated in the 60 days before the month end, 3% of what is left on each of their invoices is added to it. A payment on the month end, or exactly 60 days before it, counts as being in those 60 days.
+   not named 1.8: 0% | If a customer has no invoice dated in the 90 days before the month end, £150 is added to their balance. An invoice dated on the month end, or exactly 90 days before it, counts as being in those 90 days.
+   NAMED     2.14: 0% | An invoice of kind 20 dated on the 16th of a month, or later in the month, gets 3% off its amount in pounds.
+   not named 2.30: 0% | An invoice of kind 20 gets 7% off the part of its amount in pounds that is above £3,000.
+   not named 1.11: 0% | An invoice dated on the last day of a month has 0.75% of its amount in pounds added.
+   not named 1.25: 0% | If a customer has no invoice dated in this month, £50 is added to their balance.
+   not named 3.25: 0% | £20 is taken off every invoice of kind 10 dated in a year that can be divided by 5.
+   not named 4.10: 0% | An invoice whose amount in pounds is more than £5,000 has £30 added to it.
+   not named 2.18: 0% | An invoice that is not in GBP has 0.75% of its amount in pounds added.
+   not named 2.36: 0% | An invoice of kind 10 has 15% of its amount in pounds added, if the customer has no other invoice dated in the same calendar month.
+   not named 1.10: 0% | An invoice dated on the 1st of any month gets 0.5% off its amount in pounds.
+   not named 3.15: 0% | If a customer has any invoice dated in February, 2% of their balance is taken off it.
+   not named 3.43: 0% | £8 is added to every invoice dated on the 1st or the 15th of a month.
+   not named 1.13: 0% | An invoice dated from 121 to 180 days before the month end, both included, gets 10% off its amount in pounds.
+   not named 4.30: 0% | £12 is added to every invoice of kind 10 that is not in GBP.
+   not named 2.25: 0% | An invoice gets 0.5% off its amount in pounds if it was paid in full before the 15th of the month after its own.
+
+26 answers, 69 thousand tokens. 81 different amounts were named.
+Right amounts named: 3 of 20
+Rules whole: 0 of 20
+Balances right on new months: 3 of 120 (0 at the start)
+FAIL
+      rule late_flat200 at customer: when sum(mine.left where mine.date >= month_start) in [0, 2347.39] and sum(mine.left where mine.kind == 20) in [0, 0.91, 2347.39, 73.97] and sum(mine.amount) != 2281 balance += 200.00
+      rule kind20_five at invoice: when average(mine.left) >= 1050 and sum(mine.left where mine.date < month_start) in [0, 1019.08, 1102, 1375.59, 1590, 16381.63] left += 5% of full
+      rule kind20_three_quarter at invoice: when min(mine.left) >= 300 and min(mine.left) <= 1650 and year(month_end) == 2026 left += 0.75% of left
+      rule flat8_50 at customer: when any(mine.kind == 40) and balance < 20 balance += 8.50
+      rule kind10_tenth at invoice: when kind in [10, 30] and amount >= 507 and amount <= 3000 left += 10% of left
+      rule kind20_five at invoice: when sum(mine.left where mine.currency == "GBP") in [1102, 12879.54, 2217.17, 777.68] and day(date) <= 28 left += 5% of full
+      rule kind20_seven_quarter at invoice: when kind == 20 and full >= 1400 and full <= 1500 left -= 3.525% of full
+      rule kind30_nine_quarter at invoice: when kind == 30 and currency == "USD" left -= 9.25% of full
+      rule gable_186 at invoice: when kind == 10 and currency == "EUR" and left == 0 left += 186.64
+      rule juniper_681 at invoice: when kind == 20 and left < 0 left += 6.81
+      rule kind50_flat2365 at invoice: when kind == 50 and left < 0 left -= 23.65
+      rule fox_117_32 at customer: when sum(mine.left) == 0 and sum(mine.full) > 8000 balance -= 117.32
+      rule gable_41_79 at customer: when sum(mine.left) == 0 and any(mine.kind == 10) balance -= 41.79
+      rule ivory_12_82 at customer: when any(mine.kind == 40) and balance < 0 balance += 12.82
+      rule hollis_flat8450 at customer: when any(mine.kind == 50) and balance > 1900 and balance < 2300 balance -= 84.50
+      rule birch_flat2186 at invoice: when kind == 50 and left > 300 and left < 400 left -= 21.86
+      rule larch_421 at invoice: when kind == 30 and currency == "USD" and left > 20 and left < 30 left += 4.21
+      rule kestrel_1821 at customer: when balance > 90 and balance < 100 balance -= 18.21
+      rule dunmore_116_46 at invoice: when kind == 50 and currency == "USD" and left > 10000 left += 116.46
+      rule dunmore_804_29 at invoice: when kind == 30 and currency == "GBP" and left > 16000 left -= 804.29
+      rule birch_180_10 at invoice: when kind == 50 and currency == "GBP" and left > 1800 and left < 2000 left += 180.10
+      rule gable_7_68 at invoice: when kind == 10 and currency == "EUR" and left > 0 left += 7.68
+      rule fox_one_cent at invoice: when kind == 50 and currency == "GBP" and full >= 2700 and full <= 2710 left += 0.01
+      rule ivory_194_37 at customer: when any(mine.kind == 20) and balance > 1000 and balance < 1100 balance += 194.37
+      rule eur_kind50_fee at invoice: when average(mine.left) >= 3400 and day(date) != 31 and full <= 10000 left += 2.50% of full
+      rule birch_cut at customer: when balance >= 2300 and month(month_end) <= 7 balance -= 5.75% of balance
+      rule larch_70_43 at invoice: when kind == 20 and currency == "GBP" and left > 3000 left += 70.43
+      rule kind50_three_75 at invoice: when kind == 50 and full >= 3400 and full <= 3500 left -= 3.75% of full
+      rule kind20_two_02 at invoice: when kind == 20 and full >= 2300 and full <= 2400 left -= 2.02% of full
+      rule hollis_245_47 at customer: when any(mine.kind == 50) and balance > 2800 and balance < 3200 balance -= 245.47

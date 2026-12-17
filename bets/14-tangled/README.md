@@ -8,3 +8,24 @@ In `12-many` and `13-wrong-amounts` Tacit was given the amounts. Here nobody giv
 - Limits: $0.20 and one hour.
 
 **What a pass would not show:** it is one swarm on one company, with rules that were used before. And nothing about Tacit against no Tacit.
+
+## FAILED at the first try (commit 46697c5, `result-1.txt`): 3 of 20, where 8 were needed
+| One swarm, 20 rules, Haiku workers | |
+|---|---|
+| Right amounts named | **3 of 20** (81 different amounts were named) |
+| Rules whole | 0 of 20 |
+| Balances right on new months | 3 of 120 (0 at the start) |
+| Answers, tokens, dollars | 26 of 36 runs used, 69 thousand, $0.06 |
+
+**What we learnt**
+- **The clue was misleading.** "What is left over most often" said `5.75% more, in 8 balances` and `200.00 more, in 4 balances`. Those are sums of several rules (0.75% and 2% and 3%; 150 and 50). The workers took them for single rules.
+- **Workers fitted single balances.** Of 96 lines, 45 put exactly one balance right and none put right more. Amounts such as 186.64 and 0.01.
+- **The proof let 30 such lines in, and none of them is a real rule.** Each puts one balance right, and it cannot spoil a right one, because with 20 rules hardly any balance is right. So "puts wrong balances right and spoils none" does not hold wrong lines back when nearly everything is wrong. The proof is a person's check and was not changed.
+- Only 2 questions about facts were asked, because nearly no amount had places that could be read.
+
+## The second try: one change
+**The workers' task.** They do not fit balances any more. Each names up to 30 simple candidate amounts that could add up to the differences, with no condition, and is told that a difference is mostly a sum of several rules. Tacit reads all candidates together and finds out which are real (`13-wrong-amounts`). The page (`FIND.md`) names no amount that I know to be right.
+
+A new practice company (`rig tangled 20 6`), the same workers, runs and pass mark: at least 8 of the 20 right amounts named. Limit $0.12 and one hour. If it fails again, this stops.
+
+**A pass would show less than it sounds:** naming many candidates makes it easy to hit right amounts. So what matters beside it is how many rules come out whole.

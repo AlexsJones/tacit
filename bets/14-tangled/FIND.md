@@ -1,4 +1,4 @@
-A company works out what each customer owes at the month end. A program does this, but the company has about 20 house rules that nobody wrote down, so some balances come out wrong. Each rule changes the amount on some invoices, or the balance of some customers. Your job is to find the AMOUNTS of some of these rules, to the penny. When it happens is worked out afterwards, so a rough guess for the condition is enough.
+A company works out what each customer owes at the month end. A program does this, but the company has about 20 house rules that nobody wrote down, so some balances come out wrong. Each rule changes the amount on some invoices, or the balance of some customers. Your job is to name the AMOUNTS that these rules could have. When each one happens is worked out afterwards.
 
 # The program as it is now
 ```tacit
@@ -12,15 +12,21 @@ Several rules can be behind one wrong balance, and then their amounts add up.
 # Other wrong balances
 {{wrong(held, 5)}}
 # What is left over most often
+These can be sums of several rules.
+
 {{each_line(clues(held, 8))}}
 {{if count(missing) == 0 then "" else fill("# Amounts that are known already\nFind different ones.\n{{each_line(missing)}}")}}
 # How a rule is written
 {{text("RULES.md")}}
 
 # Your task
-With about 20 rules, most wrong balances have several rules behind them, and their amounts add up. So look for what repeats. Is a difference, or a part of it, a round sum such as 25.00? Or a share of something: of one invoice's pounds (`full`), of what is left on it (`left`), of the whole balance, or of the part above a round limit? Divide, and see if the same simple number comes out in two or more balances. Small balances with one invoice are the easiest.
+With about 20 rules, nearly every wrong balance has several rules behind it, and their amounts add up. So a difference is hardly ever one rule. An odd difference is a sum: of two or three shares, or of a round sum and a share of an invoice.
 
-Keep your reasoning short. Then end with exactly one code block that holds up to 5 lines of Tacit, each with a different amount and a rough condition. Do not repeat amounts that are known already.
+Do not write a line that fits one balance. A real rule has a simple amount: a sum in whole pounds, or a share with at most two decimals, of one invoice's pounds (`full`), of what is left on it (`left`), of what was paid (`paid`), of the whole `balance`, or of the part above a round limit.
+
+Name up to 30 candidate amounts that could be behind these differences, alone or added together. Take the differences apart: which simple amounts would add up to them? Tacit reads all candidates together, and finds out which of them really happen and when. So a wrong candidate costs little, and an amount that nobody names cannot be found. Leave the condition out.
+
+Keep your reasoning short. Then end with exactly one code block: one line of Tacit for each candidate, each with a different amount. Do not repeat amounts that are known already.
 ```tacit
-rule NAME at WAYPOINT: when CONDITION ACTION
+rule NAME at WAYPOINT: ACTION
 ```
