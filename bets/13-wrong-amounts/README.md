@@ -9,3 +9,18 @@ In `12-many` Tacit got the 20 right amounts and nothing else. Real workers also 
 - Limit: 30 minutes.
 
 **What a pass would not show:** that workers find the right amounts among 20 tangled rules. They are still given.
+
+## FAILED at the first try (commit 4c01de0, `result-1.txt`): 3.2 of 20, where 7 were needed
+| The same six companies, 20 rules | Whole on average, proven only / with helping lines | Right on new months, of 720 (11 at the start) |
+|---|---|---|
+| 20 right amounts and 20 wrong ones | 3.0 / **3.2** | 44 / 43 |
+| Right amounts only (a look) | 7.3 / 8.2 | 88 / 81 |
+
+**What we learnt**
+- Wrong amounts undo more than half of the gain. The proof mostly holds: 0 to 3 lines with a wrong amount were held per company. The loss comes before it. With twice as many amounts there are many more combinations, so few balances can be read in one way only.
+- It is the same trouble as with 37 rules at once, where nothing was found: balances are read one by one, and one balance does not hold enough to choose.
+
+## The second try: one change
+**How likely each amount is, is learnt from all past balances together, also from those that can be read in several ways, and likely combinations are gone through first.** Until now only balances with one clear reading counted, every amount kept at least 2%, and combinations were gone through by size. A wrong amount should sink to almost nothing and stop being in the way.
+
+Tuned on practice companies only (`DRAW=9`). Then frozen, and run on six new companies (`DRAW=4`) with 20 right and 20 wrong amounts. The same pass mark: at least 7 of 20. Limit: one hour with the building. If it fails again, this idea stops. 37 rules at once are looked at again, not counted.
