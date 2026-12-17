@@ -1,0 +1,33 @@
+finding: 67 seconds
+fresh agents: 5 seconds
+   3.15 with 1: refused, after `money` comes `=`, `+=`, `-=` or `*=`, and not `balance` in: rule write_off_small_balances at customer: when balance < 0.50 and balance > -0.50 money balance = 0.00: rule write_off_small_balances at customer: when balance < 0.50 and balance > -0.50 money balance = 0.00
+   3.15 without 1: refused, after `money` comes `=`, `+=`, `-=` or `*=`, and not `left` in: rule late_fee at invoice: when left > 0 and date < month_start and left > 50 money left += 2% of left: rule late_fee at invoice: when left > 0 and date < month_start and left > 50 money left += 2% of left
+   3.15 without 1: refused, puts right 0 and spoils 0: rule small_write_off at customer: when balance > 0 and balance < 5 owed[customer] = 0
+no   3.15
+   the rule:  If a customer has any invoice dated in February, 2% of their balance is taken off it.
+   its line:  (none)
+   affected balances right, on new months: with it 0% (0 of 56), without it 0% (0 of 56). The others still right: 100% and 100%
+   3.34 with 0: refused, puts right 0 and spoils 107: rule late_penalty at invoice: when left > 0 and date < month_start and paid < full left += 5% of left
+   3.34 with 0: refused, puts right 0 and spoils 3: rule small_balance_waiver at customer: when balance > 0 and balance < 10 balance = 0
+   3.34 without 1: refused, puts right 0 and spoils 24: rule late_fee at invoice: when left > 0 and date < month_start and weekday(date) == "Monday" left += 5% of left
+   3.34 without 3: refused, puts right 0 and spoils 112: rule early_payment_discount at invoice: when paid >= full and date < month_end left -= 2% of full
+   3.34 without 3: refused, puts right 0 and spoils 0: rule late_payment_penalty at invoice: when paid < full and date > month_end left += 1.5% of full
+no   3.34
+   the rule:  If any invoice of a customer is of the same kind as the one before it (their last one on an earlier day), £20 is taken off their balance, once.
+   its line:  (none)
+   affected balances right, on new months: with it 0% (0 of 168), without it 0% (0 of 168). The others still right: 100% and 100%
+PASS 3.25
+   the rule:  £20 is taken off every invoice of kind 10 dated in a year that can be divided by 5.
+   its line:  rule kind_10_discount at invoice: when kind == 10 and date >= 2025-01-01 and date < 2026-01-01 left -= 20.00
+   affected balances right, on new months: with it 100% (66 of 66), without it 0% (0 of 66). The others still right: 100% and 100%
+PASS 1.11
+   the rule:  An invoice dated on the last day of a month has 0.75% of its amount in pounds added.
+   its line:  rule month_end_fee at invoice: when day(date) == day(last_of_month(date)) left += 0.75% of full
+   affected balances right, on new months: with it 100% (76 of 76), without it 0% (0 of 76). The others still right: 100% and 100%
+PASS 4.16
+   the rule:  £8 is added to every invoice in USD.
+   its line:  rule fee at invoice: when currency == "USD" left += 8.00
+   affected balances right, on new months: with it 100% (204 of 204), without it 0% (0 of 204). The others still right: 100% and 100%
+
+3 of 5 rules
+spent so far: $0.599

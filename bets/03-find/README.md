@@ -56,3 +56,22 @@ DeepSeek V4 Pro got the four rules that the local model had missed, with the sam
 
 ## The bet, set before the run
 Five new rules, the next in the drawn order: 3.15, 3.34, 3.25, 1.11, 4.16. The same test and the same pass mark: for 4 of 5, 80% of affected balances right with the line, and under 20% without. Fresh agents may still propose lines of their own, and each is measured on past months first. 30 minutes of model time.
+
+## First try: failed, 3 of 5 (75 seconds, $0.24)
+| The rule nobody told them | Found? | Tries | New months, with the line | Without |
+|---|---|---|---|---|
+| £20 off kind 10 dated in a year that divides by 5 | **exactly**, for the years it could see | 5 | 100% | 0% |
+| 0.75% added to invoices dated on the last day of a month | **exactly** | 4 | 100% | 0% |
+| £8 on every invoice in USD | **exactly** | 6 | 100% | 0% |
+| 2% off the balance if any invoice is dated in February | no | 12 | 0% | 0% |
+| £20 off if an invoice is of the same kind as the one before it | no | 12 | 0% | 0% |
+
+### What we learnt
+- **The handover is mended.** Every line that was found did its full work for fresh agents: 100% of the affected balances, and nothing else spoiled. Fresh agents proposed 8 lines of their own, and Tacit refused all 8, because none of them put anything right.
+- **What is left is finding.** Both misses are rules about a customer. For the February rule the agent saw at once that it was 2% of the balance, and then guessed twelve conditions, about kinds, payments and this month, and never looked at which month the invoices were from. It wrote only 100 to 450 tokens a try.
+
+### What it does not show
+Whether more thought would have found them. DeepSeek's own thinking mode was off, to keep the first check a fair comparison with the local model.
+
+## The one change for the second try
+**The finders think before they answer** (DeepSeek's thinking mode). Tacit, the brief, the number of tries and the fresh agents stay as they are. Five new rules.
