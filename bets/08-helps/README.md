@@ -77,3 +77,16 @@ Reported beside it, and deciding nothing:
 **What a pass would mean.** The average over the 40 other batches was seen before this was set down (83.3% and 3.8%), so a pass is expected, and it confirms that number on companies nobody has seen. It is no new discovery. A fail would mean that the practice numbers cannot be trusted.
 
 **The commit with this text is the frozen code, and its id is the seed.** `rig helps-judge ID 200` runs once.
+
+## PASSED at the second try (commit 3f60030, 200 new companies, $0)
+| On the same 200 new companies, 20 rules each | Right lines kept | Wrong lines let in |
+|---|---|---|
+| Needed | at least 80% | at most 5% |
+| **The new measure** | **82.2%** (1,644 of 2,000) | **3.5%** (71 of 2,000) |
+| Today's proof | 50.2% | 6.0% |
+
+Reported beside it: 5 rules 98.3% / 3.5% (proof 89.2% / 3.3%), 10 rules 95.7% / 3.2% (proof 77.8% / 2.6%), 40 rules 47.0% / 8.9%. Of near misses 45.5% get in (proof 12.3%).
+
+**What we learnt.** The practice numbers hold on companies nobody had seen. While half of the work is still undone, Tacit can tell good lines from convincing wrong ones, where the proof throws half of the good ones away.
+
+**What it does not show.** The same as after the first try: nothing about agents, not enough at 40 rules, and a near miss often gets in, so the proof at the end stays necessary.
