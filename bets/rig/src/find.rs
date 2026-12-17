@@ -1,7 +1,9 @@
 //! Bet 3: an agent sees only past months and finds one rule nobody told it. Then fresh agents do new months, with its line and without it.
-use crate::{block, books, got, hidden::{Hidden, FIRST}, model, read, shelf, tacit, want};
+use crate::{block, books, got, hidden::{Hidden, FIRST, SECOND}, model, read, rules, shelf, tacit, want};
 use serde_json::{json, Value}; use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
-const TRIES: usize = 12; const FRESH: usize = 4; const PAST: u64 = 300; const NEW: u64 = 400;
+const TRIES: usize = 12; const FRESH: usize = 4;
+/// The past months and the new ones. Each try has its own.
+fn past() -> u64 { if second() { 500 } else { 300 } } fn new() -> u64 { if second() { 600 } else { 400 } } pub fn second() -> bool { std::env::var("TRY").as_deref() == Ok("2") }
 type Say = BTreeMap<String, String>;
 /// A folder of months, what the starting program says about each, and the right balances.
 pub struct Months { dir: PathBuf, books: Vec<books::Book>, start: Vec<Say>, right: Vec<Say> }
@@ -50,7 +52,7 @@ fn note(out: &Path) -> Mutex<fs::File> { Mutex::new(fs::OpenOptions::new().creat
 pub fn find(rules: &[Hidden], out: &Path, limit: f64) {
     fs::create_dir_all(out).unwrap(); let t = Instant::now(); let log = note(out);
     pool(rules.len(), |i| {
-        let r = &rules[i]; let f = out.join(format!("{}-found.json", r.id)); if f.exists() { return } let m = months(PAST, r); let mut talk = vec![json!({"role": "user", "content": brief(&m)})]; let mut best: (i64, String) = (0, String::new());
+        let r = &rules[i]; let f = out.join(format!("{}-found.json", r.id)); if f.exists() { return } let m = months(past(), r); let mut talk = vec![json!({"role": "user", "content": brief(&m)})]; let mut best: (i64, String) = (0, String::new());
         for k in 1..=TRIES {
             if t.elapsed().as_secs_f64() > limit { eprintln!("{}: out of time before try {k}", r.id); break } let (s, n, sec) = match model(&json!(talk), (i * 100 + k) as u64, 0.7, 3000) { Ok(x) => x, Err(e) => { eprintln!("{}: {e}", r.id); break } };
             let l = if n >= 3000 && block(&s).is_none() { Err("Your answer was cut off, because it was too long, and there was no line in it yet. Keep your thinking much shorter.".into()) } else { line(&s) }; let (say, sc) = heard(&l, &m, k); let v = sc.fixed as i64 - (sc.fine - sc.kept) as i64; if let Ok(l) = &l { if sc.wrong > 0 && v > best.0 { best = (v, l.clone()) } }
@@ -60,25 +62,28 @@ pub fn find(rules: &[Hidden], out: &Path, limit: f64) {
         fs::write(&f, serde_json::to_string_pretty(&json!({"rule": r.id, "line": best.1, "talk": talk})).unwrap()).unwrap()
     }); println!("finding: {:.0} seconds", t.elapsed().as_secs_f64())
 }
-fn job(l: &str) -> String { format!("{}\n\nTHE PROGRAM FROM LAST MONTH\n```tacit\n{}```\n{NAMES}\n\nThe company also has house rules, and they may not be in the program yet. Earlier agents left behind the ones they found, one line each:\n{}\n\nA new month has ended, and you work out what each customer owes. Think in a few short lines about what has to change, if anything. Then give the complete Tacit program for this month in one code block. It is run on this month's files.", read("03-find/RULES.md"), read("03-find/start.tacit"), if l.is_empty() { "(nothing was left behind)".into() } else { format!("```tacit\n{l}\n```") }) }
+/// A fresh agent's job. Tacit has joined what was left behind, so there is nothing to type out again.
+fn job(l: &str) -> String { format!("{}\n\nTHIS MONTH'S PROGRAM\n```tacit\n{}```\n{NAMES}\n\nThe company also has house rules. The ones that earlier agents found and left behind are the lines after `give owed`{}. They are already part of the program, and may be all there is.\n\nA new month has ended, and you answer for what each customer owes. The program runs as it is, together with whatever you add. Think in a few short lines about whether anything has to be added. Then give only the rule lines to add, in one code block, each like `rule NAME at WAYPOINT: when CONDITION ACTION`. If nothing has to be added, give an empty code block.", read("03-find/RULES.md"), rules::join(&read("03-find/start.tacit"), &[l]).unwrap(), if l.is_empty() { " (there are none yet)" } else { "" }) }
+/// The program a fresh agent answers with: what it was given, and the lines it adds.
+fn joined(l: &str, reply: &str) -> Result<String, String> { let b = block(reply).unwrap_or_default(); rules::join(&read("03-find/start.tacit"), &std::iter::once(l).chain(b.lines()).collect::<Vec<_>>()) }
 /// Fresh agents on months nobody has seen. Each writes its own program, and answers for its own quarter of the months.
-pub fn fresh(rules: &[Hidden], out: &Path, limit: f64) {
-    let t = Instant::now(); let log = note(out); let n = rules.len() * 2 * FRESH;
+pub fn fresh(list: &[Hidden], out: &Path, limit: f64) {
+    let t = Instant::now(); let log = note(out); let n = list.len() * 2 * FRESH;
     pool(n, |j| {
-        let (r, with, a) = (&rules[j / (2 * FRESH)], j / FRESH % 2 == 0, j % FRESH); let f = out.join(format!("{}-{}-{a}.md", r.id, if with { "with" } else { "without" })); if f.exists() || t.elapsed().as_secs_f64() > limit { return }
+        let (r, with, a) = (&list[j / (2 * FRESH)], j / FRESH % 2 == 0, j % FRESH); let f = out.join(format!("{}-{}-{a}.md", r.id, if with { "with" } else { "without" })); if f.exists() || t.elapsed().as_secs_f64() > limit { return }
         let l = fs::read_to_string(out.join(format!("{}-found.json", r.id))).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| v["line"].as_str().map(|s| s.to_string())).unwrap_or_default();
         match model(&json!([{"role": "user", "content": job(if with { &l } else { "" })}]), 5000 + j as u64, 0.7, 2000) { Ok((s, n, sec)) => { fs::write(&f, &s).unwrap(); writeln!(log.lock().unwrap(), "{}", json!({"rule": r.id, "fresh": a, "with": with, "tokens": n, "seconds": sec})).unwrap() } Err(e) => eprintln!("{}: {e}", r.id) }
     }); println!("fresh agents: {:.0} seconds", t.elapsed().as_secs_f64())
 }
-pub fn decide(rules: &[Hidden], out: &Path) {
-    let mut pass = 0; for r in rules {
-        let m = months(NEW, r); let l = fs::read_to_string(out.join(format!("{}-found.json", r.id))).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).map(|v| v["line"].as_str().unwrap_or("").to_string()).unwrap_or_default();
-        let arm = |w: &str| -> Score { let mut t = Score::default(); for a in 0..FRESH { let o = fs::read_to_string(out.join(format!("{}-{w}-{a}.md", r.id))).ok().and_then(|s| block(&s)).and_then(|c| run(&c, &m).map_err(|e| println!("   {} {w} {a}: {e}", r.id)).ok()).unwrap_or(vec![Say::new(); m.books.len()]); let s = score(&o, &m, |i| i % FRESH == a); t = Score { fixed: t.fixed + s.fixed, wrong: t.wrong + s.wrong, kept: t.kept + s.kept, fine: t.fine + s.fine } } t };
+pub fn decide(list: &[Hidden], out: &Path) {
+    let mut pass = 0; for r in list {
+        let m = months(new(), r); let l = fs::read_to_string(out.join(format!("{}-found.json", r.id))).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).map(|v| v["line"].as_str().unwrap_or("").to_string()).unwrap_or_default();
+        let arm = |w: &str| -> Score { let mut t = Score::default(); for a in 0..FRESH { let o = fs::read_to_string(out.join(format!("{}-{w}-{a}.md", r.id))).ok().and_then(|s| joined(if w == "with" { &l } else { "" }, &s).and_then(|c| run(&c, &m)).map_err(|e| println!("   {} {w} {a}: {e}", r.id)).ok()).unwrap_or(vec![Say::new(); m.books.len()]); let s = score(&o, &m, |i| i % FRESH == a); t = Score { fixed: t.fixed + s.fixed, wrong: t.wrong + s.wrong, kept: t.kept + s.kept, fine: t.fine + s.fine } } t };
         let (a, b) = (arm("with"), arm("without")); let p = |x: usize, y: usize| if y == 0 { 100.0 } else { 100.0 * x as f64 / y as f64 }; let ok = p(a.fixed, a.wrong) >= 80.0 && p(b.fixed, b.wrong) < 20.0; pass += ok as usize;
         println!("{} {}\n   the rule:  {}\n   its line:  {}\n   affected balances right, on new months: with it {:.0}% ({} of {}), without it {:.0}% ({} of {}). The others still right: {:.0}% and {:.0}%", if ok { "PASS" } else { "no  " }, r.id, r.says, if l.is_empty() { "(none)" } else { &l }, p(a.fixed, a.wrong), a.fixed, a.wrong, p(b.fixed, b.wrong), b.fixed, b.wrong, p(a.kept, a.fine), p(b.kept, b.fine))
-    } println!("\n{pass} of {} rules", rules.len())
+    } println!("\n{pass} of {} rules", list.len())
 }
 /// Are the rules and their right answers sound? Nothing here asks a model.
 pub fn check() {
-    for from in [PAST, NEW] { for r in &FIRST { let m = months(from, r); let a = score(&run(&read("03-find/start.tacit"), &m).unwrap(), &m, |_| true); let b = score(&run(&with(r.line), &m).unwrap(), &m, |_| true); println!("months from {from}  {:5} changes {:3} of {} balances. The program alone: {} right, {} still right. With one line by hand: {} right, {} still right", r.id, a.wrong, a.wrong + a.fine, a.fixed, a.kept, b.fixed, b.kept) } }
+    for from in [past(), new()] { for r in if second() { &SECOND } else { &FIRST } { let m = months(from, r); let a = score(&run(&read("03-find/start.tacit"), &m).unwrap(), &m, |_| true); let b = score(&run(&with(r.line), &m).unwrap(), &m, |_| true); println!("months from {from}  {:5} changes {:3} of {} balances. The program alone: {} right, {} still right. With one line by hand: {} right, {} still right", r.id, a.wrong, a.wrong + a.fine, a.fixed, a.kept, b.fixed, b.kept) } }
 }

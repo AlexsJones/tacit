@@ -201,6 +201,16 @@ const CALLS: [&str; 25] = ["sum", "count", "any", "all", "min", "max", "first", 
 fn place(b: &mut [(S, usize)], w: &str, r: &(S, usize), names: &mut Vec<String>) -> bool {
     let mut y = false; for (s, _) in b { match s { S::Waypoint(n, v) => { if n == w { v.push(r.clone()); y = true } else if !names.contains(n) { names.push(n.clone()) } } S::Each { body, .. } => y |= place(body, w, r, names), _ => {} } } y
 }
+/// Joins rules that other agents left behind to a program. Each has to be one whole rule on one line that says where it belongs, so nothing else can come in with it. The same line twice counts once.
+pub fn join(program: &str, lines: &[&str]) -> Res<String> {
+    let mut out = program.trim_end().to_string() + "\n"; let mut had: Vec<&str> = vec![];
+    for l in lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with("//")) {
+        let mut p = P { t: lex(l)?, i: 0, n: 0 }; let b = p.body(true).map_err(|e| format!("{} in: {l}", e.trim_start_matches("line 1: ")))?;
+        if !matches!(b.as_slice(), [(S::At(..), _)]) { return Err(format!("only a rule that says where it belongs can be joined, such as `rule NAME at WAYPOINT: when CONDITION ACTION`, and not: {l}")) }
+        if !had.contains(&l) { had.push(l); out += l; out += "\n" }
+    }
+    parse(&out)?; Ok(out)
+}
 pub fn parse(s: &str) -> Res<Program> {
     let mut p = P { t: lex(s)?, i: 0, n: 0 }; let (at, mut body): (Vec<_>, Vec<_>) = p.body(true)?.into_iter().partition(|(s, _)| matches!(s, S::At(..)));
     for (s, l) in at { let S::At(w, r) = s else { unreachable!() }; let mut names = vec![]; if !place(&mut body, &w, &(*r, l), &mut names) { return Err(format!("line {l}: there is no waypoint `{w}`. There are: {}", if names.is_empty() { "none".into() } else { names.join(", ") })) } }
@@ -444,6 +454,11 @@ give owed
         assert_eq!(go(PLACES).unwrap(), "60.00 60.00"); assert_eq!(go(&format!("{PLACES}{x}")).unwrap(), "40.00 60.00"); assert_eq!(go(&format!("{PLACES}{y}")).unwrap(), "55.00 55.00");
         for s in [format!("{PLACES}{x}{y}"), format!("{y}{x}{PLACES}"), format!("{x}{PLACES}{y}")] { assert_eq!(go(&s).unwrap(), "40.00 55.00") }
         assert!(go(&format!("{PLACES}rule z at nowhere: skip")).unwrap_err().contains("There are: row, person"));
+    }
+    #[test] fn tacit_joins_lines_itself() {
+        let go = |l: &[&str]| say(&join(PLACES, l)?, &TWO).map(|v| format!("{} {}", v["A"].as_str().unwrap(), v["B"].as_str().unwrap())); let (x, y) = ("rule x at row: when n == 1 skip", "rule y at person: when b > 50 b -= 5");
+        assert_eq!(go(&[]).unwrap(), "60.00 60.00"); assert_eq!(go(&[x, y]).unwrap(), "40.00 55.00"); assert_eq!(go(&[y, x, y, "  ", "// a remark"]).unwrap(), "40.00 55.00"); assert_eq!(go(&[y]).unwrap(), "55.00 55.00");
+        for bad in ["rule x: skip", "let month_end = 1", "total z for each who in c", "rule x at row: skip rule y at row: skip", "give 5", "} rule x at row: skip", "rule x at nowhere: skip", "rule x at row: when"] { assert!(go(&[bad]).is_err(), "{bad}") }
     }
     #[test] fn what_is_worked_out_for_a_row_is_remembered() {
         let go = |s: &str| say(&format!("{PLACES}{s}"), &TWO).map(|v| format!("{} {}", v["A"].as_str().unwrap(), v["B"].as_str().unwrap()));

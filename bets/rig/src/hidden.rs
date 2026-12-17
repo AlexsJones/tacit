@@ -11,6 +11,16 @@ pub const FIRST: [Hidden; 5] = [
     Hidden { id: "4.6", says: "£15 is added to every invoice of kind 20.", right: |b| b.each(|i| b.left(i) + if i.kind == 20 { 1500 } else { 0 }), line: "rule r at invoice: when kind == 20 left += 15" },
     Hidden { id: "2.38", says: "£3.25 is taken off for every payment.", right: |b| b.each(|i| b.left(i) - 325 * b.paid(i).len() as i64), line: "rule r at invoice: left -= 3.25 * count(payments)" },
 ];
+/// The second try. Nothing of these was looked at before the first one was over.
+pub const SECOND: [Hidden; 5] = [
+    Hidden { id: "3.11", says: "If a customer has an invoice of kind 10 and also an invoice of kind 50, £40 is taken off their balance.",
+        right: |b| b.then(|w, x| if of(b, w).any(|i| i.kind == 10) && of(b, w).any(|i| i.kind == 50) { x - 4000 } else { x }), line: "rule r at customer: when any(mine.kind == 10) and any(mine.kind == 50) balance -= 40" },
+    Hidden { id: "3.24", says: "If a customer's largest invoice is more than £3,000 in pounds, 0.5% of that invoice is taken off their balance.",
+        right: |b| b.then(|w, x| { let m = of(b, w).map(|i| b.pounds(i)).max().unwrap_or(0); if m > 300_000 { x - share(m, 50) } else { x } }), line: "rule r at customer: when max(mine.full) > 3000 balance -= 0.5% of max(mine.full)" },
+    Hidden { id: "4.30", says: "£12 is added to every invoice of kind 10 that is not in GBP.", right: |b| b.each(|i| b.left(i) + if i.kind == 10 && i.cur != "GBP" { 1200 } else { 0 }), line: "rule r at invoice: when kind == 10 and currency != \"GBP\" left += 12" },
+    Hidden { id: "4.23", says: "A payment of less than £10 is ignored.", right: |b| b.each(|i| b.left(i) + b.paid(i).iter().filter(|p| p.1 < 1000).map(|p| p.1).sum::<i64>()), line: "rule r at invoice: left += sum(payments.amount where payments.amount < 10)" },
+    Hidden { id: "4.18", says: "An invoice of kind 50 dated on the last day of a month gets 15% off its amount in pounds.", right: |b| b.each(|i| { let (y, m, d) = civil(i.day); b.left(i) - if i.kind == 50 && d == long(y, m) { share(b.pounds(i), 1500) } else { 0 } }), line: "rule r at invoice: when kind == 50 and date == last_of_month(date) left -= 15% of full" },
+];
 /// Two old rules from bet 2, for a rehearsal of the plumbing only.
 pub const REHEARSAL: [Hidden; 2] = [
     Hidden { id: "1.2", says: "An invoice of kind 10 gets 5% off its amount in pounds.", right: |b| b.each(|i| b.left(i) - if i.kind == 10 { share(b.pounds(i), 500) } else { 0 }), line: "rule r at invoice: when kind == 10 left -= 5% of full" },

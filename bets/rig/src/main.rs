@@ -59,9 +59,9 @@ fn main() {
     match a.first().map(|s| s.as_str()) {
         Some("find-check") => find::check(),
         Some("find-brief") => println!("{}", find::brief(&find::months(300, &hidden::FIRST[a[1].parse::<usize>().unwrap()]))),
-        Some("find") => { let out = PathBuf::from(&a[1]); find::find(&hidden::FIRST, &out, 1200.0); find::fresh(&hidden::FIRST, &out, 600.0); find::decide(&hidden::FIRST, &out) }
+        Some("find") => { let out = PathBuf::from(&a[1]); let r = if find::second() { &hidden::SECOND } else { &hidden::FIRST }; find::find(r, &out, 1200.0); find::fresh(r, &out, 600.0); find::decide(r, &out) }
         Some("find-rehearse") => { let out = PathBuf::from(&a[1]); find::find(&hidden::REHEARSAL, &out, 180.0); find::fresh(&hidden::REHEARSAL, &out, 60.0); find::decide(&hidden::REHEARSAL, &out) }
-        Some("find-decide") => find::decide(&hidden::FIRST, &PathBuf::from(&a[1])),
+        Some("find-decide") => find::decide(if find::second() { &hidden::SECOND } else { &hidden::FIRST }, &PathBuf::from(&a[1])),
         Some("check") => {
             let base = read("02-write/base.tacit"); let py = python(&read("02-write/base.py"), &d).unwrap();
             let same = (0..b.len()).filter(|i| { let w = Some(want(&b[*i], &b[*i].plain())); got(&tacit(&base, &d.join(format!("{i:02}"))).unwrap()) == w && got(&py[*i]) == w }).count(); println!("the two starting programs agree with the right answers on {same} of {} books", b.len());

@@ -22,4 +22,4 @@ Anything about several rules at once, or about agents building on each other's l
 **Tacit adds the line itself, and no agent types it out again.** A fresh agent gets a program that already has the line in it, and gives only lines to add, if any. The finders are left exactly as they were.
 This makes the language carry what was learnt, and not the agent. It also makes the fresh agents' part smaller: they can still spoil a result by adding something wrong, but they can no longer lose the line.
 
-**New rules:** the next ones in the drawn order, 3.29, 3.24, 4.30, 4.23, 4.18. Rule 1.40 comes before 4.23 and is left out: it depends on the exchange rate at the month end, which the finder is not shown, so nobody could find it.
+**New rules:** the next ones in the drawn order, 3.24, 3.11, 4.30, 4.23, 4.18. Rule 3.29 came first, and changes only 6 to 11 of 360 balances. Fewer than 15 means the next of its kind takes its place, as settled before drawing (`../02-write/chosen.md`). Rule 1.40 comes before 4.23 and is left out: it depends on the exchange rate at the month end, which the finder is not shown, so nobody could find it.
