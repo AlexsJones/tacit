@@ -100,7 +100,7 @@ fn lex(s: &str) -> Res<Vec<(T, usize)>> {
         else if at("//") || c[i] == '#' { while i < c.len() && c[i] != '\n' { i += 1 } }
         else if c[i] == '"' || c[i] == '\'' {
             let q = c[i]; let mut t = String::new(); i += 1;
-            while i < c.len() && c[i] != q && c[i] != '\n' { if c[i] == '\\' && i + 1 < c.len() { i += 1 } t.push(c[i]); i += 1 }
+            while i < c.len() && c[i] != q && c[i] != '\n' { if c[i] == '\\' && i + 1 < c.len() { i += 1; t.push(if c[i] == 'n' { '\n' } else { c[i] }) } else { t.push(c[i]) } i += 1 }
             if c.get(i) != Some(&q) { return Err(format!("line {line}: this text has no closing quote")) } i += 1; out.push((T::Text(t), line))
         } else if c[i].is_ascii_digit() {
             let b = i; while i < c.len() && (c[i].is_ascii_digit() || c[i] == '.' && c.get(i + 1).is_some_and(|d| d.is_ascii_digit()) || c[i] == '_') { i += 1 }

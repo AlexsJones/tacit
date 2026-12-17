@@ -37,17 +37,31 @@ It needs `cargo`, `curl` and `git`, and runs on Linux or a Mac. The options are 
 Tacit also had rule 3.43, but as two lines, one for the 1st and one for the 15th, which the count of rules does not see. The balances do.
 
 ### Why Tacit stood still from generation 2 on
-Its workers found the small EUR half of rule 2.32 in generations 2, 3 and 4, and "spoil none" refused it every time, because it spoiled 11 balances. Checked afterwards, without a model:
+**My limit, not the proof rule.** `prove` looked for the best group of lines, and never kept more than five. One rule had been found as two lines, so Tacit was full in generation 2. Its workers found the small EUR half of rule 2.32 in generations 2, 3 and 4, and there was no room for it. Each new generation started from the same place, and found the same line again.
 
-| On top of what Tacit held | Puts right | Spoils |
+Checked afterwards, without a model, on the same past months:
+
+| | Puts right, of 323 | Spoils, of the 37 that were right at the start |
 |---|---|---|
-| the EUR line | 27 of 185 | 11 |
-| the EUR line, once rule 3.34 is known | 64 of 85 | 0 |
-| rule 3.34 | 111 of 185 | 11 |
-| rule 3.34, with the EUR line already running | 148 of 169 | 0 |
+| the five lines Tacit held | 138 | 0 |
+| the five lines and the EUR line | 154 | 0 |
 
-So the line was right. On those 11 balances, rule 3.34 (£20 off), which nobody had found, cancels two small foreign invoices (£10 each). Proving lines as a group only helps once both have been found. Until then the next generation starts from the same place, and finds the same line again.
+**A correction.** This page first said that "spoil none" had refused the EUR line, because it spoils 11 balances beside the five others. It does, but those 11 were wrong with the starting program too, and `prove` measures the whole group against the starting program. It would have taken the line.
 
-Notes can pass on "I believe this, but it is not proven". Tacit has no way to say that.
+### Changed before the rehearsal
+1. **`prove` has no limit of five any more.** It goes on from the best group with one more line or two at a time, by the same measure. Both sides are proven this way.
+2. **A worker hears what the proof will say.** In generation 2 they were told that the right line had not earned its place.
+3. `\n` in a prompt came out as the letter n, in one place on the Tacit side.
 
-One company is far too few to say which side is better. But the reason is real, and it will come back whenever rules cancel out.
+The trial's recorded answers, gone through again with this:
+
+| Right on the 20 new months | Before | Now |
+|---|---|---|
+| Tacit | 52 of 120 | 62 |
+| Notes | 75 | 75 |
+
+Of the wrong balances that generations 3 and 4 get to see, 97 of 112 are now off by exactly £20, the rule that was missing. It was 43 of 112. Whether workers then find it is not shown: these are old answers to the old prompts. Both recordings of bet 5 still give the same lines.
+
+**Lines on trial** (the next generation also runs lines that put right more than they spoil, not proven) were built as well, and are parked on the branch `lines-on-trial`. Without the limit they had nothing to add in this trial. In the recordings of bet 5 they came up in one generation out of six, with three lines, one of them right.
+
+One company is far too few to say which side is better. It is also company 1 of the rehearsal, so only company 2 is new there.
