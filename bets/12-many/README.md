@@ -35,3 +35,23 @@ First a check on practice companies: how many of these readings are true. Then s
 | All together, and how often each amount happens is learnt from the first readings | 327 | 95.1% | 7.7 / 9.3 |
 
 The last one is frozen for the second try: `TOGETHER=yes DRAW=2 rig many 20 6`. Tuning was done on the practice companies only.
+
+## PASSED at the second try (commit 5a02cc1, `result-20-second.txt`): 10.2 of 20, where 7 were needed
+| Rules at once | Whole on average: one amount at a time | All together | Right on new months, of 720 |
+|---|---|---|---|
+| **20, second try (six new companies)** | 1.8 | **10.2** (proven lines only: 9.2) | 8 at the start, then 48 and **130** |
+| 20, first try (other companies) | 2.7 | not run | 6 at the start, then 72 |
+| 10 (a look, not counted) | 6.3 | 6.8 | 56 at the start, then 330 and 347 |
+| 5 (a look, not counted) | 2.8 | 3.2 | 155 at the start, then 409 and 448 |
+
+All with the helping lines in place while the work goes on; only proven lines count at the end. The run of the old way on the second try's companies was done after the result, for a fair comparison. 33 minutes from the test set down to the result, $0, no model.
+
+**What we learnt**
+- **With 20 rules tangled, Tacit has to read all amounts together.** Looking for one at a time, it finds next to nothing. Reading small combinations, weighing them against chance, and learning how often each amount happens gives ten times as many readings, about 95% of them true on practice companies.
+- With 5 and 10 rules it makes little difference.
+- Lines that only seem to help are worth a little here: 10.2 against 9.2 rules.
+
+**What it does not show**
+- Half of the rules is not half of the balances: 130 of 720 (18%) are right. One missing rule spoils a balance. So in bet 3, balances right will be low on both sides with 20 rules, and the share of money explained should stand beside it. The pass mark of bet 3 stays as it is.
+- I gave the amounts, and the rules are used-up ones. Whether workers find amounts among 20 tangled rules is not tested.
+- Nothing about Tacit against no Tacit.

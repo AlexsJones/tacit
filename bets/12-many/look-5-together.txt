@@ -1,0 +1,15 @@
+5 rules at once, 318 facts
+   company 4, proven lines only: 1 of 5 whole, 3 lines held, 18 of 120 right on new months (15 at the start), 2 rounds, 12 s
+   company 2, proven lines only: 3 of 5 whole, 4 lines held, 93 of 120 right on new months (33 at the start), 2 rounds, 12 s
+   company 5, proven lines only: 3 of 5 whole, 3 lines held, 56 of 120 right on new months (32 at the start), 2 rounds, 13 s
+   company 3, proven lines only: 3 of 5 whole, 5 lines held, 60 of 120 right on new months (22 at the start), 3 rounds, 20 s
+   company 1, proven lines only: 4 of 5 whole, 5 lines held, 75 of 120 right on new months (26 at the start), 4 rounds, 21 s
+   company 2, with helping lines: 3 of 5 whole, 4 lines held, 93 of 120 right on new months (33 at the start), 2 rounds, 12 s
+   company 5, with helping lines: 3 of 5 whole, 3 lines held, 56 of 120 right on new months (32 at the start), 2 rounds, 11 s
+   company 6, proven lines only: 5 of 5 whole, 5 lines held, 115 of 120 right on new months (27 at the start), 6 rounds, 30 s
+   company 4, with helping lines: 1 of 5 whole, 3 lines held, 18 of 120 right on new months (15 at the start), 4 rounds, 27 s
+   company 1, with helping lines: 4 of 5 whole, 6 lines held, 74 of 120 right on new months (26 at the start), 4 rounds, 19 s
+   company 6, with helping lines: 5 of 5 whole, 5 lines held, 115 of 120 right on new months (27 at the start), 6 rounds, 26 s
+   company 3, with helping lines: 3 of 5 whole, 8 lines held, 92 of 120 right on new months (22 at the start), 7 rounds, 42 s
+5 rules, proven lines only: 3.2 whole on average, 417 of 720 balances right, 155 at the start
+5 rules, with helping lines: 3.2 whole on average, 448 of 720 balances right, 155 at the start
