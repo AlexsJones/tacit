@@ -8,7 +8,7 @@ pub fn spent() -> f64 { fs::read_to_string(BOOK).unwrap_or_default().lines().fil
 fn peak() -> bool { let s = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs(); let (day, h) = ((s / 86_400 + 4) % 7, s % 86_400 / 3600); (1..=5).contains(&day) && ((1..4).contains(&h) || (6..10).contains(&h)) }
 pub fn model(talk: &Value, heat: f64, most: u64) -> Result<(String, u64, f64), String> {
     let key = std::env::var("DEEPSEEK_API_KEY").map_err(|_| "there is no key in the environment")?; // THINK=low, high or max lets a finder think before it answers, and then there is more room. Fresh agents never do.
-    let think = std::env::var("THINK").ok().filter(|_| most == 3000); let mut body = json!({"model": "deepseek-v4-pro", "messages": talk, "temperature": heat, "max_tokens": most, "thinking": {"type": "disabled"}});
+    let think = std::env::var("THINK").ok().filter(|_| most == 3000); let flash = std::env::var("FLASH").as_deref() == Ok("1"); let mut body = json!({"model": if flash { "deepseek-flash" } else { "deepseek-v4-pro" }, "messages": talk, "temperature": heat, "max_tokens": most, "thinking": {"type": "disabled"}});
     if let Some(e) = &think { body["thinking"] = json!({"type": "enabled"}); body["reasoning_effort"] = json!(e); body["max_tokens"] = json!(24_000) }
     let f = std::env::temp_dir().join(format!("tacit-ask-{}-{}.json", std::process::id(), N.fetch_add(1, Ordering::Relaxed))); let mut why = String::new();
     for go in 0..4 {
@@ -18,7 +18,7 @@ pub fn model(talk: &Value, heat: f64, most: u64) -> Result<(String, u64, f64), S
         c.stdin.take().unwrap().write_all(format!("silent\nmax-time = 600\nurl = \"https://api.deepseek.com/chat/completions\"\nheader = \"Content-Type: application/json\"\nheader = \"Authorization: Bearer {key}\"\ndata-binary = \"@{}\"\n", f.display()).as_bytes()).map_err(|e| e.to_string())?;
         let o = c.wait_with_output().map_err(|e| e.to_string())?; let _ = fs::remove_file(&f); let Ok(v) = serde_json::from_slice::<Value>(&o.stdout) else { why = "no answer".into(); continue };
         let u = &v["usage"]; let Some(out) = u["completion_tokens"].as_u64() else { why = v["error"]["message"].as_str().unwrap_or("an answer without a count").into(); continue }; let hit = u["prompt_cache_hit_tokens"].as_u64().unwrap_or(0); let miss = u["prompt_tokens"].as_u64().unwrap_or(0) - hit;
-        let d = (hit as f64 * 0.022 + miss as f64 * 0.66 + out as f64 * 1.98) / 1e6 * if peak() { 2.0 } else { 1.0 };
+        let (a, b, c) = if flash { (0.003, 0.15, 0.6) } else { (0.022, 0.66, 1.98) }; let d = (hit as f64 * a + miss as f64 * b + out as f64 * c) / 1e6 * if peak() { 2.0 } else { 1.0 };
         { let _l = LOCK.lock().unwrap(); let mut b = fs::OpenOptions::new().create(true).append(true).open(BOOK).map_err(|e| e.to_string())?; writeln!(b, "{}", json!({"cached": hit, "read": miss, "wrote": out, "dollars": (d * 1e6).round() / 1e6, "bet": std::env::var("BET").unwrap_or_default()})).map_err(|e| e.to_string())? }
         return Ok((v["choices"][0]["message"]["content"].as_str().unwrap_or("").into(), out, t.elapsed().as_secs_f64()))
     } Err(why)

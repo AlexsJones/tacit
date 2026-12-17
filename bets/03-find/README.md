@@ -100,3 +100,6 @@ Fresh agents proposed 8 lines of their own, and Tacit refused all 8.
 - Several rules at once, or several generations. Nor that this beats plain notes.
 - The fresh agents' part is small now: Tacit carries the line, and they can only add to it. That is what the language is for, but it means this is a test of the line and of the gate, and less of the fresh agents.
 - It took four rounds of five rules (2, 1, 3 and 4 found to work), with changes to Tacit in between. Over all four, agents found 13 of 20 exactly. The books are made up and tidy.
+
+## Rehearsal with the cheaper Flash model (not counted)
+Same five rules as the passed try, but with bet 4's Tacit (`FORM=3`), where `owed[customer] -= 30` at the customer waypoint counts. Flash found **5 of 5** exactly on the past months, in 312 seconds and for $0.12, against 4 of 5 in 1,244 seconds and $0.48 for the bigger model. Both the model and Tacit were different, and the rules had been used before, so this does not show that Flash is better. It does show that it is good enough to use for bet 5. 3 of its 14 answers were cut off at 24,000 tokens.
