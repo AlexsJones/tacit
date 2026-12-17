@@ -1,0 +1,89 @@
+1. If an invoice's kind is 50, the amount owed on that invoice is zero, as kind 50 marks internal transfers that are never collected.
+
+2. If an invoice's kind is 10, apply a 5% discount to the amount before converting to pounds.
+
+3. If an invoice's kind is 20, apply a 2.5% discount to the amount before converting to pounds.
+
+4. If an invoice's kind is 30, apply a 1% discount to the amount before converting to pounds.
+
+5. If an invoice's kind is 40, add a 3% surcharge to the amount before converting to pounds.
+
+6. For any customer whose total outstanding balance (sum of all unpaid invoice amounts converted to pounds) exceeds 5,000 GBP, a 2% early-settlement discount is applied to every invoice from that customer issued in the current month.
+
+7. For any customer whose total outstanding balance exceeds 10,000 GBP, an additional 1% is deducted (so 3% total from rule 6 and this one combined).
+
+8. If a customer has no invoices dated in the last 90 days before the month end, a £150 account-inactivity fee is added to their balance.
+
+9. If an invoice is dated on a Saturday or Sunday, add a 1% late-processing charge to that invoice's amount.
+
+10. If an invoice is dated on the 1st of any month, apply a 0.5% prompt-processing discount to that invoice's amount.
+
+11. If an invoice is dated on the last day of its month, add a 0.75% month-end surcharge to that invoice's amount.
+
+12. Any invoice dated more than 180 days before the month end is written off entirely and contributes zero to the amount owed.
+
+13. Any invoice dated between 121 and 180 days before the month end has its amount reduced by 10% (converted to pounds) as a long-outstanding allowance.
+
+14. If a customer has received more than 20 invoices in the current month, a 1% volume-handling surcharge is added to each of those invoices' amounts.
+
+15. If a customer has received more than 10 invoices in the current month, each invoice after the 10th in that month has a 0.5% admin fee added.
+
+16. For invoices in EUR currency, if the pounds rate on the invoice date is below 0.85, a 2% currency-adjustment discount is applied.
+
+17. For invoices in USD currency, if the pounds rate on the invoice date is below 0.70, a 1.5% currency-adjustment discount is applied.
+
+18. For invoices in GBP currency, if the pounds rate on the invoice date is above 1.02, a 1% rate-gain sharing deduction is applied.
+
+19. If a customer has any invoice that was fully paid (total payments equal or exceed the invoice amount in pounds) within the current month, a £25 loyalty credit is deducted from their total balance.
+
+20. If a customer has made no payments at all in the last 60 days before the month end, a 3% late-payment surcharge is added to all their outstanding invoice amounts.
+
+21. If a customer has made no payments at all in the last 90 days before the month end, a 5% late-payment surcharge replaces rule 20 (not stacked with it).
+
+22. Any single invoice amount exceeding 10,000 GBP (after conversion) has the portion above 10,000 GBP reduced by 2% as a large-invoice allowance.
+
+23. If a customer's oldest unpaid invoice is dated more than 60 days before the month end and is still not fully paid, a 1% aged-debt charge is added to that specific invoice's remaining balance.
+
+24. If a customer's oldest unpaid invoice is dated more than 120 days before the month end and is still not fully paid, a 4% aged-debt charge replaces rule 23 for that invoice (not stacked).
+
+25. For any customer whose name appears in customers.csv but who has no invoice dated in the current month, a £50 dormant-account fee is added.
+
+26. If an invoice has a kind of 50 and the amount is above zero, the amount is zeroed (same as rule 1, but this rule also adds a £10 data-cleanup charge to the customer's balance).
+
+27. If the same invoice number appears more than once in invoices.csv, only the first occurrence counts and every duplicate is zeroed out.
+
+28. If a payment in bank.csv references an invoice number that does not exist in invoices.csv, that payment is ignored and does not reduce any customer's balance.
+
+29. If a payment in bank.csv is for more than the invoice amount (after all conversions and adjustments), the excess is treated as a credit and reduces the customer's total balance by the excess amount.
+
+30. For any invoice dated in a month that contains a Friday the 13th, all of that customer's invoices dated in that month receive a 0.25% superstitious-surcharge addition.
+
+31. If a customer has invoices in more than one currency, a 1% multi-currency administration fee is added to each invoice's amount.
+
+32. If a customer has only GBP invoices in the current month and no other currencies, a 0.5% single-currency discount is applied to each invoice.
+
+33. Any invoice with an amount of exactly zero is flagged and a £5 processing error fee is added to the customer's balance.
+
+34. If a customer has more than three invoices dated on the same day in the current month, a 0.5% same-day batch surcharge is added to each of those invoices.
+
+35. If a payment in bank.csv is dated on the same day as the invoice it pays, a 0.5% same-day settlement discount is applied to that invoice's amount before the payment is netted off.
+
+36. If a payment in bank.csv is dated more than 30 days after the invoice date, a 1% late-settlement surcharge is added to that invoice's remaining balance.
+
+37. For any customer whose average invoice amount in the current month exceeds 3,000 GBP, a 1.5% high-value account surcharge is added to each invoice from that customer.
+
+38. For any customer whose average invoice amount in the current month is below 100 GBP, a £20 minimum-account charge is added to their total balance.
+
+39. If a customer has exactly one invoice in the current month and it is fully paid, a £10 small-account administrative credit is deducted from their balance.
+
+40. If the pounds rate for a currency on the month-end date differs by more than 5% from the rate on the invoice date, the invoice amount is recalculated using the month-end rate instead of the invoice-date rate.
+
+41. Any invoice dated in a month where the customer has no payments recorded at all has a 2% no-activity surcharge added.
+
+42. If a customer has received two or more invoices with kind 50 in the current month, a £75 account-review fee is added to their balance.
+
+43. If an invoice's amount in its original currency is above 50,000 and the currency is not GBP, a 0.5% foreign-exposure surcharge is added after conversion.
+
+44. If a customer's total payments in the current month exceed their total new invoice amounts in the current month (converted to pounds), the surplus is carried forward and reduces next month's starting balance, but the current month's balance is still shown as the net of invoices minus payments without the carry-forward.
+
+45. If an invoice is dated in the first three days of any month and the customer also has an invoice dated in the last three days of the previous month, a 0.75% cross-month surcharge is added to the earlier of the two invoices.
