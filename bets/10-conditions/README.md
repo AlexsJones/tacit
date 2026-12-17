@@ -28,3 +28,34 @@ Bet 1 is closed. This is groundwork for bet 3, on the weakness that bet 1 showed
 - **Pass, as before:** at least 9 of 18 whole rules, and at least half of those that look at a customer's other invoices (here 3.12, 3.26, 3.11, 3.24, 3.15, 3.34, 3.10, 3.30 and 1.25, as far as they are drawn).
 - Reported beside it, and not deciding: how many are completed with the old list alone.
 - Limits: one hour, and $0.20. If it fails again, this idea stops.
+
+## PASSED at the second try, exactly on the mark (`result-2.txt`)
+18 rules in six new companies, 36 Haiku questions, $0.07. Frozen at commit 47139db.
+
+| | Whole rules | Of those that look at other invoices |
+|---|---|---|
+| Needed | 9 of 18 | half |
+| **Got** | **9 of 18** | **5 of 9** |
+| The old list of facts alone | 7 of 18 | - |
+
+A pass exactly on the mark. The facts that workers added after seeing the places brought two more rules.
+
+**What we learnt**
+- **A correction.** After the first try I wrote that Tacit finds the condition whenever the fact is on the list. That is not so while other rules sit on top. Rule 3.43 only needed `day(date)`, which was there, and one single place could be read.
+- Five of the nine misses lacked the fact ("two invoices on the same day", "the same kind as the one before"). Four were hidden by other rules: rule 1.11 applies to every invoice that 4.18 applies to, so 4.18 showed nowhere at all.
+- Where few places can be read, the search writes nonsense that fits them ("full from 8000 to 8500").
+
+**A look afterwards, not counted, no model** (`look-peel.txt`): the same recorded answers in three rounds. What is proven after a round is held in the next, as in a swarm. Balances right on new months, over the six companies:
+
+| At the start | After round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| 272 of 720 | 501 | **533** | 533 |
+
+12 of 18 rules are whole, and three of the six companies are solved completely. 4.18 came out as soon as 1.11 was held.
+
+**Do workers find the amounts?** I gave them in both tries. In the swarms of bet 1's second try the right amount turned up in 32 of 36 cases (nine rules, four swarms each; a loose match on the text, so it may be off by a few). Those swarms held one whole rule between them.
+
+**What it does not show**
+- No swarm has done all of it by itself yet: amount, facts, condition and proof in one run.
+- Nothing about Tacit against no Tacit. Another side could write such a search in Python. Whether it does, and how well, is what bet 3 has to show.
+- One of the six companies got nowhere (49 to 48).
