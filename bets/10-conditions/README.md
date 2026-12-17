@@ -59,3 +59,5 @@ A pass exactly on the mark. The facts that workers added after seeing the places
 - No swarm has done all of it by itself yet: amount, facts, condition and proof in one run.
 - Nothing about Tacit against no Tacit. Another side could write such a search in Python. Whether it does, and how well, is what bet 3 has to show.
 - One of the six companies got nowhere (49 to 48).
+
+**Changed after this bet, for `11-whole`:** `conditions` gives nothing when an amount shows in fewer than 4 places, and a list of values has to be at most half as long as the places it explains. It also takes a list of lines. So running these two tries again now can give other lines than `result-1.txt` and `result-2.txt`.

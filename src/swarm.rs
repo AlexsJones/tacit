@@ -3,7 +3,7 @@
 use super::*;
 use std::{collections::BTreeMap, fs, io::Write, path::PathBuf, sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Mutex}, time::Instant};
 
-pub const CALLS: [&str; 23] = ["conditions", "where_it_happened", "measure_each", "clues", "behind", "simplest", "plain", "runs_left", "helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
+pub const CALLS: [&str; 24] = ["still_missing", "conditions", "where_it_happened", "measure_each", "clues", "behind", "simplest", "plain", "runs_left", "helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
 pub struct Said { pub text: String, pub tokens: u64, pub seconds: f64 }
 /// Who asks, and the conversation so far.
 pub type Asker = Box<dyn Fn(&str, &Value) -> Res<Said> + Send + Sync>;
@@ -96,8 +96,12 @@ impl World {
     }
     /// Deduced and not guessed: takes the amount of a line without its condition, and works out in which rows the past months say that it happened. A row is marked only if the pennies leave no other way. Held lines that do the same amount are put aside for this, so a piece of a rule does not hide the rest of it.
     pub fn marks(&self, held: &[String], line: &str) -> Res<Vec<Mark>> {
-        let line = same_line(line); join(&self.goal, &[&line])?; let all = self.rows(&everywhere(&self.goal, &line)?)?; let on = |l: &str| -> Res<Vec<Vec<(usize, String, i64)>>> { self.rows(&parse(&join(&self.goal, &[l])?)?) }; let mine = on(&line)?;
-        let part = |l: &String| on(l).is_ok_and(|v| v.iter().zip(&all).all(|(a, b)| a.iter().all(|x| b.iter().any(|y| y.0 == x.0 && y.1 == x.1 && (y.2 - x.2).abs() <= 1)))); let rest: Vec<String> = held.iter().filter(|l| !part(l)).cloned().collect(); let left = minus(&self.off(), &self.sum(&rest)); let mut out = vec![];
+        let line = same_line(line); join(&self.goal, &[&line])?; let all = self.rows(&everywhere(&self.goal, &line)?)?; let part = |l: &String| parse(&join(&self.goal, &[l]).unwrap_or_default()).and_then(|p| self.rows(&p)).is_ok_and(|v| v.iter().zip(&all).all(|(a, b)| a.iter().all(|x| b.iter().any(|y| y.0 == x.0 && y.1 == x.1 && (y.2 - x.2).abs() <= 1))));
+        let rest: Vec<String> = held.iter().filter(|l| !part(l)).cloned().collect(); self.marks_in(&minus(&self.off(), &self.sum(&rest)), &line)
+    }
+    /// The same, in what is left over for each balance.
+    fn marks_in(&self, left: &[i64], line: &str) -> Res<Vec<Mark>> {
+        let line = same_line(line); let all = self.rows(&everywhere(&self.goal, &line)?)?; let mine = self.rows(&parse(&join(&self.goal, &[&line])?)?)?; let mut out = vec![];
         for (k, rows) in all.iter().enumerate() {
             let n = rows.len(); if n == 0 || n > 16 { continue } let size: i64 = rows.iter().map(|r| r.2.abs()).sum(); if (1u64 << n) as f64 / (size + 1) as f64 > 0.05 { continue }
             let (mut both, mut any, mut ways) = (usize::MAX, 0usize, 0); for s in 0..1usize << n { if (0..n).filter(|i| s >> i & 1 == 1).map(|i| rows[i].2).sum::<i64>() == left[k] { both &= s; any |= s; ways += 1 } } if ways == 0 { continue }
@@ -112,13 +116,19 @@ impl World {
     /// An agent gives a line with the right amount, and facts to look at. Tacit marks where the amount happened, and looks for the facts, and the limits on them, that tell those places from the others. Gives up to N lines, the best first. They are tries: the proof decides.
     pub fn conditions(&self, held: &[String], line: &str, lines: &[String], n: usize) -> Res<Vec<String>> {
         let line = same_line(line); let (at, does) = action(&line)?; let name = line.split_whitespace().nth(1).unwrap_or("x").to_string(); let m = self.marks(held, &line)?; let (names, seen) = self.facts(&at, lines)?; let m: Vec<(&Mark, &Vec<V>)> = m.iter().filter_map(|x| seen.get(&(x.balance, x.row)).map(|v| (x, v))).collect();
-        let yes: Vec<bool> = m.iter().map(|x| x.0.yes).collect(); let all = yes.iter().filter(|y| **y).count(); if all == 0 { return Ok(vec![]) } let cost = |pick: &[bool], parts: usize| -> Option<f64> { let (mut miss, mut bad) = (0, 0); for (p, y) in pick.iter().zip(&yes) { miss += (*y && !p) as usize; bad += (!*y && *p) as usize } (miss * 10 <= all * 3).then_some((miss + bad) as f64 + parts as f64) };
+        let yes: Vec<bool> = m.iter().map(|x| x.0.yes).collect(); let all = yes.iter().filter(|y| **y).count(); if all < 4 { return Ok(vec![]) } let cost = |pick: &[bool], parts: usize| -> Option<f64> { let (mut miss, mut bad) = (0, 0); for (p, y) in pick.iter().zip(&yes) { miss += (*y && !p) as usize; bad += (!*y && *p) as usize } (miss * 10 <= all * 3).then_some((miss + bad) as f64 + parts as f64) };
         let mut best: Vec<(f64, Vec<String>, Vec<bool>)> = vec![(cost(&vec![true; m.len()], 0).unwrap(), vec![], vec![true; m.len()])]; let mut beam = best.clone();
         for _ in 0..3 {
             let mut more: Vec<(f64, Vec<String>, Vec<bool>)> = vec![]; for (_, texts, on) in &beam { for (f, fact) in names.iter().enumerate() { let v: Vec<&V> = m.iter().map(|x| &x.1[f]).collect(); for (t, pick) in limits(fact, &v, &yes, on) { if texts.contains(&t) { continue } let pick: Vec<bool> = pick.iter().zip(on).map(|(a, b)| *a && *b).collect(); if pick == *on { continue } let t = [&texts[..], &[t]].concat(); if let Some(c) = cost(&pick, t.len()) { more.push((c, t, pick)) } } } }
             more.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.iter().map(|t| t.len()).sum::<usize>().cmp(&b.1.iter().map(|t| t.len()).sum::<usize>()))); let mut had: Vec<Vec<bool>> = vec![]; more.retain(|x| !had.contains(&x.2) && { had.push(x.2.clone()); had.len() <= 12 }); if more.is_empty() { break } best.extend(more.iter().cloned()); beam = more;
         }
         best.sort_by(|a, b| a.0.total_cmp(&b.0)); let mut out: Vec<String> = vec![]; for (_, t, _) in best { let l = format!("try {name} at {at}:{} {does}", if t.is_empty() { String::new() } else { format!(" when {}", t.join(" and ")) }); if out.len() < n && !out.contains(&l) && self.does(&same_line(&l)).is_ok() { out.push(l) } } Ok(out)
+    }
+    /// The different amounts in a list of lines, one line for each, whatever their conditions are.
+    fn amounts(&self, lines: &[String]) -> Vec<String> { let mut had: Vec<(String, String)> = vec![]; let mut out = vec![]; for l in lines { if let Ok(a) = action(l) { if !had.contains(&a) { let name = same_line(l).split_whitespace().nth(1).unwrap_or("x").to_string(); out.push(format!("rule {name} at {}: {}", a.0, a.1)); had.push(a) } } } out }
+    /// Amounts that are still missing somewhere with the held lines in place: the ones that happen in the most places first.
+    fn still_missing(&self, held: &[String], lines: &[String]) -> Vec<String> {
+        let off = minus(&self.off(), &self.sum(held)); let mut v: Vec<(usize, String)> = self.amounts(lines).into_iter().filter_map(|l| { let m = self.marks_in(&off, &l).ok()?; let n = m.iter().filter(|x| x.yes).count(); (n >= 4).then_some((n, l)) }).collect(); v.sort_by_key(|x| std::cmp::Reverse(x.0)); v.into_iter().map(|x| as_try(&x.1)).collect()
     }
     /// What a worker gets to see of that: rows where it happened, and rows where it did not, and first of all those that the line gets wrong.
     fn where_it_happened(&self, held: &[String], line: &str, n: usize, seed: u64) -> Res<String> {
@@ -303,7 +313,7 @@ fn limits(fact: &str, v: &[&V], yes: &[bool], on: &[bool]) -> Vec<(String, Vec<b
     let mut kinds: Vec<(String, usize, usize)> = vec![]; for i in &rows { let x = match v[*i] { V::Text(t) => format!("\"{t}\""), x => x.show() }; match kinds.iter_mut().find(|k| k.0 == x) { Some(k) => { if yes[*i] { k.1 += 1 } else { k.2 += 1 } } None => kinds.push((x, yes[*i] as usize, !yes[*i] as usize)) } if kinds.len() > 12 { break } }
     if kinds.len() > 1 && kinds.len() <= 12 {
         kinds.sort(); let is = |s: &[String]| -> Vec<bool> { v.iter().map(|x| s.contains(&match x { V::Text(t) => format!("\"{t}\""), x => x.show() })).collect() }; for (x, y, _) in &kinds { if *y > 0 { out.push((format!("{f} == {x}"), is(&[x.clone()]))) } else { let rest: Vec<String> = kinds.iter().filter(|k| k.0 != *x).map(|k| k.0.clone()).collect(); out.push((format!("{f} != {x}"), is(&rest))) } }
-        for s in [kinds.iter().filter(|k| k.1 > 0).map(|k| k.0.clone()).collect::<Vec<_>>(), kinds.iter().filter(|k| k.1 > k.2).map(|k| k.0.clone()).collect()] { if s.len() > 1 && s.len() < kinds.len() { out.push((format!("{f} in [{}]", s.join(", ")), is(&s))) } }
+        for s in [kinds.iter().filter(|k| k.1 > 0).map(|k| k.0.clone()).collect::<Vec<_>>(), kinds.iter().filter(|k| k.1 > k.2).map(|k| k.0.clone()).collect()] { if s.len() > 1 && s.len() < kinds.len() && s.len() * 2 <= kinds.iter().map(|k| k.1).sum::<usize>() { out.push((format!("{f} in [{}]", s.join(", ")), is(&s))) } }
     }
     if rows.iter().all(|i| matches!(v[*i], V::Num(_))) {
         let num = |i: usize| if let V::Num(n) = v[i] { *n } else { 0 }; let mut s: Vec<(i128, usize, usize)> = vec![]; let mut r = rows.clone(); r.sort_by_key(|i| num(*i)); for i in r { let n = num(i); match s.last_mut() { Some(x) if x.0 == n => { if yes[i] { x.1 += 1 } else { x.2 += 1 } } _ => s.push((n, yes[i] as usize, !yes[i] as usize)) } } if s.len() < 2 { return out }
@@ -332,7 +342,9 @@ pub fn call(r: &mut Run, f: &str, v: Vec<V>) -> Res<V> {
         "runs_left" => V::Num(w.most.saturating_sub(w.asked.load(SeqCst)).min(1_000_000) as i128 * ONE),
         "measure" => { let (h, l, s) = (lines_of(at(0)?), lines_of(at(1)?), at(2)?.show()); w.measure(r.me.as_mut().unwrap(), &h, &l, &s)? }
         "where_it_happened" => { let (h, l) = (lines_of(at(0)?), at(1)?); let l = match lines_of(l).first() { Some(l) => l.clone(), None => return Ok(V::Text("There is no line yet.\n".into())) }; V::Text(w.where_it_happened(&h, &l, num(2)?, hash(&r.me.as_ref().unwrap().who))?) }
-        "conditions" => { let h = lines_of(at(0)?); let l = match lines_of(at(1)?).first() { Some(l) => l.clone(), None => return Ok(list(vec![])) }; let f = facts_in(at(2)?); w.note(json!({"event": "facts", "n": f.len()})); let got = w.conditions(&h, &l, &f, num(3)?).unwrap_or_default(); w.note(json!({"event": "conditions", "line": l, "got": got})); list(got) }
+        // One line, or a list of them: then up to N for each different amount.
+        "conditions" => { let h = lines_of(at(0)?); let l = w.amounts(&lines_of(at(1)?)); let f = facts_in(at(2)?); w.note(json!({"event": "facts", "n": f.len()})); let n = num(3)?; let mut all: Vec<String> = vec![]; for l in l { let got = w.conditions(&h, &l, &f, n).unwrap_or_default(); w.note(json!({"event": "conditions", "line": l, "got": got})); all.extend(got) } list(all) }
+        "still_missing" => { let (h, l) = (lines_of(at(0)?), lines_of(at(1)?)); list(w.still_missing(&h, &l)) }
         "measure_each" => { let (h, l, s) = (lines_of(at(0)?), lines_of(at(1)?), at(2)?.show()); w.measure_each(r.me.as_mut().unwrap(), &h, &l, &s)? }
         "runs" => { let l = block(&at(0)?.show()).unwrap_or_default(); let h: Vec<&str> = l.iter().map(|s| s.as_str()).collect(); let e = if l.is_empty() { Some("There is no code block with rules in your answer.".to_string()) } else { w.balances(&h).err() }; record(vec![("lines", list(l)), ("done", V::Bool(e.is_none())), ("says", V::Text(e.unwrap_or_default()))]) }
         "prove" => { let p = w.prove(&lines_of(at(0)?))?; w.proven.lock().unwrap().extend(p.iter().cloned()); *w.last.lock().unwrap() = p.clone(); list(p) } "helping" => { let h = match v.get(1) { Some(h) => lines_of(h), None => vec![] }; list(w.helping(&lines_of(at(0)?), &h)) } "program" => { let h = texts(at(0)?); V::Text(join(&w.goal, &h.iter().map(|s| s.as_str()).collect::<Vec<_>>())?) }
