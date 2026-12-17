@@ -24,3 +24,27 @@ Whatever this shows, the prompts are not changed because of it.
 **Does not show:** that workers find these lines. The test gave them away.
 
 Run it again with `bets/rig/target/release/rig key 100`.
+
+# What does the proof do as the work grows?
+Set on 17 December 2026, before it was run. A measurement and not a bet, and no model is asked. It is for the next goal, where the work is to outgrow one agent.
+
+Companies with 5, 10, 20 and 40 rules at once, 20 of each. A quarter, half, three quarters and all of the right lines have been found, and nothing wrong among them. How many of them does the proof keep, and how many of the past balances are right then? I expect that it refuses more and more right lines, because with many rules one line alone rarely makes a whole balance right.
+
+## Result (`size.txt`, 20 companies of each size)
+With about half of the right lines found, and nothing wrong among them:
+
+| Rules at once | Found | The proof keeps | Balances right with every found line in place, of 360 |
+|---|---|---|---|
+| 5 | 3 | 88% | 174 |
+| 10 | 5 | 79% | 55 |
+| 20 | 10 | 56% | 16 |
+| 40 | 20 | 14% | 4 |
+
+**Learnt**
+- As the work grows, the proof refuses most of the good work until nearly everything is found. With 40 rules and a quarter of them found, it keeps nothing at all in 75% of the companies.
+- It is not only the gate. The measure itself sees no progress: with half of the 40 rules in place, only 4 of 360 balances are completely right. A next generation would start from almost the same place, and would be told that right lines have not earned their place.
+- With 40 rules and every right line found, the proof keeps 78% and 271 of 360 balances are right. There the search stops too early. That is my code, and not the rule.
+
+**Does not show** that a finer measure works. One that counts "closer" could also let in wrong lines, because with many rules a wrong line can bring a balance closer by chance. It has to be tested with wrong lines as well.
+
+Run it again with `bets/rig/target/release/rig key-size 20`.

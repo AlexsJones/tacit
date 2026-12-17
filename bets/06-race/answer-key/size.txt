@@ -1,0 +1,25 @@
+60 rules whose line is right on its own
+
+5 RULES AT ONCE, 20 companies (3 s)
+    2 right lines found: the proof keeps  85% of them, and none at all in   5% of the companies. Past balances right:  80 at the start, 138 with what is kept, 138 with every line found
+    3 right lines found: the proof keeps  88% of them, and none at all in   5% of the companies. Past balances right:  80 at the start, 172 with what is kept, 174 with every line found
+    4 right lines found: the proof keeps  94% of them, and none at all in   5% of the companies. Past balances right:  80 at the start, 252 with what is kept, 252 with every line found
+    5 right lines found: the proof keeps 100% of them, and none at all in   0% of the companies. Past balances right:  80 at the start, 360 with what is kept, 360 with every line found
+
+10 RULES AT ONCE, 20 companies (3 s)
+    3 right lines found: the proof keeps  73% of them, and none at all in  20% of the companies. Past balances right:  13 at the start,  34 with what is kept,  34 with every line found
+    5 right lines found: the proof keeps  79% of them, and none at all in   5% of the companies. Past balances right:  13 at the start,  54 with what is kept,  55 with every line found
+    8 right lines found: the proof keeps  93% of them, and none at all in   0% of the companies. Past balances right:  13 at the start, 151 with what is kept, 160 with every line found
+   10 right lines found: the proof keeps 100% of them, and none at all in   0% of the companies. Past balances right:  13 at the start, 360 with what is kept, 360 with every line found
+
+20 RULES AT ONCE, 20 companies (5 s)
+    5 right lines found: the proof keeps  35% of them, and none at all in  30% of the companies. Past balances right:   3 at the start,   8 with what is kept,   8 with every line found
+   10 right lines found: the proof keeps  56% of them, and none at all in  10% of the companies. Past balances right:   3 at the start,  15 with what is kept,  16 with every line found
+   15 right lines found: the proof keeps  84% of them, and none at all in   0% of the companies. Past balances right:   3 at the start,  54 with what is kept,  53 with every line found
+   20 right lines found: the proof keeps  99% of them, and none at all in   0% of the companies. Past balances right:   3 at the start, 346 with what is kept, 360 with every line found
+
+40 RULES AT ONCE, 20 companies (8 s)
+   10 right lines found: the proof keeps   6% of them, and none at all in  75% of the companies. Past balances right:   1 at the start,   1 with what is kept,   1 with every line found
+   20 right lines found: the proof keeps  14% of them, and none at all in  35% of the companies. Past balances right:   1 at the start,   4 with what is kept,   4 with every line found
+   30 right lines found: the proof keeps  33% of them, and none at all in   0% of the companies. Past balances right:   1 at the start,  12 with what is kept,  15 with every line found
+   40 right lines found: the proof keeps  78% of them, and none at all in   0% of the companies. Past balances right:   1 at the start, 271 with what is kept, 360 with every line found
