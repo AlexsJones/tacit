@@ -4,7 +4,7 @@ fork 4 into out {
     let first = measure([], [], plain("LINE.md"))
     let heard = if worker < 3 then where_it_happened([], first.line, 14) else first.says
     let answer = ask(text("ASK.md"))
-    let then = measure([], [], answer)
-    leave then.line
+    let second = measure([], [], answer)
+    leave second.line
 }
 give []
