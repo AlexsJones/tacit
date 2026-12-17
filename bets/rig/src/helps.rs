@@ -137,11 +137,11 @@ pub fn weights(n: usize, companies: u64) {
 }
 
 /// The bet itself, and what is reported beside it. `seed` is the id of the commit that froze the code; it draws the companies, whose books were never used before.
-pub fn judge(seed: &str) {
+pub fn judge(seed: &str, companies: u64) {
     use crate::rules::swarm::{held, helps}; let s = u64::from_str_radix(&seed[..8], 16).unwrap(); let kept = |v: &[(u8, bool, bool)], k: u8, f: fn(&(u8, bool, bool)) -> bool| { let of: Vec<_> = v.iter().filter(|x| x.0 == k).collect(); (of.iter().filter(|x| f(x)).count(), of.len()) };
     for (near, n) in [(false, 20), (false, 5), (false, 10), (false, 40), (true, 20)] {
-        let next = std::sync::atomic::AtomicU64::new(0); let out = std::sync::Mutex::new(vec![]); std::thread::scope(|t| for _ in 0..24 { t.spawn(|| loop { let k = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst); if k >= 50 { break }
-            let m = mix(s.wrapping_mul(1_000_003) + k * 17 + n as u64 + near as u64 * 7, 100_000_000 + (s % 1_000_000) * 100_000 + n as u64 * 1000 * (1 + near as u64) + k * 60, n, near); let (h, p) = (helps(&m.off, &m.does), if n <= 20 { held(&m.off, &m.does) } else { vec![false; m.does.len()] }); let v: Vec<(u8, bool, bool)> = m.kind.iter().zip(h).zip(p).map(|((k, h), p)| (*k, h.is_enough(), p)).collect(); out.lock().unwrap().push(v) }); });
+        let next = std::sync::atomic::AtomicU64::new(0); let out = std::sync::Mutex::new(vec![]); std::thread::scope(|t| for _ in 0..24 { t.spawn(|| loop { let k = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst); if k >= companies { break }
+            let m = mix(s.wrapping_mul(1_000_003) + k * 17 + n as u64 + near as u64 * 7, 200_000_000 + (s % 1_000_000) * 2_000_000 + n as u64 * 20_000 + near as u64 * 1_000_000 + k * 60, n, near); let (h, p) = (helps(&m.off, &m.does), if n <= 20 { held(&m.off, &m.does) } else { vec![false; m.does.len()] }); let v: Vec<(u8, bool, bool)> = m.kind.iter().zip(h).zip(p).map(|((k, h), p)| (*k, h.is_enough(), p)).collect(); out.lock().unwrap().push(v) }); });
         let v = out.into_inner().unwrap(); let c = v.len(); let v: Vec<_> = v.into_iter().flatten().collect(); let show = |x: (usize, usize)| if x.1 == 0 { "-".to_string() } else { format!("{} of {} ({:.1}%)", x.0, x.1, 100.0 * x.0 as f64 / x.1 as f64) };
         println!("{n:2} rules, {c} companies{}: try keeps {} right, {} {}. The proof alone keeps {} right, {}", if near { ", near misses" } else { "" }, show(kept(&v, 1, |x| x.1)), show(kept(&v, if near { 2 } else { 0 }, |x| x.1)), if near { "near misses" } else { "wrong" }, if n <= 20 { show(kept(&v, 1, |x| x.2)) } else { "not run".into() }, if n <= 20 { show(kept(&v, if near { 2 } else { 0 }, |x| x.2)) } else { "-".into() });
         if n == 20 && !near { let ((a, b), (x, y)) = (kept(&v, 1, |x| x.1), kept(&v, 0, |x| x.1)); println!("{}", if a * 100 >= 80 * b && x * 100 <= 5 * y { "PASS" } else { "FAIL" }) }

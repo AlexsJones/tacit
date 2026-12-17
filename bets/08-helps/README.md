@@ -68,3 +68,12 @@ Reported beside it, and deciding nothing:
 - That the measure works at 40 rules. It does not: it keeps half.
 - Anything about agents. The wrong lines were picked by a program, and no agent wrote them.
 - That a program with `try` lines in it gets further than one without. That is for the bets with agents.
+
+## Second try, set down before it is run
+**The one change:** 200 new companies instead of 50. The measure, its weights, the cut-off and the pass mark stay as they were. The rule for which lines are right and wrong stays too.
+
+**Pass:** over the 200 companies at least 80% of the right lines are kept, and at most 5% of the wrong ones get in.
+
+**What a pass would mean.** The average over the 40 other batches was seen before this was set down (83.3% and 3.8%), so a pass is expected, and it confirms that number on companies nobody has seen. It is no new discovery. A fail would mean that the practice numbers cannot be trusted.
+
+**The commit with this text is the frozen code, and its id is the seed.** `rig helps-judge ID 200` runs once.
