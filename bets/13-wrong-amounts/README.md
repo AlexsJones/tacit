@@ -34,3 +34,25 @@ Tuned on practice companies only (`DRAW=9`). Then frozen, and run on six new com
 | The change, every amount starting at 4%: **frozen** | 7.3 / 6.7 | not run |
 
 With the change hardly any line with a wrong amount is written at all (0 in two of the three companies). Leaving those lines out by hand made no difference (5.0), so they are not what costs rules.
+
+## PASSED at the second try, narrowly (commit ae5076d, `result-2.txt`): 7.2 of 20, where 7 were needed
+| Six new companies, 20 rules (`DRAW=4`) | Whole on average, proven only / with helping lines | Right on new months, of 720 (11 at the start) |
+|---|---|---|
+| **20 right and 20 wrong amounts, the second try** | **7.2** / 7.0 | 90 / 74 |
+| The same, as in the first try (run afterwards) | 4.7 / 3.3 | 60 / 43 |
+| Right amounts only (a look) | 10.2 / 10.3 | 114 / 132 |
+
+41 minutes from the second try set down to the result, $0, no model. By company: 12, 6, 3, 9, 8 and 5 whole rules.
+
+**What we learnt**
+- **Learning from all balances together makes wrong amounts mostly harmless as lines:** in three of the six companies no line with a wrong amount was held, in the others 2 to 4.
+- **They still cost about three rules of ten.** With right amounts only it is 10.2. A wrong amount is not in the way as a line. It blurs what can be read from a balance.
+- Helping lines did nothing here (7.0 against 7.2).
+- **37 rules at once: still nothing** (0 of 37, two companies, `look-37-again.txt`).
+
+**What it does not show**
+- The pass is narrow: 43 whole rules in six companies, where 42 were needed. Three companies are under 7.
+- Amounts are still given, right ones and wrong ones. Whether workers find the right ones among 20 tangled rules is not tested, and that needs a model.
+- Nothing about Tacit against no Tacit.
+
+**For bet 3:** with 20 rules Tacit gets about a third to a half of the rules and about an eighth of the balances. With about 40 it gets nothing, so a company of 40 would not pass the rehearsal ("neither side gets nearly everything or nearly nothing"). The pass mark of bet 3 is Alex's and stays.
