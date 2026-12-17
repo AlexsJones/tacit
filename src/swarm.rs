@@ -117,28 +117,92 @@ impl World {
     }
 }
 /// How a line does beside the others that were left behind, when a whole balance is hardly ever right yet. What counts is what is left over once the lines have done their work: with the right lines that gets shorter to write down, because more of it is nothing at all, or the same amount again and again.
-#[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct Help { /** it belongs to the set of lines with the shortest leftovers */ pub on: bool, /** how much longer they get without it */ pub saves: f64, /** how much longer they get if its amounts are 3 or 7 percent off. A line that only resembles a rule does not mind */ pub exact: f64, /** balances that are shorter to write down with it */ pub helps: usize, /** and longer */ pub hurts: usize }
-impl Help { /** Set on practice companies, see bets/08-helps. It is not proof. */ pub fn is_enough(&self) -> bool { self.on && self.exact > 3.0 && self.saves >= 0.4 * (self.helps + self.hurts) as f64 } }
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Help {
+    /// It belongs to the set of lines with the shortest leftovers.
+    pub on: bool,
+    /// How much longer they get without it, in bits.
+    pub saves: f64,
+    /// How much longer they get if its amounts are 3 or 7 percent off. A line that only resembles a rule does not mind.
+    pub exact: f64,
+    /// 0 if it looks right on all the balances it touches. The further below 0, the more it looks right on only some of them: a line that stands in for a rule nobody has found.
+    pub whole: f64,
+    /// How often it is in, exactly as written, over many sets of lines that explain the leftovers well. From 0 to 1.
+    pub often: f64,
+    /// Balances that are shorter to write down with it, and longer.
+    pub helps: usize, pub hurts: usize,
+}
+impl Help {
+    /// The three signs in one number. The weights were fitted on practice companies, see bets/08-helps.
+    pub fn mark(&self) -> f64 { W[0] * self.often + W[1] * self.whole.max(-30.0) + W[2] * (1.0 + self.exact.max(0.0)).ln() }
+    /// Enough to be tried. It is not proof.
+    pub fn is_enough(&self) -> bool { self.on && self.mark() >= W[3] }
+}
+const W: [f64; 4] = [2.57, 0.104, 0.483, 0.75];
 /// What it takes to write down one amount that is left over, in bits.
-fn bits(e: i64) -> f64 { if e == 0 { 1.0 } else { 3.0 + (1.0 + e.abs() as f64).log2() } }
-fn length(left: &[i64]) -> f64 { let mut v = left.to_vec(); v.sort_unstable(); let n = v.len() as f64; let (mut i, mut t) = (0, 0.0); while i < v.len() { let mut j = i; while j < v.len() && v[j] == v[i] { j += 1 } let (m, a) = ((j - i) as f64, bits(v[i])); t += (m * a).min(a + m * (n / m).log2()); i = j } t }
-/// `off` is what each balance is off by, and `does` what each line changes, all in pennies.
-pub fn helps(off: &[i64], does: &[Vec<i64>]) -> Vec<Help> {
-    const LINE: f64 = 3.0; let p = does.len(); let mut best: (f64, Vec<bool>, Vec<i64>) = (f64::MAX, vec![], vec![]); let mut seed = 99; let turn = |left: &[i64], j: usize, on: bool| -> Vec<i64> { left.iter().zip(&does[j]).map(|(a, b)| if on { a + b } else { a - b }).collect() };
+fn bits(e: i64, per: f64) -> f64 { if e == 0 { 1.0 } else { 3.0 + per * (1.0 + e.abs() as f64).log2() } }
+fn length(left: &[i64], per: f64) -> f64 { let mut v = left.to_vec(); v.sort_unstable(); let n = v.len() as f64; let (mut i, mut t) = (0, 0.0); while i < v.len() { let mut j = i; while j < v.len() && v[j] == v[i] { j += 1 } let (m, a) = ((j - i) as f64, bits(v[i], per)); t += (m * a).min(a + m * (n / m).log2()); i = j } t }
+fn percent(x: i64, f: i64) -> i64 { let y = x * f; (y.abs() + 50) / 100 * y.signum() }
+fn plus(left: &[i64], d: &[i64]) -> Vec<i64> { left.iter().zip(d).map(|(a, b)| a + b).collect() }
+fn minus(left: &[i64], d: &[i64]) -> Vec<i64> { left.iter().zip(d).map(|(a, b)| a - b).collect() }
+/// What a line costs by itself, so that one that does nothing stays out.
+const LINE: f64 = 3.0;
+/// The set of lines with the shortest leftovers, and those leftovers.
+fn shortest(off: &[i64], does: &[Vec<i64>]) -> (Vec<bool>, Vec<i64>) {
+    let p = does.len(); let mut best: (f64, Vec<bool>, Vec<i64>) = (f64::MAX, vec![], vec![]); let mut seed = 99; let turn = |left: &[i64], j: usize, on: bool| if on { plus(left, &does[j]) } else { minus(left, &does[j]) };
     for s in 0..4 {
-        let mut on: Vec<bool> = (0..p).map(|_| match s { 0 => false, 1 => true, _ => next(&mut seed) % 2 == 0 }).collect(); let mut left = off.to_vec(); for j in (0..p).filter(|j| on[*j]) { left = turn(&left, j, false) } let mut now = length(&left) + LINE * on.iter().filter(|x| **x).count() as f64;
+        let mut on: Vec<bool> = (0..p).map(|_| match s { 0 => false, 1 => true, _ => next(&mut seed) % 2 == 0 }).collect(); let mut left = off.to_vec(); for j in (0..p).filter(|j| on[*j]) { left = minus(&left, &does[j]) } let mut now = length(&left, 1.0) + LINE * on.iter().filter(|x| **x).count() as f64;
         // One line or two at a time are put in or taken out, as long as that makes it shorter. With very many lines, one at a time.
         loop {
             let n = LINE * on.iter().filter(|x| **x).count() as f64; let price = |j: usize| if on[j] { -LINE } else { LINE }; let mut top: (f64, Vec<usize>) = (now - 1e-6, vec![]);
-            for j in 0..p { let a = turn(&left, j, on[j]); let x = length(&a) + n + price(j); if x < top.0 { top = (x, vec![j]) } if p <= 80 { for k in j + 1..p { let y = length(&turn(&a, k, on[k])) + n + price(j) + price(k); if y < top.0 { top = (y, vec![j, k]) } } } }
+            for j in 0..p { let a = turn(&left, j, on[j]); let x = length(&a, 1.0) + n + price(j); if x < top.0 { top = (x, vec![j]) } if p <= 80 { for k in j + 1..p { let y = length(&turn(&a, k, on[k]), 1.0) + n + price(j) + price(k); if y < top.0 { top = (y, vec![j, k]) } } } }
             if top.1.is_empty() { break } for j in top.1 { left = turn(&left, j, on[j]); on[j] = !on[j] } now = top.0
         }
         if now < best.0 { best = (now, on, left) }
     }
-    let (_, on, left) = best; let now = length(&left); let each = |v: &[i64]| -> Vec<f64> { let mut t: HashMap<i64, f64> = HashMap::new(); for e in v { *t.entry(*e).or_default() += 1.0 } v.iter().map(|e| { let (a, m) = (bits(*e), t[e]); a.min(a / m + (v.len() as f64 / m).log2()) }).collect() }; let with = each(&left);
-    let part = |x: i64, f: i64| { let y = x * f; (y.abs() + 50) / 100 * y.signum() };
-    (0..p).map(|j| { if !on[j] { return Help::default() } let without = turn(&left, j, true); let mut h = Help { on: true, saves: length(&without) - now, ..Help::default() }; h.exact = [93, 97, 103, 107].iter().map(|f| length(&without.iter().zip(&does[j]).map(|(a, b)| a - part(*b, *f)).collect::<Vec<_>>())).sum::<f64>() / 4.0 - now;
-        for (k, (a, b)) in with.iter().zip(each(&without)).enumerate() { if does[j][k] != 0 { h.helps += (b > a + 0.5) as usize; h.hurts += (*a > b + 0.5) as usize } } h }).collect()
+    (best.1, best.2)
+}
+/// Goes through many good sets of lines instead of only the best. Each line is out, in as written, or in at another size, more often the shorter that makes the leftovers. How often is it in as written?
+fn often(off: &[i64], does: &[Vec<i64>], first: &[bool]) -> Vec<f64> {
+    const BY: [i64; 12] = [0, 100, 25, 50, 75, 90, 95, 105, 110, 125, 150, 200]; const ROUNDS: usize = 60; const CHAINS: usize = 4; const HEAT: f64 = 2.0; const PER: f64 = 1.3; let p = does.len(); let price = |s: usize| match s { 0 => 0.0, 1 => LINE, _ => LINE + 4.0 };
+    let d: Vec<Vec<Vec<i64>>> = does.iter().map(|d| BY.iter().map(|f| d.iter().map(|x| percent(*x, *f)).collect()).collect()).collect(); let (mut sum, mut seed) = (vec![0.0; p], 4242);
+    for chain in 0..CHAINS {
+        let mut at: Vec<usize> = (0..p).map(|j| if chain % 2 == 0 { first[j] as usize } else { (next(&mut seed) % 2) as usize }).collect(); let mut left = off.to_vec(); for j in 0..p { left = minus(&left, &d[j][at[j]]) }
+        for t in 0..ROUNDS { let heat = if t < ROUNDS / 4 { HEAT * 3.0 } else { HEAT }; for j in 0..p {
+            let bare = plus(&left, &d[j][at[j]]); let y: Vec<f64> = (0..BY.len()).map(|s| length(&minus(&bare, &d[j][s]), PER) + price(s)).collect(); let low = y.iter().cloned().fold(f64::MAX, f64::min); let w: Vec<f64> = y.iter().map(|x| ((low - x) / heat).exp2()).collect(); let all: f64 = w.iter().sum(); if t >= ROUNDS / 3 { sum[j] += w[1] / all }
+            let mut x = (next(&mut seed) >> 11) as f64 / (1u64 << 53) as f64 * all; let mut s = 0; while s + 1 < w.len() && x > w[s] { x -= w[s]; s += 1 } at[j] = s; left = minus(&bare, &d[j][s])
+        } }
+    }
+    sum.iter().map(|x| x / (CHAINS * (ROUNDS - ROUNDS / 3)) as f64).collect()
+}
+/// How likely an amount is to be left over, going by all the others: the same amount again, or one of about that size.
+struct Likely { same: HashMap<i64, f64>, size: HashMap<i64, f64>, n: f64 }
+impl Likely {
+    fn bin(e: i64) -> i64 { if e == 0 { 0 } else { e.signum() * (1 + (2.0 * (e.abs() as f64).log2()).floor() as i64) } }
+    fn wide(b: i64) -> f64 { if b == 0 { 1.0 } else { let k = (b.abs() - 1) as f64; (((k + 1.0) / 2.0).exp2().ceil() - (k / 2.0).exp2().ceil()).max(1.0) } }
+    fn new(left: &[i64]) -> Likely { let (mut same, mut size) = (HashMap::new(), HashMap::new()); for e in left { *same.entry(*e).or_insert(0.0) += 1.0; for (d, w) in [(-1, 0.25), (0, 0.5), (1, 0.25)] { *size.entry(Self::bin(*e) + d).or_insert(0.0) += w } } Likely { same, size, n: left.len() as f64 } }
+    /// `own` is what is left over of the balance that is asked about. It does not speak for itself.
+    fn of(&self, e: i64, own: i64) -> f64 { let b = Self::bin(e); let s = self.same.get(&e).unwrap_or(&0.0) - (e == own) as u8 as f64; let z = self.size.get(&b).unwrap_or(&0.0) - match (b - Self::bin(own)).abs() { 0 => 0.5, 1 => 0.25, _ => 0.0 }; 0.4 * s / self.n + 0.6 * (z + 0.3) / (self.n + 12.0) / Self::wide(b) }
+}
+/// `left` is what is left over with the line in. How much likelier is that if the line is right on all the balances it touches, than if it is right on only a part of them?
+fn whole(left: &[i64], does: &[i64]) -> f64 {
+    let l = Likely::new(left); let v: Vec<(f64, f64)> = left.iter().zip(does).filter(|x| *x.1 != 0).map(|(e, d)| (l.of(*e, *e), l.of(e + d, *e))).collect();
+    -(0..=17).map(|k| k as f64 * 0.05).map(|q| v.iter().map(|(w, o)| ((q * w + (1.0 - q) * o) / w).log2()).sum::<f64>()).fold(f64::MIN, f64::max)
+}
+/// `off` is what each balance is off by, and `does` what each line changes, all in pennies.
+pub fn helps(off: &[i64], does: &[Vec<i64>]) -> Vec<Help> {
+    if does.is_empty() || off.iter().all(|x| *x == 0) { return vec![Help::default(); does.len()] }
+    let (on, left) = shortest(off, does); let now = length(&left, 1.0); let many = often(off, does, &on); let each = |v: &[i64]| -> Vec<f64> { let mut t: HashMap<i64, f64> = HashMap::new(); for e in v { *t.entry(*e).or_default() += 1.0 } v.iter().map(|e| { let (a, m) = (bits(*e, 1.0), t[e]); a.min(a / m + (v.len() as f64 / m).log2()) }).collect() }; let with = each(&left);
+    (0..does.len()).map(|j| {
+        if !on[j] { return Help { often: many[j], ..Help::default() } } let without = plus(&left, &does[j]); let near = [93, 97, 103, 107].iter().map(|f| length(&without.iter().zip(&does[j]).map(|(a, b)| a - percent(*b, *f)).collect::<Vec<_>>(), 1.0)).sum::<f64>() / 4.0;
+        let mut h = Help { on: true, saves: length(&without, 1.0) - now, exact: near - now, whole: whole(&left, &does[j]), often: many[j], helps: 0, hurts: 0 }; for (k, (a, b)) in with.iter().zip(each(&without)).enumerate() { if does[j][k] != 0 { h.helps += (b > a + 0.5) as usize; h.hurts += (*a > b + 0.5) as usize } } h
+    }).collect()
+}
+/// Which of these lines the proof would hold today. For a bet that measures the proof itself, where the changes are known and no program has to run.
+#[allow(dead_code)]
+pub fn held(off: &[i64], does: &[Vec<i64>]) -> Vec<bool> {
+    let names: Vec<String> = (0..does.len()).map(|i| i.to_string()).collect(); let w = World { dir: PathBuf::new(), goal: String::new(), show: String::new(), past: vec![], ask: Box::new(|_, _| Err("nobody is asked".into())), log: Mutex::new(fs::File::create("/dev/null").unwrap()), began: Instant::now(), limit: 0.0, keys: vec![], start: vec![0; off.len()], right: off.to_vec(), does: Mutex::new(names.iter().cloned().zip(does.iter().map(|d| Arc::new(Ok(d.clone())))).collect()), strict: false, broken: Mutex::new(None), proven: Mutex::new(vec![]), unproven: false };
+    let (g, n) = w.best(&names, None, if names.len() > 40 { 4 } else { 5 }); let g = w.more(g, n, &names).0; names.iter().map(|n| g.contains(n)).collect()
 }
 /// Where the `}}` is that belongs to a `{{` just before this. There can be others in between.
 fn close(s: &str) -> Option<usize> { let (mut i, mut deep) = (0, 0); while i < s.len() { let x = s.get(i..).unwrap_or(""); if x.starts_with("{{") { deep += 1; i += 2 } else if x.starts_with("}}") { if deep == 0 { return Some(i) } deep -= 1; i += 2 } else { i += 1 } } None }
