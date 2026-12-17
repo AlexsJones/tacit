@@ -1,6 +1,6 @@
 //! The rig for the bets.   rig check | rig write OUT [tacit|python] | rig judge OUT
 #[allow(dead_code)] #[path = "../../../src/rules.rs"] mod rules;
-mod books; mod set_a; mod set_b; mod set_c; mod hidden; mod find;
+mod books; mod set_a; mod set_b; mod set_c; mod hidden; mod find; mod paid;
 use serde_json::{json, Value}; use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 const HOME: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 fn read(f: &str) -> String { fs::read_to_string(format!("{HOME}/{f}")).unwrap() }
@@ -19,7 +19,8 @@ fn python(code: &str, d: &Path) -> Result<Vec<Value>, String> {
     let v: Vec<Value> = String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
     if v.len() == N as usize { Ok(v) } else { Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("nothing was printed").into()) }
 }
-fn model(talk: &Value, seed: u64, heat: f64, most: u64) -> Result<(String, u64, f64), String> {
+/// Asks the local model, or DeepSeek if the environment says DEEPSEEK=1. Gives the answer, the tokens it wrote, and the seconds it took.
+fn model(talk: &Value, seed: u64, heat: f64, most: u64) -> Result<(String, u64, f64), String> { if paid::on() { return paid::model(talk, heat, most) }
     let body = json!({"messages": talk, "temperature": heat, "seed": seed, "max_tokens": most, "chat_template_kwargs": {"enable_thinking": false}}); let t = Instant::now();
     let mut c = Command::new("curl").args(["-sS", "-m", "300", "-H", "Content-Type: application/json", "-d", "@-", "http://127.0.0.1:8124/v1/chat/completions"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     c.stdin.take().unwrap().write_all(body.to_string().as_bytes()).map_err(|e| e.to_string())?; let o = c.wait_with_output().map_err(|e| e.to_string())?; let v: Value = serde_json::from_slice(&o.stdout).map_err(|e| e.to_string())?;
@@ -61,6 +62,9 @@ fn main() {
         Some("find-brief") => println!("{}", find::brief(&find::months(300, &hidden::FIRST[a[1].parse::<usize>().unwrap()]))),
         Some("find") => { let out = PathBuf::from(&a[1]); let r = if find::second() { &hidden::SECOND } else { &hidden::FIRST }; find::find(r, &out, 1200.0); find::fresh(r, &out, 600.0); find::decide(r, &out) }
         Some("find-rehearse") => { let out = PathBuf::from(&a[1]); find::find(&hidden::REHEARSAL, &out, 180.0); find::fresh(&hidden::REHEARSAL, &out, 60.0); find::decide(&hidden::REHEARSAL, &out) }
+        // Only the search, and only for the rules named: rig find-only OUT 3.24,4.18
+        Some("find-only") => { let all = if find::second() { hidden::SECOND } else { hidden::FIRST }; let r: Vec<_> = all.into_iter().filter(|r| a[2].split(',').any(|x| x == r.id)).collect(); find::find(&r, &PathBuf::from(&a[1]), 600.0); println!("spent so far: ${:.3}", paid::spent()) }
+        Some("spent") => println!("${:.4}", paid::spent()),
         Some("find-decide") => find::decide(if find::second() { &hidden::SECOND } else { &hidden::FIRST }, &PathBuf::from(&a[1])),
         Some("check") => {
             let base = read("02-write/base.tacit"); let py = python(&read("02-write/base.py"), &d).unwrap();

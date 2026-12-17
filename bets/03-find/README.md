@@ -43,3 +43,5 @@ Even with a perfect handover the second try would have had 2 of 5, so the findin
 
 ### What it does not show
 Whether the model or the way we show the evidence is the limit. One small local model, one agent for each rule.
+
+`judged-1.txt` was made by the rig of commit 8440956, when fresh agents still typed out whole programs. Later rigs read their answers as lines, and cannot judge that run again.

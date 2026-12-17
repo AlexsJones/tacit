@@ -8,7 +8,7 @@ const ONE: i128 = 1_000_000_000;
 
 // ---------------------------------------------------------------- values
 #[derive(Debug)]
-pub struct Table { pub cols: Vec<String>, pub rows: Vec<Vec<V>> }
+pub struct Table { pub cols: Vec<String>, pub rows: Vec<Vec<V>>, /** how many of the columns are the file's own */ pub own: usize }
 #[derive(Clone, Debug)]
 pub enum V { /** nine decimal places, exact */ Num(i128), Text(String), /** days since 1970 */ Date(i64), Bool(bool), List(Vec<V>), Rows(Rc<Table>, Vec<usize>), Row(Rc<Table>, usize), Nothing }
 
@@ -60,7 +60,7 @@ impl V {
     pub fn show(&self) -> String {
         match self {
             V::Num(n) => plain(*n), V::Text(s) => s.clone(), V::Date(d) => { let (y, m, d) = civil(*d); format!("{y:04}-{m:02}-{d:02}") } V::Bool(b) => b.to_string(), V::Nothing => "none".into(),
-            V::List(l) => format!("[{}]", l.iter().map(V::show).collect::<Vec<_>>().join(", ")), V::Rows(_, r) => format!("{} rows", r.len()), V::Row(t, i) => format!("({})", t.rows[*i].iter().map(V::show).collect::<Vec<_>>().join(", ")),
+            V::List(l) => format!("[{}]", l.iter().map(V::show).collect::<Vec<_>>().join(", ")), V::Rows(_, r) => format!("{} rows", r.len()), V::Row(t, i) => format!("({})", t.rows[*i][..t.own].iter().map(V::show).collect::<Vec<_>>().join(", ")),
         }
     }
     fn kind(&self) -> &'static str { match self { V::Num(_) => "a number", V::Text(_) => "text", V::Date(_) => "a date", V::Bool(_) => "true or false", V::List(_) => "several values", V::Rows(..) => "a table", V::Row(..) => "a row", V::Nothing => "none" } }
@@ -77,13 +77,13 @@ pub fn csv(s: &str) -> Table {
         }
     }
     if !cell.is_empty() || !row.is_empty() { row.push(cell); rows.push(row) }
-    rows.retain(|r: &Vec<String>| r.iter().any(|c| !c.is_empty())); if rows.is_empty() { return Table { cols: vec![], rows: vec![] } }
+    rows.retain(|r: &Vec<String>| r.iter().any(|c| !c.is_empty())); if rows.is_empty() { return Table { cols: vec![], rows: vec![], own: 0 } }
     let cols = rows.remove(0);
     // A column is a column of numbers, or of dates, only if every value in it is one.
     let is = |i: usize, f: &dyn Fn(&str) -> bool| rows.iter().filter_map(|r| r.get(i)).filter(|c| !c.is_empty()).all(|c| f(c));
     let kinds: Vec<u8> = (0..cols.len()).map(|i| if is(i, &|c| number(c).is_some()) { 1 } else if is(i, &|c| iso(c).is_some()) { 2 } else { 0 }).collect();
     let rows = rows.iter().map(|r| kinds.iter().enumerate().map(|(i, k)| { let c = r.get(i).map_or("", |c| c.as_str()); if c.is_empty() { V::Nothing } else { match k { 1 => V::Num(number(c).unwrap()), 2 => V::Date(iso(c).unwrap()), _ => V::Text(c.into()) } } }).collect()).collect();
-    Table { cols, rows }
+    Table { own: cols.len(), cols, rows }
 }
 
 // ---------------------------------------------------------------- reading
@@ -117,7 +117,7 @@ enum E { Num(i128), Text(String), Name(String), Dot(Box<E>, String), At(Box<E>, 
 #[derive(Clone, Debug)]
 enum A { Skip, Set(String, Option<E>, &'static str, E) }
 #[derive(Clone, Debug)]
-enum S { Let(String, E), Rule { name: Option<String>, when: Option<E>, then: Vec<A>, or: Vec<A> }, Total(String, String, String), Each { noun: String, table: E, when: Option<E>, body: Vec<(S, usize)> }, Give(E), /** a place in a program where the rules that name it are run, in their order */ Waypoint(String, Vec<(S, usize)>), /** a rule that says where it belongs, so its line can stand anywhere */ At(String, Box<S>) }
+enum S { Let(String, E), /** an amount that is always kept to the penny, whatever is done to it */ Money(String, E), Rule { name: Option<String>, when: Option<E>, then: Vec<A>, or: Vec<A> }, Total(String, String, String), Each { noun: String, table: E, when: Option<E>, body: Vec<(S, usize)> }, Give(E), /** a place in a program where the rules that name it are run, in their order */ Waypoint(String, Vec<(S, usize)>), /** a rule that says where it belongs, so its line can stand anywhere */ At(String, Box<S>) }
 pub struct Program { body: Vec<(S, usize)> }
 struct P { t: Vec<(T, usize)>, i: usize, n: usize }
 const WORDS: [&str; 18] = ["let", "rule", "when", "then", "else", "if", "skip", "each", "in", "where", "and", "or", "not", "of", "total", "give", "for", "is"];
@@ -136,6 +136,7 @@ impl P {
     }
     fn stmt(&mut self) -> Res<S> {
         if self.eat("let") { let n = self.name("a name")?; self.want("=")?; return Ok(S::Let(n, self.expr()?)) }
+        if self.is("money") && matches!(self.t[self.i + 1].0, T::Name(_)) { self.i += 1; let n = self.name("a name")?; self.want("=")?; return Ok(S::Money(n, self.expr()?)) }
         if self.eat("give") { return Ok(S::Give(self.expr()?)) }
         if self.is("waypoint") && matches!(self.t[self.i + 1].0, T::Name(_)) { self.i += 1; return Ok(S::Waypoint(self.name("a name for the waypoint")?, vec![])) }
         if self.eat("total") { let n = self.name("a name")?; self.want("for")?; self.want("each")?; let c = self.name("a column")?; self.want("in")?; return Ok(S::Total(n, c, self.name("a table")?)) }
@@ -211,6 +212,23 @@ pub fn join(program: &str, lines: &[&str]) -> Res<String> {
     }
     parse(&out)?; Ok(out)
 }
+/// Months that are over: a folder of files for each, and what turned out to be right.
+pub type Month = (std::path::PathBuf, std::collections::BTreeMap<String, String>);
+/// What a line does to the balances of past months.
+#[derive(Debug, Clone, Copy, PartialEq)] pub struct Proof { /** wrong before, and right with the line */ pub fixed: usize, /** wrong before */ pub wrong: usize, /** right before, and wrong with the line */ pub spoiled: usize, /** right before */ pub fine: usize }
+impl Proof { /** Nothing enters the language because an agent believes in it. It has to put something right, and spoil nothing. */ pub fn earned(&self) -> bool { self.fixed > 0 && self.spoiled == 0 } }
+/// Measures one line on past months, on top of the lines that are already held.
+pub fn prove(program: &str, held: &[&str], line: &str, past: &[Month]) -> Res<Proof> {
+    let (a, b) = (parse(&join(program, held)?)?, parse(&join(program, &[held, &[line]].concat())?)?); let mut p = Proof { fixed: 0, wrong: 0, spoiled: 0, fine: 0 };
+    for (d, right) in past { let go = |p: &Program| Run::new(d, &json!({}))?.run(p); let (a, b) = (go(&a)?, go(&b)?); for (k, r) in right { let (x, y) = (a[k] == json!(r), b[k] == json!(r)); if x { p.fine += 1; p.spoiled += !y as usize } else { p.wrong += 1; p.fixed += y as usize } } } Ok(p)
+}
+/// Reads past months from a folder: `01/` has that month's files, and `01.csv` beside it has each name and what was right. It is never inside, where a program could read it.
+pub fn past(d: &Path) -> Res<Vec<Month>> {
+    let mut v: Vec<Month> = vec![]; for f in std::fs::read_dir(d).map_err(|e| format!("{}: {e}", d.display()))?.flatten().map(|f| f.path()).filter(|f| f.is_dir()) {
+        let r = f.with_extension("csv"); let t = csv(&std::fs::read_to_string(&r).map_err(|e| format!("{}: {e}", r.display()))?); if t.cols.len() != 2 { return Err(format!("{}: there are two columns, a name and what was right", r.display())) }
+        v.push((f, t.rows.iter().map(|r| (r[0].show(), match &r[1] { V::Num(n) => money(*n), x => x.show() })).collect())) }
+    v.sort(); if v.is_empty() { Err(format!("{}: there are no past months", d.display())) } else { Ok(v) }
+}
 pub fn parse(s: &str) -> Res<Program> {
     let mut p = P { t: lex(s)?, i: 0, n: 0 }; let (at, mut body): (Vec<_>, Vec<_>) = p.body(true)?.into_iter().partition(|(s, _)| matches!(s, S::At(..)));
     for (s, l) in at { let S::At(w, r) = s else { unreachable!() }; let mut names = vec![]; if !place(&mut body, &w, &(*r, l), &mut names) { return Err(format!("line {l}: there is no waypoint `{w}`. There are: {}", if names.is_empty() { "none".into() } else { names.join(", ") })) } }
@@ -219,7 +237,7 @@ pub fn parse(s: &str) -> Res<Program> {
 
 // ---------------------------------------------------------------- running
 struct Scope { vars: HashMap<String, V>, row: Option<(Rc<Table>, usize)>, noun: String, /** the row that a `where` is looking at: its columns are written with the table's name */ filter: bool }
-pub struct Run { tables: HashMap<String, Rc<Table>>, files: HashMap<String, String>, scopes: Vec<Scope>, /** its name, the amounts, and the column it goes by */ totals: Vec<(String, Vec<(String, i128)>, String)>, /** how many rows each rule changed */ pub fired: Vec<(String, u64)>, steps: u64 }
+pub struct Run { tables: HashMap<String, Rc<Table>>, files: HashMap<String, String>, scopes: Vec<Scope>, /** its name, the amounts, and the column it goes by */ totals: Vec<(String, Vec<(String, i128)>, String)>, /** how many rows each rule changed */ pub fired: Vec<(String, u64)>, /** names that hold money */ money: Vec<String>, steps: u64 }
 enum Next { On, Skip }
 fn order(a: &V, b: &V) -> Option<std::cmp::Ordering> {
     Some(match (a, b) {
@@ -259,7 +277,7 @@ impl Run {
             if let Some(t) = n.strip_suffix(".csv") { tables.insert(t.to_string(), Rc::new(csv(&s))); } files.insert(n, s);
         }
         let vars = given.as_object().into_iter().flatten().map(|(k, v)| (k.clone(), V::from(v))).collect();
-        Ok(Run { tables, files, scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], steps: 0 })
+        Ok(Run { tables, files, scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0 })
     }
     fn whole(t: &Rc<Table>) -> V { V::Rows(t.clone(), (0..t.rows.len()).collect()) }
     fn cell(t: &Table, i: usize, c: &str) -> Option<V> { t.cols.iter().position(|x| x == c).map(|k| t.rows[i][k].clone()) }
@@ -356,7 +374,8 @@ impl Run {
             let k = self.eval(k)?.show(); let i = self.totals.iter().position(|t| t.0 == *n).ok_or(format!("there is no total called `{n}`"))?; let j = self.totals[i].1.iter().position(|x| x.0 == k).ok_or(format!("`{n}` has nothing for {k}"))?;
             match new(Ok(V::Num(self.totals[i].1[j].1)))? { V::Num(x) => self.totals[i].1[j].1 = x, x => return Err(format!("`{n}` adds up numbers, and {} is {}", x.show(), x.kind())) } return Ok(Next::On)
         }
-        let x = new(self.find(n))?; let has = |s: &Scope| s.vars.contains_key(n) || s.row.as_ref().is_some_and(|(t, _)| t.cols.contains(n));
+        // What is added to money or taken off it is a whole number of pennies, so 15% off is the same as 15% of it, rounded, and taken off.
+        let x = if self.money.contains(n) { let old = self.find(n)?; match (new(Ok(old.clone()))?, &old) { (V::Num(x), V::Num(o)) if *op != "=" => V::Num(o + places(x - o, 2)), (V::Num(x), _) => V::Num(places(x, 2)), (x, _) => x } } else { new(self.find(n))? }; let has = |s: &Scope| s.vars.contains_key(n) || s.row.as_ref().is_some_and(|(t, _)| t.cols.contains(n));
         match self.scopes.iter_mut().rev().find(|s| has(s)) { Some(s) => { s.vars.insert(n.clone(), x); Ok(Next::On) } None => Err(format!("there is no `{n}` to change yet. Make it first with: let {n} = ...")) }
     }
     fn body(&mut self, b: &[(S, usize)], out: &mut Option<Value>) -> Res<Next> {
@@ -364,6 +383,7 @@ impl Run {
     }
     fn stmt(&mut self, s: &S, out: &mut Option<Value>) -> Res<Next> {
         match s {
+            S::Money(n, e) => { let v = match self.eval(e)? { V::Num(x) => V::Num(places(x, 2)), V::Nothing => V::Nothing, v => return Err(format!("`money` is a number, and {} is {}", v.show(), v.kind())) }; if !self.money.contains(n) { self.money.push(n.clone()) } self.scopes.last_mut().unwrap().vars.insert(n.clone(), v); }
             S::Let(n, e) => { let v = self.eval(e)?; self.scopes.last_mut().unwrap().vars.insert(n.clone(), v); }
             S::Rule { name, when, then, or } => {
                 let y = match when { Some(c) => self.truth(c)?, None => true };
@@ -373,10 +393,10 @@ impl Run {
             S::Total(n, c, t) => { let t = self.tables.get(t).ok_or(format!("there is no table `{t}`"))?.clone(); let k = t.cols.iter().position(|x| x == c).ok_or(format!("there is no column `{c}`. There are: {}", t.cols.join(", ")))?; let mut m: Vec<(String, i128)> = vec![]; for r in &t.rows { let x = r[k].show(); if !m.iter().any(|y| y.0 == x) { m.push((x, 0)) } } self.totals.push((n.clone(), m, c.clone())) }
             S::Each { noun, table, when, body } => {
                 let V::Rows(t, r) = self.eval(table)? else { return Err("`each` goes through a table".into()) };
-                let mut kept: Vec<(usize, HashMap<String, V>)> = vec![];
+                let mut kept: Vec<(usize, Option<HashMap<String, V>>)> = vec![];
                 for i in r {
                     self.scopes.push(Scope { vars: HashMap::new(), row: Some((t.clone(), i)), noun: noun.clone(), filter: false });
-                    let z = (|| { if match when { Some(c) => self.truth(c)?, None => true } { return self.body(body, out) } Ok(Next::Skip) })(); let s = self.scopes.pop().unwrap(); if let Ok(Next::On) = z { kept.push((i, s.vars)) } z.map(|_| ()).map_err(|e: String| if e.contains(", at ") { e } else { format!("{e}, at {}", V::Row(t.clone(), i).show()) })?
+                    let z = (|| { if match when { Some(c) => self.truth(c)?, None => true } { return self.body(body, out).map(Some) } Ok(None) })(); let s = self.scopes.pop().unwrap(); match z { Ok(Some(Next::On)) => kept.push((i, Some(s.vars))), Ok(Some(Next::Skip)) => kept.push((i, None)), _ => {} } z.map(|_| ()).map_err(|e: String| if e.contains(", at ") { e } else { format!("{e}, at {}", V::Row(t.clone(), i).show()) })?
                 }
                 if self.scopes.len() == 1 { self.remember(&t, kept) }
             }
@@ -389,11 +409,11 @@ impl Run {
         }
         Ok(Next::On)
     }
-    /// What was worked out for each row becomes a new column, so later lines can look back at it. The file's own columns never change, and a row that was skipped has nothing there.
-    fn remember(&mut self, t: &Rc<Table>, kept: Vec<(usize, HashMap<String, V>)>) {
-        let Some(name) = self.tables.iter().find(|x| Rc::ptr_eq(x.1, t)).map(|x| x.0.clone()) else { return }; let mut new: Vec<String> = kept.iter().flat_map(|k| k.1.keys().cloned()).filter(|c| !t.cols.contains(c)).collect(); new.sort(); new.dedup(); if new.is_empty() { return }
-        let (mut cols, mut rows) = (t.cols.clone(), t.rows.clone()); let w = cols.len(); cols.extend(new.iter().cloned()); for r in &mut rows { r.resize(cols.len(), V::Nothing) }
-        for (i, mut v) in kept { for (k, c) in new.iter().enumerate() { if let Some(x) = v.remove(c) { rows[i][w + k] = x } } } self.tables.insert(name, Rc::new(Table { cols, rows }));
+    /// What was worked out for each row becomes a new column, so later lines can look back at it, and a later loop can change it. The file's own columns never change, and a row that was skipped has nothing there.
+    fn remember(&mut self, t: &Rc<Table>, kept: Vec<(usize, Option<HashMap<String, V>>)>) {
+        let Some(name) = self.tables.iter().find(|x| Rc::ptr_eq(x.1, t)).map(|x| x.0.clone()) else { return }; let (mut cols, mut rows) = (t.cols.clone(), t.rows.clone());
+        let mut new: Vec<String> = kept.iter().flat_map(|k| k.1.iter().flat_map(|v| v.keys().cloned())).filter(|c| !cols.contains(c)).collect(); new.sort(); new.dedup(); cols.extend(new); for r in &mut rows { r.resize(cols.len(), V::Nothing) }
+        for (i, v) in kept { match v { None => rows[i][t.own..].fill(V::Nothing), Some(v) => for (c, x) in v { let k = cols.iter().position(|y| *y == c).unwrap(); if k >= t.own { rows[i][k] = x } } } } self.tables.insert(name, Rc::new(Table { cols, rows, own: t.own }));
     }
     pub fn run(&mut self, p: &Program) -> Res<Value> { let mut out = None; self.body(&p.body, &mut out)?; out.ok_or("nothing was given back. End with `give` and a name".into()) }
 }
@@ -468,6 +488,21 @@ give owed
     #[test] fn nothing_is_no_and_never_reaches_an_amount() {
         let go = |s: &str| say(&format!("{PLACES}{s}"), &[("c.csv", "who\nA\nB\nC\n"), TWO[1]]).map(|v| v["C"].as_str().unwrap().to_string());
         assert_eq!(go("rule y at person: when 10 - min(mine.v) < 5 b += 1").unwrap(), "0.00"); assert!(go("rule y at person: b += min(mine.v)").is_err()); assert!(go("rule y at person: b = min(mine.v) - 1").is_err());
+    }
+    #[test] fn money_is_kept_to_the_penny() {
+        let go = |s: &str| say(&format!("total o for each who in c\neach p in c {{ money b = 10.05\n let r = 0.333\n {s}\n o[who] = b }}\ngive o"), &TWO).unwrap()["A"].as_str().unwrap().to_string();
+        for (s, w) in [("b -= b * 0.15", "8.54"), ("b -= 15% of b", "8.54"), ("b *= 0.85", "8.54"), ("b = 1.005", "1.01"), ("b += 0.004; b += 0.004", "10.05"), ("b -= 0.005", "10.04"), ("r *= 1.01; b = r * 1000", "336.33")] { assert_eq!(go(s), w, "{s}") }
+    }
+    #[test] fn a_later_loop_can_work_on_what_is_remembered() {
+        let p = "total o for each who in c\neach r in i { let w = v * 2 }\neach r in i { let mine = i where i.who == who\n waypoint row\n o[who] += w }\neach p in c { let mine = i where i.who == who\n let b = o[who]\n waypoint person\n o[who] = b }\ngive o\n"; let go = |l: &[&str]| say(&join(p, l)?, &TWO).map(|v| format!("{} {}", v["A"].as_str().unwrap(), v["B"].as_str().unwrap()));
+        assert_eq!(go(&["rule x at row: when w == max(mine.w) and count(mine) > 1 w += 1"]).unwrap(), "61.00 60.00"); assert_eq!(go(&["rule x at row: when n == 1 w += 5", "rule y at person: b = sum(mine.w)"]).unwrap(), "65.00 60.00"); assert_eq!(go(&["rule x at row: when n == 1 skip", "rule y at person: b = count(mine.w)"]).unwrap(), "1.00 1.00");
+        assert!(go(&["rule x at row: when missing == 1 skip"]).unwrap_err().contains("at (A, 1, 10)"));
+    }
+    #[test] fn a_line_has_to_earn_its_place() {
+        let d = std::env::temp_dir().join(format!("tacit-prove-{}", std::process::id())); for (m, v) in [("01", 10), ("02", 50)] { std::fs::create_dir_all(d.join(m)).unwrap(); for (f, s) in TWO { std::fs::write(d.join(m).join(f), s.replace("A,1,10", &format!("A,1,{v}"))).unwrap() } }
+        std::fs::write(d.join("01.csv"), "who,right\nA,60\nB,55.00\n").unwrap(); std::fs::write(d.join("02.csv"), "who,right\nA,135\nB,55\n").unwrap(); let m = past(&d).unwrap(); let go = |h: &[&str], l: &str| prove(PLACES, h, l, &m);
+        let good = "rule y at person: when b == 60 and who == \"B\" or b > 60 b -= 5"; let p = go(&[], good).unwrap(); assert_eq!(p, Proof { fixed: 3, wrong: 3, spoiled: 0, fine: 1 }); assert!(p.earned());
+        assert!(!go(&[], "rule y at person: when b >= 60 b -= 5").unwrap().earned(), "puts three right and spoils one"); assert!(!go(&[], "rule y at person: when b > 999 b = 0").unwrap().earned(), "does nothing"); assert!(!go(&[good], "rule z at person: when b < 56 b = 0").unwrap().earned(), "spoils what the other line put right"); assert!(go(&[], "let x = 1").is_err());
     }
     #[test] fn mistakes_are_explained() {
         let t = [("a.csv", "name,n\nGBP,1\n")];

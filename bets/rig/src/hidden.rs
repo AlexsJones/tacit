@@ -1,5 +1,6 @@
 //! Bet 3. The five rules nobody tells the agent: what each one is, the right answer in whole pennies, and proof that one line of Tacit can say it.
 use crate::books::*;
+#[derive(Clone, Copy)]
 pub struct Hidden { pub id: &'static str, pub says: &'static str, pub right: fn(&Book) -> Vec<i64>, pub line: &'static str }
 fn of(b: &Book, w: usize) -> impl Iterator<Item = &Invoice> { b.due().filter(move |i| i.who == w) }
 pub const FIRST: [Hidden; 5] = [

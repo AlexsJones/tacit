@@ -1,0 +1,26 @@
+let month_end = date_in("period.txt")
+let month_start = first_of_month(month_end)
+total owed for each customer in customers
+
+// 1. work out every invoice
+each invoice in invoices where date <= month_end {
+    let payments = bank where bank.invoice == invoice and bank.date <= month_end
+    let rate = if currency == "GBP" then 1 else last(rates.pounds where rates.currency == currency and rates.date <= date)
+    let full = round(amount * rate)
+    let paid = sum(payments.amount)
+    money left = full - paid
+}
+// 2. the house rules about an invoice
+each invoice in invoices where date <= month_end {
+    let mine = invoices where invoices.customer == customer and invoices.date <= month_end
+    waypoint invoice
+    owed[customer] += left
+}
+// 3. the house rules about a customer
+each customer in customers {
+    let mine = invoices where invoices.customer == customer and invoices.date <= month_end
+    money balance = owed[customer]
+    waypoint customer
+    owed[customer] = balance
+}
+give owed
