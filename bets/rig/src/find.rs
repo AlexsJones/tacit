@@ -5,14 +5,16 @@ const TRIES: usize = 12; const FRESH: usize = 4;
 /// The past months and the new ones. Each round has its own, and its own rules.
 pub fn round() -> u64 { std::env::var("TRY").ok().and_then(|t| t.parse().ok()).unwrap_or(1) } fn past() -> u64 { 100 + 200 * round() } fn new() -> u64 { past() + 100 }
 pub fn list() -> Vec<Hidden> { match round() { 1 => FIRST.to_vec(), 2 => SECOND.to_vec(), 3 => THIRD.to_vec(), _ => FOURTH.to_vec() } }
-type Say = BTreeMap<String, String>;
+pub type Say = BTreeMap<String, String>;
 /// FORM=2 is Tacit after the check with DeepSeek: a rule about an invoice sees the customer's other invoices, money is kept to the penny, and a line has to earn its place.
-fn form() -> bool { std::env::var("FORM").as_deref() == Ok("2") } fn start() -> String { read(if form() { "03-find/start-2.tacit" } else { "03-find/start.tacit" }) } fn page() -> String { read(if form() { "03-find/RULES-2.md" } else { "03-find/RULES.md" }) } fn names() -> &'static str { if form() { NAMES_2 } else { NAMES } }
+/// FORM=3 is bet 4's: rules at a waypoint do not see each other, and what they change is added up.
+fn form() -> bool { matches!(std::env::var("FORM").as_deref(), Ok("2" | "3")) } fn file(a: &str, b: &str, c: &str) -> String { read(match std::env::var("FORM").as_deref() { Ok("3") => c, Ok("2") => b, _ => a }) }
+pub fn start() -> String { file("03-find/start.tacit", "03-find/start-2.tacit", "04-join/start.tacit") } fn page() -> String { file("03-find/RULES.md", "03-find/RULES-2.md", "04-join/RULES.md") } fn names() -> &'static str { if form() { NAMES_2 } else { NAMES } }
 const NAMES_2: &str = "The program has two waypoints.\n- `invoice`: runs for each invoice, after all of them have been worked out. There are `date`, `kind`, `currency`, `amount`, `rate`, `full` (the amount in pounds), `payments` (rows with `payments.date` and `payments.amount`), `paid` (their sum) and `left`. A rule here changes `left`, or says `skip` to leave the invoice out.\n- `customer`: runs for each customer, after all the invoices. There is `balance`. A rule here changes `balance`.\nIn both, `mine` is all of the customer's invoices, with `mine.date`, `mine.kind`, `mine.currency`, `mine.amount`, `mine.full`, `mine.paid` and `mine.left`, and there are `month_start` and `month_end`.";
 /// A folder of months, what the starting program says about each, and the right balances.
-pub struct Months { dir: PathBuf, books: Vec<books::Book>, start: Vec<Say>, right: Vec<Say> }
+pub struct Months { pub dir: PathBuf, pub books: Vec<books::Book>, pub start: Vec<Say>, pub right: Vec<Say> }
 pub fn months(from: u64, r: &Hidden) -> Months { let (dir, books) = shelf(from); Months { start: books.iter().map(|b| want(b, &b.plain())).collect(), right: books.iter().map(|b| want(b, &(r.right)(b))).collect(), dir, books } }
-fn run(code: &str, m: &Months) -> Result<Vec<Say>, String> { (0..m.books.len()).map(|i| tacit(code, &m.dir.join(format!("{i:02}"))).and_then(|v| got(&v).ok_or("it did not give back an amount for each customer".into()))).collect() }
+pub fn run(code: &str, m: &Months) -> Result<Vec<Say>, String> { (0..m.books.len()).map(|i| tacit(code, &m.dir.join(format!("{i:02}"))).and_then(|v| got(&v).ok_or("it did not give back an amount for each customer".into()))).collect() }
 fn pennies(s: &str) -> i64 { s.replace('.', "").parse().unwrap_or(0) }
 /// Of the balances that the rule changes, how many are right now. Of the others, how many are still right.
 #[derive(Default, Clone, Copy, Debug)] pub struct Score { pub fixed: usize, pub wrong: usize, pub kept: usize, pub fine: usize }
@@ -76,7 +78,7 @@ fn joined(l: &str, reply: &str, past: &[rules::Month]) -> Result<(String, Vec<St
     for x in b.lines().map(|x| x.trim()).filter(|x| !x.is_empty() && !x.starts_with("//") && !held.contains(x)).collect::<Vec<_>>() { match rules::prove(&start(), &held, x, past) { Ok(p) if p.earned() => { out.push(format!("taken in: {x}")); held.push(x) } Ok(p) => out.push(format!("refused, puts right {} and spoils {}: {x}", p.fixed, p.spoiled)), Err(e) => out.push(format!("refused, {e}: {x}")) } }
     Ok((rules::join(&start(), &held)?, out))
 }
-fn over(m: &Months) -> Vec<rules::Month> { (0..m.books.len()).map(|i| (m.dir.join(format!("{i:02}")), m.right[i].clone())).collect() }
+pub fn over(m: &Months) -> Vec<rules::Month> { (0..m.books.len()).map(|i| (m.dir.join(format!("{i:02}")), m.right[i].clone())).collect() }
 /// Fresh agents on months nobody has seen. Each writes its own program, and answers for its own quarter of the months.
 pub fn fresh(list: &[Hidden], out: &Path, limit: f64) {
     let t = Instant::now(); let log = note(out); let n = list.len() * 2 * FRESH;

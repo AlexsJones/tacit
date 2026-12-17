@@ -1,6 +1,6 @@
 //! The rig for the bets.   rig check | rig write OUT [tacit|python] | rig judge OUT
 #[allow(dead_code)] #[path = "../../../src/rules.rs"] mod rules;
-mod books; mod set_a; mod set_b; mod set_c; mod hidden; mod find; mod paid;
+mod books; mod set_a; mod set_b; mod set_c; mod hidden; mod find; mod paid; mod join;
 use serde_json::{json, Value}; use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 const HOME: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 fn read(f: &str) -> String { fs::read_to_string(format!("{HOME}/{f}")).unwrap() }
@@ -64,6 +64,9 @@ fn main() {
         Some("find-rehearse") => { let out = PathBuf::from(&a[1]); find::find(&hidden::REHEARSAL, &out, 180.0); find::fresh(&hidden::REHEARSAL, &out, 60.0); find::decide(&hidden::REHEARSAL, &out) }
         // Only the search, and only for the rules named: rig find-only OUT 3.24,4.18
         Some("find-only") => { let all = find::list(); let r: Vec<_> = all.into_iter().filter(|r| a[2].split(',').any(|x| x == r.id)).collect(); find::find(&r, &PathBuf::from(&a[1]), 600.0); println!("spent so far: ${:.3}", paid::spent()) }
+        Some("join-check") => join::check(),
+        // rig join SEED PAIRS [SKIP]
+        Some("join") => join::join(a[1].parse().unwrap(), a[2].parse().unwrap(), a.get(3).and_then(|s| s.parse().ok()).unwrap_or(0)),
         Some("spent") => println!("${:.4}", paid::spent()),
         Some("find-decide") => find::decide(&find::list(), &PathBuf::from(&a[1])),
         Some("check") => {

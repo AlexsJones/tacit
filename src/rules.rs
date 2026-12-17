@@ -222,6 +222,15 @@ pub fn prove(program: &str, held: &[&str], line: &str, past: &[Month]) -> Res<Pr
     let (a, b) = (parse(&join(program, held)?)?, parse(&join(program, &[held, &[line]].concat())?)?); let mut p = Proof { fixed: 0, wrong: 0, spoiled: 0, fine: 0 };
     for (d, right) in past { let go = |p: &Program| Run::new(d, &json!({}))?.run(p); let (a, b) = (go(&a)?, go(&b)?); for (k, r) in right { let (x, y) = (a[k] == json!(r), b[k] == json!(r)); if x { p.fine += 1; p.spoiled += !y as usize } else { p.wrong += 1; p.fixed += y as usize } } } Ok(p)
 }
+/// Joins what others left behind to the lines that are held, one at a time. A line that cannot show its worth yet is tried again after the others, because two rules can both be behind the same wrong balance. Gives the lines that are held now, and what was refused.
+pub fn gather(program: &str, held: &[String], found: &[String], past: &[Month]) -> Res<(Vec<String>, Vec<(String, String)>)> {
+    let (mut held, mut wait): (Vec<String>, Vec<String>) = (held.to_vec(), vec![]); for l in found.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with("//")) { if !held.contains(&l) && !wait.contains(&l) { wait.push(l) } }
+    loop {
+        let mut no = vec![]; let n = held.len();
+        for l in std::mem::take(&mut wait) { let h: Vec<&str> = held.iter().map(|s| s.as_str()).collect(); match prove(program, &h, &l, past) { Ok(p) if p.earned() => held.push(l), Ok(p) => no.push((l, format!("puts right {} and spoils {}", p.fixed, p.spoiled))), Err(e) => no.push((l, e)) } }
+        if held.len() == n || no.is_empty() { return Ok((held, no)) } wait = no.into_iter().map(|x| x.0).collect()
+    }
+}
 /// Reads past months from a folder: `01/` has that month's files, and `01.csv` beside it has each name and what was right. It is never inside, where a program could read it.
 pub fn past(d: &Path) -> Res<Vec<Month>> {
     let mut v: Vec<Month> = vec![]; for f in std::fs::read_dir(d).map_err(|e| format!("{}: {e}", d.display()))?.flatten().map(|f| f.path()).filter(|f| f.is_dir()) {
@@ -406,7 +415,7 @@ impl Run {
                 }
                 if self.scopes.len() == 1 { self.remember(&t, kept) }
             }
-            S::Waypoint(_, rules) => return self.body(rules, out),
+            S::Waypoint(_, rules) => return self.waypoint(rules, out),
             S::At(w, _) => return Err(format!("a rule at `{w}` stands on a line of its own, outside any {{ }}")),
             S::Give(e) => {
                 let name = if let E::Name(n) = e { n.clone() } else { String::new() };
@@ -414,6 +423,20 @@ impl Run {
             }
         }
         Ok(Next::On)
+    }
+    /// Rules at a waypoint do not see each other. Each looks at things as they were when the waypoint was reached, and what they add and take off is added up. So their order makes no difference, and taking one out takes out what it did and nothing else.
+    fn waypoint(&mut self, rules: &[(S, usize)], out: &mut Option<Value>) -> Res<Next> {
+        let vars = self.scopes.last().unwrap().vars.clone(); let totals = self.totals.clone(); let (mut sum, mut adds): (HashMap<String, (V, String)>, Vec<Vec<i128>>) = (HashMap::new(), totals.iter().map(|t| vec![0; t.1.len()]).collect()); let mut skip = false;
+        for r in rules {
+            let n = self.body(std::slice::from_ref(r), out)?; let (name, sets): (String, Vec<&String>) = match &r.0 { S::Rule { name, then, or, .. } => (name.clone().unwrap_or_default(), then.iter().chain(or).filter_map(|a| if let A::Set(n, None, _, _) = a { Some(n) } else { None }).collect()), _ => (String::new(), vec![]) }; if let Next::Skip = n { skip = true }
+            let now = std::mem::replace(&mut self.scopes.last_mut().unwrap().vars, vars.clone());
+            for (k, v) in now.into_iter().filter(|x| sets.contains(&&x.0)) {
+                let was = match vars.get(&k) { Some(x) => x.clone(), None => self.find(&k).unwrap_or(V::Nothing) }; if same(&v, &was) { continue }
+                match (sum.get_mut(&k), &v, &was) { (Some((V::Num(s), _)), V::Num(a), V::Num(b)) => *s += a - b, (None, _, _) => { sum.insert(k, (v, name.clone())); } (Some((_, other)), _, _) => return Err(format!("the rules `{other}` and `{name}` both change `{k}`, and it is not a number that can be added up")) }
+            }
+            for (i, t) in self.totals.iter_mut().enumerate() { for (j, x) in t.1.iter_mut().enumerate() { adds[i][j] += x.1 - totals[i].1[j].1; x.1 = totals[i].1[j].1 } }
+        }
+        if skip { return Ok(Next::Skip) } for (k, (v, _)) in sum { self.scopes.last_mut().unwrap().vars.insert(k, v); } for (i, t) in self.totals.iter_mut().enumerate() { for (j, x) in t.1.iter_mut().enumerate() { x.1 += adds[i][j] } } Ok(Next::On)
     }
     /// What was worked out for each row becomes a new column, so later lines can look back at it, and a later loop can change it. The file's own columns never change, and a row that was skipped has nothing there.
     fn remember(&mut self, t: &Rc<Table>, kept: Vec<(usize, Option<HashMap<String, V>>)>) {
@@ -509,6 +532,12 @@ give owed
         std::fs::write(d.join("01.csv"), "who,right\nA,60\nB,55.00\n").unwrap(); std::fs::write(d.join("02.csv"), "who,right\nA,135\nB,55\n").unwrap(); let m = past(&d).unwrap(); let go = |h: &[&str], l: &str| prove(PLACES, h, l, &m);
         let good = "rule y at person: when b == 60 and who == \"B\" or b > 60 b -= 5"; let p = go(&[], good).unwrap(); assert_eq!(p, Proof { fixed: 3, wrong: 3, spoiled: 0, fine: 1 }); assert!(p.earned());
         assert!(!go(&[], "rule y at person: when b >= 60 b -= 5").unwrap().earned(), "puts three right and spoils one"); assert!(!go(&[], "rule y at person: when b > 999 b = 0").unwrap().earned(), "does nothing"); assert!(!go(&[good], "rule z at person: when b < 56 b = 0").unwrap().earned(), "spoils what the other line put right"); assert!(go(&[], "let x = 1").is_err());
+    }
+    #[test] fn rules_at_a_waypoint_do_not_see_each_other() {
+        let go = |l: &[&str]| say(&join(PLACES, l)?, &TWO).map(|v| format!("{} {}", v["A"].as_str().unwrap(), v["B"].as_str().unwrap())); let (x, y, z) = ("rule x at person: b += 10", "rule y at person: when b > 60 b -= 100", "rule z at person: b -= 50% of b");
+        for l in [[x, y, z], [z, y, x], [y, z, x]] { assert_eq!(go(&l).unwrap(), "40.00 40.00") } assert_eq!(go(&[x, y]).unwrap(), "70.00 70.00");
+        let (p, q) = ("rule x at row: o[who] += 1; w += 2", "rule y at row: o[who] += 1; w = w * 2"); assert_eq!(go(&[p, q]).unwrap(), "128.00 124.00"); assert_eq!(go(&[q, p]).unwrap(), "128.00 124.00");
+        assert_eq!(go(&["rule x at row: w += 2", "rule y at row: w = w * 2"]).unwrap(), "124.00 122.00"); assert_eq!(go(&["rule x at row: when n == 1 skip", "rule y at row: w += 1"]).unwrap(), "41.00 61.00"); assert!(go(&["rule x at row: v = \"a\"", "rule y at row: v = \"b\""]).is_err());
     }
     #[test] fn functions_work_on_each_of_several_values() {
         let t = [("c.csv", "who\nA\nB\n"), ("i.csv", "who,d,v\nA,2026-02-03,1.256\nA,2026-03-31,2\nB,2026-03-01,3\nB,,4\n")]; let go = |s: &str| say(&format!("total o for each who in c\neach w in c {{ let mine = i where i.who == who\n {s} }}\ngive o"), &t).map(|v| format!("{} {}", v["A"].as_str().unwrap(), v["B"].as_str().unwrap()));

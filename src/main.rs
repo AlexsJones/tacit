@@ -17,7 +17,7 @@ tacit compare FILE FILE2    what changed between two versions  [--json]
 tacit without FILE WORD     the program with one word taken out, and whatever was built from it
 tacit call FILE WORD [ARG..] run one word with no model  [--data DIR]
 tacit rules FILE            run rules written in Tacit itself, with no model  [--data DIR] [--given JSON] [--with LINES, rules others left behind, joined to it]
-tacit learn FILE LINE       measure one rule on past months, and take it in only if it puts something right and spoils nothing  --with LINES --past DIR
+tacit learn FILE LINE       measure one rule on past months, and take it in only if it puts something right and spoils nothing  --with LINES --past DIR  [--from LINES, what another swarm left behind, in place of LINE]
 tacit attack FILE [WORD..]   try what each signature promises on many awkward values, with no model, then see whether its rules would notice a wrong answer
                             [--data DIR] [--start JSON] calls to start from  [--tries N] [--json]
 tacit replay LOG [FILE]     re-run a recording with no model; names the first thing that would change
@@ -130,8 +130,13 @@ fn main() {
         }
         "learn" => {
             // Measured first. Only a line that puts something right and spoils nothing is added to the lines that are held.
-            let (lines, past) = match (o("with"), o("past")) { (Some(l), Some(p)) => (l.to_string(), p.to_string()), _ => die("tacit learn FILE \"rule NAME at WAYPOINT: ...\" --with LINES --past DIR") }; let line = pos.get(2).map(|l| l.trim().to_string()).unwrap_or_else(|| die("which line?"));
-            let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}"))); let held = std::fs::read_to_string(&lines).unwrap_or_default(); let held: Vec<&str> = held.lines().collect();
+            let (lines, past) = match (o("with"), o("past")) { (Some(l), Some(p)) => (l.to_string(), p.to_string()), _ => die("tacit learn FILE \"rule NAME at WAYPOINT: ...\" --with LINES --past DIR") }; let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}")));
+            if let Some(from) = o("from") {
+                let read = |p: &str| -> Vec<String> { std::fs::read_to_string(p).unwrap_or_default().lines().map(|l| l.to_string()).collect() }; let held = read(&lines);
+                let (now, no) = rules::past(Path::new(&past)).and_then(|m| rules::gather(&s, &held, &read(from), &m)).unwrap_or_else(|e| die(&e)); std::fs::write(&lines, now.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap_or_else(|e| die(&format!("{lines}: {e}")));
+                for l in now.iter().filter(|l| !held.contains(l)) { println!("taken in  {l}") } for (l, why) in &no { println!("refused   {l}\n          {why}") } return
+            }
+            let line = pos.get(2).map(|l| l.trim().to_string()).unwrap_or_else(|| die("which line?")); let held = std::fs::read_to_string(&lines).unwrap_or_default(); let held: Vec<&str> = held.lines().collect();
             match rules::past(Path::new(&past)).and_then(|m| rules::prove(&s, &held, &line, &m)) {
                 Err(e) => die(&format!("not taken in. {e}")),
                 Ok(p) => { println!("puts right {} of the {} balances that were wrong, and spoils {} of the {} that were right", p.fixed, p.wrong, p.spoiled, p.fine); if !p.earned() { die("not taken in. A line has to put something right and spoil nothing") } let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&lines).unwrap_or_else(|e| die(&format!("{lines}: {e}"))); use std::io::Write; writeln!(f, "{line}").unwrap(); println!("taken in") }
