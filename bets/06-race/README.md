@@ -65,3 +65,10 @@ Of the wrong balances that generations 3 and 4 get to see, 97 of 112 are now off
 **Lines on trial** (the next generation also runs lines that put right more than they spoil, not proven) were built as well, and are parked on the branch `lines-on-trial`. Without the limit they had nothing to add in this trial. In the recordings of bet 5 they came up in one generation out of six, with three lines, one of them right.
 
 One company is far too few to say which side is better. It is also company 1 of the rehearsal, so only company 2 is new there.
+
+## First rehearsal on GLM-5.3 (17 December, `out-rehearsal/`): void
+62 minutes. 174 of 198 answers were cut off at 24,000 tokens before anything was said, 82 on the Tacit side and 92 on the notes side. All 66 first answers were. The report says Tacit 122 and notes 47 of 240, with 47 at the start, and that means nothing: the last agent on the notes side, which turns the notes into rules, was cut off in all three tries in both companies, so notes ended with no rules at all.
+
+**Why:** GLM-5.3 always thinks, and at its highest level unless `reasoning_effort` is `low` or `high`. We never set it. The check before the start asked one short question, which went well.
+
+The report also said "The number of rules is fine". It could not know that from this run.
