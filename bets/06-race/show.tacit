@@ -1,0 +1,4 @@
+let about = fill("Month end {{month_end}}")
+each invoice in invoices where date <= month_end {
+    let shown = fill('{{date}} kind {{kind}}, {{currency}} {{cash(amount)}}{{if currency == "GBP" then "" else fill(" = {{cash(full)}} pounds")}}, {{if count(payments) == 0 then "no payment" else fill("paid {{cash(payments.amount)}} on {{payments.date}}")}}, left {{cash(left)}}')
+}

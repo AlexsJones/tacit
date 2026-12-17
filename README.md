@@ -7,9 +7,11 @@ Tacit is the first CIEL: a collective intelligence evolution language. Agents wr
     target/release/tacit test examples/loops.tac  # language tests, no model needed
     cargo test --release                          # undo, derived code, shapes
 
-**Does letting agents evolve the language help them reach the right outcome?** That experiment is in [`evolution/`](evolution/README.md). It runs on any large model server with one command:
+**Now: is Tacit better to leave behind than notes?** That test is in [`bets/06-race/`](bets/06-race/README.md), and runs on any large model server with one command:
 
-    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 ./evolution/run.sh
+    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 ./bets/06-race/run.sh
+
+The small bets that led to it are in `bets/01-read` to `bets/05-evolve`, each with what it tested and what it did not show. The older and much bigger experiment in [`evolution/`](evolution/README.md) is on hold. Do not run that one by mistake.
 
 Improve a program by itself (make the incidents first with `bench/make.py bench/cases 16 1000 bench/goals`):
 

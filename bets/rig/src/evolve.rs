@@ -1,10 +1,10 @@
 //! Bet 5: makes the books, starts the Tacit program and the one with plain notes, and judges what they give. Everything in between happens inside Tacit.
 use crate::{books, find::{run, Months}, hidden::{Hidden, FIRST, FOURTH, SECOND, THIRD}, join::truth, rules, set_a, set_b, set_c, HOME}; use serde_json::{json, Value}; use std::{collections::HashSet, fs, io::Read, process::Command, time::Instant};
 const OUT: [&str; 16] = ["1.1", "1.12", "2.20", "2.44", "3.13", "4.33", "2.9", "2.17", "2.31", "2.34", "2.45", "3.35", "3.7", "1.16", "2.12", "2.41"]; const MONTHS: usize = 20;
-fn seen() -> Vec<Hidden> { [&FIRST[..], &SECOND[..], &THIRD[..], &FOURTH[..], &crate::hidden::REHEARSAL[..]].concat() }
+pub fn seen() -> Vec<Hidden> { [&FIRST[..], &SECOND[..], &THIRD[..], &FOURTH[..], &crate::hidden::REHEARSAL[..]].concat() }
 /// The rules that bet 5 can draw from.
-fn pool() -> Vec<Hidden> { let no: HashSet<&str> = seen().iter().map(|r| r.id).chain(OUT).collect(); let mut had = HashSet::new(); set_a::RULES.iter().chain(&set_b::RULES).chain(&set_c::RULES).filter(|r| !no.contains(r.id) && had.insert(r.id)).map(|r| Hidden { id: r.id, says: r.says, right: r.right, line: "" }).collect() }
-fn changes(m: &Months) -> usize { m.start.iter().zip(&m.right).map(|(a, b)| a.iter().filter(|(k, v)| b[*k] != **v).count()).sum() }
+pub fn pool() -> Vec<Hidden> { let no: HashSet<&str> = seen().iter().map(|r| r.id).chain(OUT).collect(); let mut had = HashSet::new(); set_a::RULES.iter().chain(&set_b::RULES).chain(&set_c::RULES).filter(|r| !no.contains(r.id) && had.insert(r.id)).map(|r| Hidden { id: r.id, says: r.says, right: r.right, line: "" }).collect() }
+pub fn changes(m: &Months) -> usize { m.start.iter().zip(&m.right).map(|(a, b)| a.iter().filter(|(k, v)| b[*k] != **v).count()).sum() }
 /// RULES=3.12,2.3,4.6 for a rehearsal with known rules. Otherwise three are drawn, with the first 8 digits of a commit as the seed.
 fn three(seed: &str, past: u64) -> Vec<Hidden> {
     if let Ok(r) = std::env::var("RULES") { return r.split(',').map(|i| *seen().iter().find(|r| r.id == i).unwrap()).collect() }

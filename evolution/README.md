@@ -1,3 +1,5 @@
+> **On hold.** The test to run now is in [`bets/06-race/`](../bets/06-race/README.md).
+
 # Can a swarm find out what nobody wrote down?
 
 **The job.** Agents do a company's month-end books. The goal states the ordinary rules, and says that there are house rules it does not state. There are seven, and no agent can be completely right without them. So if agents get better, it is because the swarm found something out and passed it on.

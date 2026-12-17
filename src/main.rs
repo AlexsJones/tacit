@@ -17,7 +17,7 @@ tacit compare FILE FILE2    what changed between two versions  [--json]
 tacit without FILE WORD     the program with one word taken out, and whatever was built from it
 tacit call FILE WORD [ARG..] run one word with no model  [--data DIR]
 tacit rules FILE            run rules written in Tacit itself, with no model  [--data DIR] [--given JSON] [--with LINES, rules others left behind, joined to it]
-tacit swarm FILE            run a program that improves a program   --goal START --show SHOW --past DIR --out DIR --ask COMMAND [--minutes 60] [--replay LOG]
+tacit swarm FILE            run a program that improves a program   --goal START --show SHOW --past DIR --out DIR --ask COMMAND [--minutes 60] [--replay LOG] [--resume yes]
 tacit learn FILE LINE       measure one rule on past months, and take it in only if it puts something right and spoils nothing  --with LINES --past DIR  [--from LINES, what another swarm left behind, in place of LINE]
 tacit attack FILE [WORD..]   try what each signature promises on many awkward values, with no model, then see whether its rules would notice a wrong answer
                             [--data DIR] [--start JSON] calls to start from  [--tries N] [--json]
@@ -136,7 +136,9 @@ fn main() {
                 let mut w = c.split_whitespace(); let mut p = std::process::Command::new(w.next().unwrap_or("")).args(w).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().map_err(|e| format!("{c}: {e}"))?;
                 std::io::Write::write_all(&mut p.stdin.take().unwrap(), json!({"who": who, "talk": talk}).to_string().as_bytes()).map_err(|e| e.to_string())?; let out = p.wait_with_output().map_err(|e| e.to_string())?; let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| "there was no answer".to_string())?;
                 match v["text"].as_str() { Some(t) => Ok(rules::swarm::Said { text: t.into(), tokens: v["tokens"].as_u64().unwrap_or(0), seconds: v["seconds"].as_f64().unwrap_or(0.0) }), None => Err(v["error"].as_str().unwrap_or("there was no answer").into()) } }) } };
-            let go = || { let w = rules::swarm::World::new(dir(f), file(&need("goal")), file(&need("show")), rules::past(Path::new(&need("past")))?, ask, Path::new(&need("out")), o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0)?; rules::swarm::run(std::sync::Arc::new(w), &file(f)) };
+            // --resume yes keeps every answer, and the same command carries on where it was. Then a server that is away stops everything, and costs no worker.
+            let again = o("resume").is_some(); let out = std::path::PathBuf::from(need("out")); let ask = if again { std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string())); let _ = std::fs::remove_file(out.join("log.jsonl")); rules::swarm::kept(&out.join("answers.jsonl"), ask).unwrap_or_else(|e| die(&e)) } else { ask };
+            let go = || { let mut w = rules::swarm::World::new(dir(f), file(&need("goal")), file(&need("show")), rules::past(Path::new(&need("past")))?, ask, Path::new(&need("out")), o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0)?; w.strict = again; rules::swarm::run(std::sync::Arc::new(w), &file(f)) };
             match go() { Ok(v) => for l in v { println!("{l}") }, Err(e) => die(&e) }
         }
         "learn" => {

@@ -1,6 +1,6 @@
 //! The rig for the bets.   rig check | rig write OUT [tacit|python] | rig judge OUT
 #[allow(dead_code)] #[path = "../../../src/rules.rs"] mod rules;
-mod books; mod set_a; mod set_b; mod set_c; mod hidden; mod find; mod paid; mod join; mod evolve;
+mod books; mod set_a; mod set_b; mod set_c; mod hidden; mod find; mod paid; mod join; mod evolve; mod race; mod serve;
 use serde_json::{json, Value}; use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 const HOME: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 fn read(f: &str) -> String { fs::read_to_string(format!("{HOME}/{f}")).unwrap() }
@@ -20,7 +20,7 @@ fn python(code: &str, d: &Path) -> Result<Vec<Value>, String> {
     if v.len() == N as usize { Ok(v) } else { Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("nothing was printed").into()) }
 }
 /// Asks the local model, or DeepSeek if the environment says DEEPSEEK=1. Gives the answer, the tokens it wrote, and the seconds it took.
-fn model(talk: &Value, seed: u64, heat: f64, most: u64) -> Result<(String, u64, f64), String> { if paid::on() { return paid::model(talk, heat, most) }
+fn model(talk: &Value, seed: u64, heat: f64, most: u64) -> Result<(String, u64, f64), String> { if serve::on() { return serve::model(talk, heat) } if paid::on() { return paid::model(talk, heat, most) }
     let body = json!({"messages": talk, "temperature": heat, "seed": seed, "max_tokens": most, "chat_template_kwargs": {"enable_thinking": false}}); let t = Instant::now();
     let mut c = Command::new("curl").args(["-sS", "-m", "300", "-H", "Content-Type: application/json", "-d", "@-", "http://127.0.0.1:8124/v1/chat/completions"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     c.stdin.take().unwrap().write_all(body.to_string().as_bytes()).map_err(|e| e.to_string())?; let o = c.wait_with_output().map_err(|e| e.to_string())?; let v: Value = serde_json::from_slice(&o.stdout).map_err(|e| e.to_string())?;
@@ -55,7 +55,12 @@ fn feedback(arm: &str, code: Option<String>, r: &set_a::Rule, d: &Path, b: &[boo
 /// The last code in a talk, and how many tries it took.
 fn last(f: &Path) -> Option<(Option<String>, usize)> { let v: Value = serde_json::from_str(&fs::read_to_string(f).ok()?).ok()?; let a: Vec<&str> = v.as_array()?.iter().filter(|m| m["role"] == "assistant").filter_map(|m| m["content"].as_str()).collect(); Some((block(a.last()?), a.len())) }
 fn main() {
-    let a: Vec<String> = std::env::args().skip(1).collect(); let set = std::env::var("SET").unwrap_or("a".into()); let rules: &[set_a::Rule] = match set.as_str() { "a" => &set_a::RULES, "b" => &set_b::RULES, "c" => &set_c::RULES, _ => panic!("no such set") };
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    match a.first().map(|s| s.as_str()) {
+        Some("ask") => return evolve::ask(), Some("race-doctor") => std::process::exit(!race::doctor() as i32), Some("race-draw") => return race::draw(&a[1]), Some("race-report") => return race::report(&a[1], &a[2]),
+        // rig race SEED|rehearsal OUT. 7 means that the server went away: the same command carries on
+        Some("race") => { let ok = race::race(&a[1], &a[2]); race::report(&a[1], &a[2]); std::process::exit(if ok { 0 } else { 7 }) } _ => {} }
+    let set = std::env::var("SET").unwrap_or("a".into()); let rules: &[set_a::Rule] = match set.as_str() { "a" => &set_a::RULES, "b" => &set_b::RULES, "c" => &set_c::RULES, _ => panic!("no such set") };
     let (d, b) = shelf(std::env::var("BOOKS").ok().and_then(|s| s.parse().ok()).unwrap_or(if set == "a" || set == "b" { 0 } else { 200 }));
     match a.first().map(|s| s.as_str()) {
         Some("find-check") => find::check(),
@@ -65,7 +70,7 @@ fn main() {
         // Only the search, and only for the rules named: rig find-only OUT 3.24,4.18
         Some("find-only") => { let all = find::list(); let r: Vec<_> = all.into_iter().filter(|r| a[2].split(',').any(|x| x == r.id)).collect(); find::find(&r, &PathBuf::from(&a[1]), 600.0); println!("spent so far: ${:.3}", paid::spent()) }
         // rig evolve SEED OUT FROM, then rig evolve-judge OUT FROM
-        Some("evolve") => evolve::evolve(&a[1], &a[2], a[3].parse().unwrap()), Some("evolve-judge") => evolve::judge(&a[1], a[2].parse().unwrap()), Some("ask") => evolve::ask(),
+        Some("evolve") => evolve::evolve(&a[1], &a[2], a[3].parse().unwrap()), Some("evolve-judge") => evolve::judge(&a[1], a[2].parse().unwrap()),
         Some("join-crowd") => join::crowd(),
         Some("join-check") => join::check(),
         // rig join SEED PAIRS [SKIP]

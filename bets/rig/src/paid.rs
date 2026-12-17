@@ -12,7 +12,7 @@ pub fn model(talk: &Value, heat: f64, most: u64) -> Result<(String, u64, f64), S
     if let Some(e) = &think { body["thinking"] = json!({"type": "enabled"}); body["reasoning_effort"] = json!(e); body["max_tokens"] = json!(24_000) }
     let f = std::env::temp_dir().join(format!("tacit-ask-{}-{}.json", std::process::id(), N.fetch_add(1, Ordering::Relaxed))); let mut why = String::new();
     for go in 0..4 {
-        { let _l = LOCK.lock().unwrap(); if spent() >= CAP { return Err(format!("the limit of ${CAP} is reached")) } } if go > 0 { std::thread::sleep(Duration::from_secs(5 << go)) }
+        { let _l = LOCK.lock().unwrap(); let cap = std::env::var("MOST").ok().and_then(|m| m.parse::<f64>().ok()).unwrap_or(CAP).min(CAP); if spent() >= cap { return Err(format!("the limit of ${cap} is reached")) } } if go > 0 { std::thread::sleep(Duration::from_secs(5 << go)) }
         fs::write(&f, body.to_string()).map_err(|e| e.to_string())?; let t = Instant::now();
         let mut c = Command::new("curl").args(["-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
         c.stdin.take().unwrap().write_all(format!("silent\nmax-time = 600\nurl = \"https://api.deepseek.com/chat/completions\"\nheader = \"Content-Type: application/json\"\nheader = \"Authorization: Bearer {key}\"\ndata-binary = \"@{}\"\n", f.display()).as_bytes()).map_err(|e| e.to_string())?;

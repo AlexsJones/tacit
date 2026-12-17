@@ -1,0 +1,25 @@
+// The same, but what is passed on is notes in English, and nothing is proven before it is passed on.
+let notes = []
+repeat 4 {
+    fork 4 into notes {
+        let reply = ask(text("find-notes.md"))
+        repeat 2 {
+            let how = measure([], [], reply)
+            stop when how.done
+            reply = ask(text("again-notes.md"))
+        }
+        leave after(reply, "NOTE:")
+    }
+}
+// One more agent turns the notes into rules, and they go through the same proof.
+let lines = []
+fork 1 into lines {
+    let reply = ask(text("write.md"))
+    repeat 2 {
+        let how = runs(reply)
+        stop when how.done
+        reply = ask(text("write-again.md"))
+    }
+    leave runs(reply).lines
+}
+give prove(lines[0])
