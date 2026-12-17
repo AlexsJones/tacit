@@ -11,3 +11,17 @@ Bet 3 of the goal needs companies with 20 and 40 rules. So far `where_it_happene
 - Limit: one hour.
 
 **What a pass would not show:** that workers find the amounts when 20 rules are tangled. Here they are given.
+
+## FAILED at the first try (commit b871897): 2.7 of 20, where 7 were needed
+| Rules at once | Whole on average, proven only | With helping lines | Right on new months, of 720 |
+|---|---|---|---|
+| 5 | 2.3 | 2.8 | 155 at the start, then 358 and 409 |
+| 10 | 6.3 | 6.3 | 56, then 329 and 330 |
+| 20 | 2.7 | 2.7 | 6, then 72 and 72 |
+
+**What we learnt:** with 20 rules it is all or nothing. Company 6 got 11 of 20, because each rule that is held makes the next one visible. The other five had two or fewer and never got going. Tacit looked for one amount at a time, so it could read a balance only if this amount explained all that was missing there. With 20 rules at once hardly any balance is like that.
+
+## The second try: one change
+**All known amounts are looked at together.** For each balance Tacit tries small combinations of amounts and places. If the pennies leave one way only, and that way is very unlikely to be chance, all of it is read at once: what happened, and what did not. What is held already is taken as it is, and a combination may also put it right.
+
+First a check on practice companies: how many of these readings are true. Then six new companies with 20 rules and the same pass mark: at least 7 of 20 whole on average. If it fails again, this idea stops.
