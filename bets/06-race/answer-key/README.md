@@ -12,3 +12,15 @@ Set on 17 December 2026, before anything was built or run. No model is asked any
 **Also reported, and does not decide:** what the proof does when only one, two, three or four of the five right lines have been found, as happens after a first generation.
 
 Whatever this shows, the prompts are not changed because of it.
+
+## Result: PASSED (17 December 2026), `result.txt`
+- **All 39 rules can be said in one line,** each right on 360 of 360 past and 360 of 360 new balances.
+- **100 of 100 companies can be won completely:** the proof keeps all five right lines, and gets 120 of 120 new balances right.
+
+**Learnt:** the ten-company test is winnable. A side that loses balances there has not found the rules. The form of the rules and the proof are not what stops it.
+
+**Also seen:** a right line that is found alone, with four rules still unknown, is taken in 81% of the cases. In the other 19% it has to wait until another rule is found. It is not lost: it stays among the lines left behind, and the next workers see it. With four of the five found, 95% are taken. That slows Tacit down, and not the notes side, which is only proven at the end.
+
+**Does not show:** that workers find these lines. The test gave them away.
+
+Run it again with `bets/rig/target/release/rig key 100`.
