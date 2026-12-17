@@ -1,0 +1,5 @@
+rule payment_rows at invoice: when count(payments) > 0 left -= 3.25 * count(payments)
+rule kind_10_discount at invoice: when kind == 10 left -= 5% of full
+rule first_or_fifteenth at invoice: when day(date) in [1, 15] left += 8
+rule small_foreign at invoice: when currency != "GBP" and full < 75 left += 10
+rule five_invoice_month at customer: when count(mine) >= 5 balance -= 20

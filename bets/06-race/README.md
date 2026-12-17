@@ -24,3 +24,30 @@ It needs `cargo`, `curl` and `git`, and runs on Linux or a Mac. The options are 
 **If it fails,** one thing is changed, and it is tried once more on ten new companies. If it fails again, we say plainly that leaving Tacit behind does not beat good notes on this kind of work.
 
 **If the server goes away,** everything stops and waits. Neither side can lose a worker to a bad connection, as happened in the first GLM runs.
+
+## Trial on one company with DeepSeek Flash (not counted): notes did better
+16 minutes, $0.72. Rules from bet 3: 2.38, 3.43, 2.32, 3.34 and 1.2. Everything ran without trouble.
+
+| | Balances right on 20 new months | Rules found by one line | Runs |
+|---|---|---|---|
+| Starting program | 8 of 120 | - | - |
+| Tacit | 52 | 2 of 5 | 48 |
+| Notes | **75** | 4 of 5 | 49 |
+
+Tacit also had rule 3.43, but as two lines, one for the 1st and one for the 15th, which the count of rules does not see. The balances do.
+
+### Why Tacit stood still from generation 2 on
+Its workers found the small EUR half of rule 2.32 in generations 2, 3 and 4, and "spoil none" refused it every time, because it spoiled 11 balances. Checked afterwards, without a model:
+
+| On top of what Tacit held | Puts right | Spoils |
+|---|---|---|
+| the EUR line | 27 of 185 | 11 |
+| the EUR line, once rule 3.34 is known | 64 of 85 | 0 |
+| rule 3.34 | 111 of 185 | 11 |
+| rule 3.34, with the EUR line already running | 148 of 169 | 0 |
+
+So the line was right. On those 11 balances, rule 3.34 (£20 off), which nobody had found, cancels two small foreign invoices (£10 each). Proving lines as a group only helps once both have been found. Until then the next generation starts from the same place, and finds the same line again.
+
+Notes can pass on "I believe this, but it is not proven". Tacit has no way to say that.
+
+One company is far too few to say which side is better. But the reason is real, and it will come back whenever rules cancel out.
