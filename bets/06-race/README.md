@@ -8,6 +8,8 @@ BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 ./bets/06-race/run.sh final    # late
 ```
 It needs `cargo`, `curl` and `git`, and runs on Linux or a Mac. The options are at the top of `run.sh`. If it stops, or the server goes away, the same command carries on and asks nothing twice. Both end with a report in `out-*/REPORT.md`, and say how to push it back.
 
+**Before it starts** it asks one short question, and then eight real ones. If two or more of those are cut off, it stops there. A GLM model thinks at `high`, with room for 64,000 tokens in an answer. `EFFORT=low` or `MAX_TOKENS=...` change that, and need another `OUT` folder.
+
 **What the model does:** answers questions, and nothing else. Books, proof and judging happen on the machine where you start it. The model never sees an answer for the new months.
 
 ## The test, set beforehand
@@ -17,6 +19,7 @@ It needs `cargo`, `curl` and `git`, and runs on Linux or a Mac. The options are 
   - `notes.tacit`: a generation leaves notes in English, and the next one reads them all. At the end one more agent turns the notes into rules, and they go through the same proof.
 - **Both sides** hear from Tacit how each of their lines does on the past months.
 - **Pass:** over the ten companies Tacit gets more balances right than notes, on 20 new months each, with p < 0.05. The p is exact: in how many of the 1,024 ways to swap the two sides within companies is the difference at least this big?
+- **Void:** if more than 1 in 10 answers on either side is cut off, the run says nothing about either side, whoever is ahead. It is neither a pass nor a failed try. Agreed with Alex on 17 December, before the second rehearsal.
 - Rules found, questions and tokens are reported, and do not decide.
 
 **The rehearsal** uses rules from bet 3 and does not count. It is there to see whether five rules are the right number. Too easy: both sides get at least 95% of all balances right. Too hard: both put right under 10% of the wrong ones. Then the number of rules changes before the code is frozen, and never after.
@@ -71,4 +74,8 @@ One company is far too few to say which side is better. It is also company 1 of 
 
 **Why:** GLM-5.3 always thinks, and at its highest level unless `reasoning_effort` is `low` or `high`. We never set it. The check before the start asked one short question, which went well.
 
-The report also said "The number of rules is fine". It could not know that from this run.
+The report also said "The number of rules is fine". It could not know that from this run, and says VOID now.
+
+**Changed, the same for both sides:** GLM thinks at `high`, there is room for 64,000 tokens, eight real questions come first, and the rule about void runs. Tacit, the prompts and the pass mark are as they were. The next rehearsal goes to `out-rehearsal-2/`.
+
+**The DeepSeek trial above would have been void too,** with 9 of 48 and 6 of 49 answers cut off. So "notes did better" there is no evidence either.

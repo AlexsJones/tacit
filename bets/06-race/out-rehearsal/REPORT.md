@@ -8,11 +8,11 @@ Does a swarm do better when its workers leave Tacit behind than when they leave 
 | 2 | 39 of 120 | **62** | **39** | 2 of 5 | 0 of 5 | 48 | 51 | 1115212 | 1195642 |
 | **All** | 47 of 240 | **122** | **47** | 5 of 10 | 0 of 10 | 96 | 102 | 2214785 | 2396855 |
 
-Right before, and spoiled on new months: 0 with Tacit, 0 with notes. Answers that were cut off before anything was said: 82 and 92.
+Right before, and spoiled on new months: 0 with Tacit, 0 with notes. Answers that were cut off: 83 of 96 and 93 of 102. Notes ended with no rules in company 1, 2.
 
-## The number of rules is fine
+## VOID: too many answers were cut off
 
-Set beforehand: too easy is when both sides get at least 95% of all balances right, and too hard is when both put right under 10% of the wrong ones. Here it is 51% and 20% of all balances right, 20% before.
+Set beforehand: a run is void if more than 1 in 10 answers on either side is cut off. It says nothing about which side is better, and nothing about the number of rules.
 
 ## Company 1
 

@@ -57,7 +57,7 @@ fn last(f: &Path) -> Option<(Option<String>, usize)> { let v: Value = serde_json
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.first().map(|s| s.as_str()) {
-        Some("ask") => return evolve::ask(), Some("race-doctor") => std::process::exit(!race::doctor() as i32), Some("race-draw") => return race::draw(&a[1]), Some("race-report") => return race::report(&a[1], &a[2]),
+        Some("ask") => return evolve::ask(), Some("race-doctor") => std::process::exit(!race::doctor() as i32), Some("race-check") => std::process::exit(!race::check(&a[1]) as i32), Some("race-draw") => return race::draw(&a[1]), Some("race-report") => return race::report(&a[1], &a[2]),
         // rig race SEED|rehearsal OUT. 7 means that the server went away: the same command carries on
         Some("race") => { let ok = race::race(&a[1], &a[2]); race::report(&a[1], &a[2]); std::process::exit(if ok { 0 } else { 7 }) } _ => {} }
     let set = std::env::var("SET").unwrap_or("a".into()); let rules: &[set_a::Rule] = match set.as_str() { "a" => &set_a::RULES, "b" => &set_b::RULES, "c" => &set_c::RULES, _ => panic!("no such set") };
