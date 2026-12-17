@@ -117,7 +117,7 @@ enum E { Num(i128), Text(String), Name(String), Dot(Box<E>, String), At(Box<E>, 
 #[derive(Clone, Debug)]
 enum A { Skip, Set(String, Option<E>, &'static str, E) }
 #[derive(Clone, Debug)]
-enum S { Let(String, E), Rule { name: Option<String>, when: Option<E>, then: Vec<A>, or: Vec<A> }, Total(String, String, String), Each { noun: String, table: E, when: Option<E>, body: Vec<(S, usize)> }, Give(E) }
+enum S { Let(String, E), Rule { name: Option<String>, when: Option<E>, then: Vec<A>, or: Vec<A> }, Total(String, String, String), Each { noun: String, table: E, when: Option<E>, body: Vec<(S, usize)> }, Give(E), /** a place in a program where the rules that name it are run, in their order */ Waypoint(String, Vec<(S, usize)>), /** a rule that says where it belongs, so its line can stand anywhere */ At(String, Box<S>) }
 pub struct Program { body: Vec<(S, usize)> }
 struct P { t: Vec<(T, usize)>, i: usize, n: usize }
 const WORDS: [&str; 18] = ["let", "rule", "when", "then", "else", "if", "skip", "each", "in", "where", "and", "or", "not", "of", "total", "give", "for", "is"];
@@ -137,13 +137,14 @@ impl P {
     fn stmt(&mut self) -> Res<S> {
         if self.eat("let") { let n = self.name("a name")?; self.want("=")?; return Ok(S::Let(n, self.expr()?)) }
         if self.eat("give") { return Ok(S::Give(self.expr()?)) }
+        if self.is("waypoint") && matches!(self.t[self.i + 1].0, T::Name(_)) { self.i += 1; return Ok(S::Waypoint(self.name("a name for the waypoint")?, vec![])) }
         if self.eat("total") { let n = self.name("a name")?; self.want("for")?; self.want("each")?; let c = self.name("a column")?; self.want("in")?; return Ok(S::Total(n, c, self.name("a table")?)) }
         if self.eat("each") { let noun = self.name("a name for one row")?; self.want("in")?; let table = self.or()?; let when = if self.eat("where") { Some(self.or()?) } else { None }; self.want("{")?; return Ok(S::Each { noun, table, when, body: self.body(false)? }) }
         // What can only mean one thing is accepted: a rule needs no name, and no `when` if a condition stands there.
-        let named = self.is("rule"); let name = if self.eat("rule") { if self.eat(":") || self.is("when") { self.n += 1; Some(format!("rule_{}", self.n)) } else { let n = self.name("a name for the rule")?; self.want(":")?; Some(n) } } else { None };
+        let named = self.is("rule"); let mut place = None; let name = if self.eat("rule") { if self.eat(":") || self.is("when") { self.n += 1; Some(format!("rule_{}", self.n)) } else { let n = self.name("a name for the rule")?; if self.eat("at") { place = Some(self.name("the name of a waypoint")?) } self.want(":")?; Some(n) } } else { None };
         let when = if self.eat("when") || self.eat("if") { let c = self.or()?; let _ = self.eat("then") || self.eat(",") || self.eat(":"); Some(c) } else { None };
         let (i, mut when) = (self.i, when);
-        let then = match self.acts() { Err(e) if named && when.is_none() => { self.i = i; let c = self.or().map_err(|_| e.clone())?; let _ = self.eat("then") || self.eat(",") || self.eat(":"); when = Some(c); self.acts().map_err(|_| e)? } x => x? }; let or = if when.is_some() && self.eat("else") { self.acts()? } else { vec![] }; Ok(S::Rule { name, when, then, or })
+        let then = match self.acts() { Err(e) if named && when.is_none() => { self.i = i; let c = self.or().map_err(|_| e.clone())?; let _ = self.eat("then") || self.eat(",") || self.eat(":"); when = Some(c); self.acts().map_err(|_| e)? } x => x? }; let or = if when.is_some() && self.eat("else") { self.acts()? } else { vec![] }; let r = S::Rule { name, when, then, or }; Ok(match place { Some(w) => S::At(w, Box::new(r)), None => r })
     }
     fn acts(&mut self) -> Res<Vec<A>> {
         let brace = self.eat("{"); let mut out = vec![self.act()?];
@@ -196,11 +197,19 @@ impl P {
     }
 }
 const CALLS: [&str; 25] = ["sum", "count", "any", "all", "min", "max", "first", "last", "average", "round", "floor", "ceil", "abs", "date_in", "first_of_month", "last_of_month", "add_months", "day", "month", "year", "weekday", "contains", "starts_with", "ends_with", "lower"];
-pub fn parse(s: &str) -> Res<Program> { let mut p = P { t: lex(s)?, i: 0, n: 0 }; Ok(Program { body: p.body(true)? }) }
+/// Puts each rule that names a waypoint there. Where its line stood makes no difference, only the order among them.
+fn place(b: &mut [(S, usize)], w: &str, r: &(S, usize), names: &mut Vec<String>) -> bool {
+    let mut y = false; for (s, _) in b { match s { S::Waypoint(n, v) => { if n == w { v.push(r.clone()); y = true } else if !names.contains(n) { names.push(n.clone()) } } S::Each { body, .. } => y |= place(body, w, r, names), _ => {} } } y
+}
+pub fn parse(s: &str) -> Res<Program> {
+    let mut p = P { t: lex(s)?, i: 0, n: 0 }; let (at, mut body): (Vec<_>, Vec<_>) = p.body(true)?.into_iter().partition(|(s, _)| matches!(s, S::At(..)));
+    for (s, l) in at { let S::At(w, r) = s else { unreachable!() }; let mut names = vec![]; if !place(&mut body, &w, &(*r, l), &mut names) { return Err(format!("line {l}: there is no waypoint `{w}`. There are: {}", if names.is_empty() { "none".into() } else { names.join(", ") })) } }
+    Ok(Program { body })
+}
 
 // ---------------------------------------------------------------- running
 struct Scope { vars: HashMap<String, V>, row: Option<(Rc<Table>, usize)>, noun: String, /** the row that a `where` is looking at: its columns are written with the table's name */ filter: bool }
-pub struct Run { tables: HashMap<String, Rc<Table>>, files: HashMap<String, String>, scopes: Vec<Scope>, totals: Vec<(String, Vec<(String, i128)>)>, /** how many rows each rule changed */ pub fired: Vec<(String, u64)>, steps: u64 }
+pub struct Run { tables: HashMap<String, Rc<Table>>, files: HashMap<String, String>, scopes: Vec<Scope>, /** its name, the amounts, and the column it goes by */ totals: Vec<(String, Vec<(String, i128)>, String)>, /** how many rows each rule changed */ pub fired: Vec<(String, u64)>, steps: u64 }
 enum Next { On, Skip }
 fn order(a: &V, b: &V) -> Option<std::cmp::Ordering> {
     Some(match (a, b) {
@@ -211,8 +220,9 @@ fn order(a: &V, b: &V) -> Option<std::cmp::Ordering> {
 fn same(a: &V, b: &V) -> bool { matches!((a, b), (V::Nothing, V::Nothing)) || order(a, b) == Some(std::cmp::Ordering::Equal) }
 fn bin(op: &str, a: &V, b: &V) -> Res<V> {
     if op == "in" || op == "not in" { let V::List(l) = b else { return Err(format!("`in` looks in several values, and {} is {}", b.show(), b.kind())) }; if let V::List(x) = a { return Ok(V::List(x.iter().map(|x| bin(op, x, b)).collect::<Res<_>>()?)) } return Ok(V::Bool(l.iter().any(|x| same(a, x)) == (op == "in"))) }
-    // An empty cell among several values stays empty. On its own it is a mistake worth hearing about.
-    let each = |x: &V, y: &V| if "+-*/".contains(op) && (matches!(x, V::Nothing) || matches!(y, V::Nothing)) { Ok(V::Nothing) } else { bin(op, x, y) };
+    // Nothing, and a sum with it, stays nothing, and no condition about it is true. It is a mistake once it reaches an amount that somebody owes.
+    if ["+", "-", "*", "/"].contains(&op) && (matches!((a, b), (V::Nothing, V::Nothing | V::Num(_) | V::Date(_))) || matches!((a, b), (V::Num(_) | V::Date(_), V::Nothing))) { return Ok(V::Nothing) }
+    let each = |x: &V, y: &V| bin(op, x, y);
     match (a, b) {
         (V::List(x), V::List(y)) => { if x.len() != y.len() { return Err(format!("`{op}` was given {} values on one side and {} on the other", x.len(), y.len())) } return Ok(V::List(x.iter().zip(y).map(|(x, y)| each(x, y)).collect::<Res<_>>()?)) }
         (V::List(x), _) => return Ok(V::List(x.iter().map(|x| each(x, b)).collect::<Res<_>>()?)), (_, V::List(y)) => return Ok(V::List(y.iter().map(|y| each(a, y)).collect::<Res<_>>()?)), _ => {} }
@@ -249,7 +259,7 @@ impl Run {
         for s in self.scopes.iter().rev() { if s.noun == n { if let Some((t, i)) = &s.row { return Ok(V::Row(t.clone(), *i)) } } }
         if let Some(t) = self.tables.get(n) { return Ok(Run::whole(t)) }
         match n { "true" => return Ok(V::Bool(true)), "false" => return Ok(V::Bool(false)), "none" => return Ok(V::Nothing), _ => {} }
-        if self.totals.iter().any(|t| t.0 == n) { return Err(format!("`{n}` is a total for each name. Say which one, such as {n}[customer]")) }
+        if let Some(t) = self.totals.iter().find(|t| t.0 == n) { return Err(format!("`{n}` is a total for each {0}. Say which one, such as {n}[{0}]", t.2)) }
         let mut know: Vec<String> = self.scopes.iter().flat_map(|s| s.vars.keys().cloned().chain(s.row.iter().flat_map(|(t, _)| t.cols.clone()))).chain(self.tables.keys().cloned()).collect(); know.sort(); know.dedup();
         Err(format!("there is no `{n}` here. {}There are: {}", if n.chars().all(|c| c.is_uppercase()) { format!("If it is text, write \"{n}\". ") } else { String::new() }, know.join(", ")))
     }
@@ -350,20 +360,30 @@ impl Run {
                 if let Some(n) = name { match self.fired.iter_mut().find(|f| f.0 == *n) { Some(f) => f.1 += y as u64, None => self.fired.push((n.clone(), y as u64)) } }
                 for a in if y { then } else { or } { if let Next::Skip = self.act(a)? { return Ok(Next::Skip) } }
             }
-            S::Total(n, c, t) => { let t = self.tables.get(t).ok_or(format!("there is no table `{t}`"))?.clone(); let k = t.cols.iter().position(|x| x == c).ok_or(format!("there is no column `{c}`. There are: {}", t.cols.join(", ")))?; let mut m: Vec<(String, i128)> = vec![]; for r in &t.rows { let x = r[k].show(); if !m.iter().any(|y| y.0 == x) { m.push((x, 0)) } } self.totals.push((n.clone(), m)) }
+            S::Total(n, c, t) => { let t = self.tables.get(t).ok_or(format!("there is no table `{t}`"))?.clone(); let k = t.cols.iter().position(|x| x == c).ok_or(format!("there is no column `{c}`. There are: {}", t.cols.join(", ")))?; let mut m: Vec<(String, i128)> = vec![]; for r in &t.rows { let x = r[k].show(); if !m.iter().any(|y| y.0 == x) { m.push((x, 0)) } } self.totals.push((n.clone(), m, c.clone())) }
             S::Each { noun, table, when, body } => {
                 let V::Rows(t, r) = self.eval(table)? else { return Err("`each` goes through a table".into()) };
+                let mut kept: Vec<(usize, HashMap<String, V>)> = vec![];
                 for i in r {
                     self.scopes.push(Scope { vars: HashMap::new(), row: Some((t.clone(), i)), noun: noun.clone(), filter: false });
-                    let z = (|| { if match when { Some(c) => self.truth(c)?, None => true } { self.body(body, out)?; } Ok(()) })(); self.scopes.pop(); z.map_err(|e: String| if e.contains(", at ") { e } else { format!("{e}, at {}", V::Row(t.clone(), i).show()) })?
+                    let z = (|| { if match when { Some(c) => self.truth(c)?, None => true } { return self.body(body, out) } Ok(Next::Skip) })(); let s = self.scopes.pop().unwrap(); if let Ok(Next::On) = z { kept.push((i, s.vars)) } z.map(|_| ()).map_err(|e: String| if e.contains(", at ") { e } else { format!("{e}, at {}", V::Row(t.clone(), i).show()) })?
                 }
+                if self.scopes.len() == 1 { self.remember(&t, kept) }
             }
+            S::Waypoint(_, rules) => return self.body(rules, out),
+            S::At(w, _) => return Err(format!("a rule at `{w}` stands on a line of its own, outside any {{ }}")),
             S::Give(e) => {
                 let name = if let E::Name(n) = e { n.clone() } else { String::new() };
                 *out = Some(match self.totals.iter().find(|t| t.0 == name) { Some(t) => Value::Object(t.1.iter().map(|(k, v)| (k.clone(), json!(money(*v)))).collect::<Map<_, _>>()), None => match self.eval(e)? { V::List(l) => l.iter().map(|x| json!(x.show())).collect(), v => json!(v.show()) } })
             }
         }
         Ok(Next::On)
+    }
+    /// What was worked out for each row becomes a new column, so later lines can look back at it. The file's own columns never change, and a row that was skipped has nothing there.
+    fn remember(&mut self, t: &Rc<Table>, kept: Vec<(usize, HashMap<String, V>)>) {
+        let Some(name) = self.tables.iter().find(|x| Rc::ptr_eq(x.1, t)).map(|x| x.0.clone()) else { return }; let mut new: Vec<String> = kept.iter().flat_map(|k| k.1.keys().cloned()).filter(|c| !t.cols.contains(c)).collect(); new.sort(); new.dedup(); if new.is_empty() { return }
+        let (mut cols, mut rows) = (t.cols.clone(), t.rows.clone()); let w = cols.len(); cols.extend(new.iter().cloned()); for r in &mut rows { r.resize(cols.len(), V::Nothing) }
+        for (i, mut v) in kept { for (k, c) in new.iter().enumerate() { if let Some(x) = v.remove(c) { rows[i][w + k] = x } } } self.tables.insert(name, Rc::new(Table { cols, rows }));
     }
     pub fn run(&mut self, p: &Program) -> Res<Value> { let mut out = None; self.body(&p.body, &mut out)?; out.ok_or("nothing was given back. End with `give` and a name".into()) }
 }
@@ -416,6 +436,23 @@ give owed
         let t = [("c.csv", "who\nA\nB\n"), ("i.csv", "who,n,v\nA,1,10\nA,2,20\nB,3,30\n"), ("p.csv", "n,d\n1,5\n3,7\n")]; let go = |s: &str| say(&format!("total o for each who in c\neach w in c {{ {s} }}\ngive o"), &t).map(|v| format!("{} {}", v["A"].as_str().unwrap(), v["B"].as_str().unwrap()));
         for (s, w) in [("rule: when who == \"A\" o[who] += 1", "1.00 0.00"), ("rule when who == \"A\" o[who] += 1", "1.00 0.00"), ("rule r: who == \"B\" and 1 < 2   o[who] += 1", "0.00 1.00"), ("o[who] += sum(i.v where who == who)", "30.00 30.00"), ("o[who] += sum(i.v where i.who == who)", "30.00 30.00"), ("o[who] += count(i where who == who and v > 10)", "1.00 1.00"),
             ("o[who] += count(p where p.n in (i where i.who == who))", "1.00 1.00"), ("rule: when any(p.d > 6 where p.n in (i where i.who == who).n) o[who] += 1", "0.00 1.00"), ("o[who] += sum(i.v * 2 where i.who == who)", "60.00 60.00")] { assert_eq!(go(s).unwrap(), w, "{s}") }
+    }
+    const TWO: [(&str, &str); 2] = [("c.csv", "who\nA\nB\n"), ("i.csv", "who,n,v\nA,1,10\nA,2,20\nB,3,30\n")];
+    const PLACES: &str = "total o for each who in c\neach r in i { let w = v * 2\n waypoint row\n o[who] += w }\neach p in c { let mine = i where i.who == who\n let b = o[who]\n waypoint person\n o[who] = b }\ngive o\n";
+    #[test] fn a_rule_is_one_line_that_says_where_it_belongs() {
+        let go = |s: &str| say(&format!("{s}"), &TWO).map(|v| format!("{} {}", v["A"].as_str().unwrap(), v["B"].as_str().unwrap())); let (x, y) = ("rule x at row: when n == 1 skip\n", "rule y at person: when b > 50 b -= 5\n");
+        assert_eq!(go(PLACES).unwrap(), "60.00 60.00"); assert_eq!(go(&format!("{PLACES}{x}")).unwrap(), "40.00 60.00"); assert_eq!(go(&format!("{PLACES}{y}")).unwrap(), "55.00 55.00");
+        for s in [format!("{PLACES}{x}{y}"), format!("{y}{x}{PLACES}"), format!("{x}{PLACES}{y}")] { assert_eq!(go(&s).unwrap(), "40.00 55.00") }
+        assert!(go(&format!("{PLACES}rule z at nowhere: skip")).unwrap_err().contains("There are: row, person"));
+    }
+    #[test] fn what_is_worked_out_for_a_row_is_remembered() {
+        let go = |s: &str| say(&format!("{PLACES}{s}"), &TWO).map(|v| format!("{} {}", v["A"].as_str().unwrap(), v["B"].as_str().unwrap()));
+        assert_eq!(go("rule y at person: when count(mine.w where mine.w > 30) == 1 and max(mine.w) == 40 b = 1").unwrap(), "1.00 60.00"); assert_eq!(go("rule y at person: when any(mine.w > 50) b = first(mine where w > 50).w + 1").unwrap(), "60.00 61.00");
+        assert_eq!(go("rule x at row: when n == 2 skip\nrule y at person: when count(mine.w) == 1 b += 1").unwrap(), "21.00 61.00"); assert_eq!(say("each r in i { v = 5 }\ngive sum(i.v)", &TWO).unwrap(), json!("60"));
+    }
+    #[test] fn nothing_is_no_and_never_reaches_an_amount() {
+        let go = |s: &str| say(&format!("{PLACES}{s}"), &[("c.csv", "who\nA\nB\nC\n"), TWO[1]]).map(|v| v["C"].as_str().unwrap().to_string());
+        assert_eq!(go("rule y at person: when 10 - min(mine.v) < 5 b += 1").unwrap(), "0.00"); assert!(go("rule y at person: b += min(mine.v)").is_err()); assert!(go("rule y at person: b = min(mine.v) - 1").is_err());
     }
     #[test] fn mistakes_are_explained() {
         let t = [("a.csv", "name,n\nGBP,1\n")];

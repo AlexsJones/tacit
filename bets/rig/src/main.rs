@@ -1,6 +1,6 @@
 //! The rig for the bets.   rig check | rig write OUT [tacit|python] | rig judge OUT
 #[allow(dead_code)] #[path = "../../../src/rules.rs"] mod rules;
-mod books; mod set_a; mod set_b; mod set_c;
+mod books; mod set_a; mod set_b; mod set_c; mod hidden; mod find;
 use serde_json::{json, Value}; use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 const HOME: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 fn read(f: &str) -> String { fs::read_to_string(format!("{HOME}/{f}")).unwrap() }
@@ -19,8 +19,8 @@ fn python(code: &str, d: &Path) -> Result<Vec<Value>, String> {
     let v: Vec<Value> = String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
     if v.len() == N as usize { Ok(v) } else { Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("nothing was printed").into()) }
 }
-fn model(talk: &Value, seed: u64) -> Result<(String, u64, f64), String> {
-    let body = json!({"messages": talk, "temperature": 0.0, "seed": seed, "max_tokens": 3000, "chat_template_kwargs": {"enable_thinking": false}}); let t = Instant::now();
+fn model(talk: &Value, seed: u64, heat: f64, most: u64) -> Result<(String, u64, f64), String> {
+    let body = json!({"messages": talk, "temperature": heat, "seed": seed, "max_tokens": most, "chat_template_kwargs": {"enable_thinking": false}}); let t = Instant::now();
     let mut c = Command::new("curl").args(["-sS", "-m", "300", "-H", "Content-Type: application/json", "-d", "@-", "http://127.0.0.1:8124/v1/chat/completions"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     c.stdin.take().unwrap().write_all(body.to_string().as_bytes()).map_err(|e| e.to_string())?; let o = c.wait_with_output().map_err(|e| e.to_string())?; let v: Value = serde_json::from_slice(&o.stdout).map_err(|e| e.to_string())?;
     Ok((v["choices"][0]["message"]["content"].as_str().ok_or(v.to_string())?.into(), v["usage"]["completion_tokens"].as_u64().unwrap_or(0), t.elapsed().as_secs_f64()))
@@ -57,6 +57,11 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect(); let set = std::env::var("SET").unwrap_or("a".into()); let rules: &[set_a::Rule] = match set.as_str() { "a" => &set_a::RULES, "b" => &set_b::RULES, "c" => &set_c::RULES, _ => panic!("no such set") };
     let (d, b) = shelf(std::env::var("BOOKS").ok().and_then(|s| s.parse().ok()).unwrap_or(if set == "a" || set == "b" { 0 } else { 200 }));
     match a.first().map(|s| s.as_str()) {
+        Some("find-check") => find::check(),
+        Some("find-brief") => println!("{}", find::brief(&find::months(300, &hidden::FIRST[a[1].parse::<usize>().unwrap()]))),
+        Some("find") => { let out = PathBuf::from(&a[1]); find::find(&hidden::FIRST, &out, 1200.0); find::fresh(&hidden::FIRST, &out, 600.0); find::decide(&hidden::FIRST, &out) }
+        Some("find-rehearse") => { let out = PathBuf::from(&a[1]); find::find(&hidden::REHEARSAL, &out, 180.0); find::fresh(&hidden::REHEARSAL, &out, 60.0); find::decide(&hidden::REHEARSAL, &out) }
+        Some("find-decide") => find::decide(&hidden::FIRST, &PathBuf::from(&a[1])),
         Some("check") => {
             let base = read("02-write/base.tacit"); let py = python(&read("02-write/base.py"), &d).unwrap();
             let same = (0..b.len()).filter(|i| { let w = Some(want(&b[*i], &b[*i].plain())); got(&tacit(&base, &d.join(format!("{i:02}"))).unwrap()) == w && got(&py[*i]) == w }).count(); println!("the two starting programs agree with the right answers on {same} of {} books", b.len());
@@ -67,7 +72,7 @@ fn main() {
             let jobs: Vec<(&str, usize)> = ["tacit", "python"].into_iter().filter(|x| a.get(2).is_none_or(|y| y == x)).flat_map(|x| (0..rules.len()).map(move |i| (x, i))).collect(); let next = AtomicUsize::new(0);
             std::thread::scope(|s| for _ in 0..4 { s.spawn(|| loop {
                 let Some((arm, i)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) else { break }; let f = out.join(format!("{arm}-{}.md", rules[*i].id)); if f.exists() { continue }
-                match model(&json!([{"role": "user", "content": ask(arm, rules[*i].says)}]), 1) { Ok((s, n, t)) => { fs::write(&f, &s).unwrap(); writeln!(log.lock().unwrap(), "{}", json!({"arm": arm, "rule": rules[*i].id, "tokens": n, "seconds": t})).unwrap() } Err(e) => eprintln!("{arm} {}: {e}", rules[*i].id) }
+                match model(&json!([{"role": "user", "content": ask(arm, rules[*i].says)}]), 1, 0.0, 3000) { Ok((s, n, t)) => { fs::write(&f, &s).unwrap(); writeln!(log.lock().unwrap(), "{}", json!({"arm": arm, "rule": rules[*i].id, "tokens": n, "seconds": t})).unwrap() } Err(e) => eprintln!("{arm} {}: {e}", rules[*i].id) }
             }); }); println!("{:.0} seconds", t.elapsed().as_secs_f64());
         }
         Some("tries") => {
@@ -78,7 +83,7 @@ fn main() {
                 let mut talk = vec![json!({"role": "user", "content": ask(arm, r.says)})];
                 for k in 1..=3 {
                     if t.elapsed().as_secs_f64() > limit { eprintln!("out of time before try {k} of {arm} {}", r.id); if k == 1 { continue 'job } else { break } }
-                    let (s, n, sec) = match model(&json!(talk), 1) { Ok(x) => x, Err(e) => { eprintln!("{arm} {}: {e}", r.id); continue 'job } };
+                    let (s, n, sec) = match model(&json!(talk), 1, 0.0, 3000) { Ok(x) => x, Err(e) => { eprintln!("{arm} {}: {e}", r.id); continue 'job } };
                     let say = feedback(arm, block(&s), r, &pd, &pb); talk.push(json!({"role": "assistant", "content": s})); writeln!(log.lock().unwrap(), "{}", json!({"arm": arm, "rule": r.id, "try": k, "tokens": n, "seconds": sec, "practice": say.as_deref().map_or("right", |s| s.split("\n\n").next().unwrap())})).unwrap();
                     match say { Some(m) if k < 3 => talk.push(json!({"role": "user", "content": m})), _ => break }
                 }
