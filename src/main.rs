@@ -34,6 +34,13 @@ tacit propose FILE GOALS    what evolve would try next, with no model   --cases 
 tacit undo DIR              take back the last kept edit, exactly
 tacit report DIR            one page: what changed, why, and what it was worth";
 
+/// Whoever answers the questions of a swarm: a command that gets who asks and the talk so far, and gives the answer.
+fn asker(c: String) -> rules::swarm::Asker {
+    Box::new(move |who, talk| {
+                let mut w = c.split_whitespace(); let mut p = std::process::Command::new(w.next().unwrap_or("")).args(w).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().map_err(|e| format!("{c}: {e}"))?;
+                std::io::Write::write_all(&mut p.stdin.take().unwrap(), json!({"who": who, "talk": talk}).to_string().as_bytes()).map_err(|e| e.to_string())?; let out = p.wait_with_output().map_err(|e| e.to_string())?; let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| "there was no answer".to_string())?;
+                match v["text"].as_str() { Some(t) => Ok(rules::swarm::Said { text: t.into(), tokens: v["tokens"].as_u64().unwrap_or(0), seconds: v["seconds"].as_f64().unwrap_or(0.0) }), None => Err(v["error"].as_str().unwrap_or("there was no answer").into()) } })
+}
 fn die(m: &str) -> ! { eprintln!("error: {m}"); exit(2) }
 fn load(f: &str) -> (String, Program) { let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}"))); let p = parse(&s).unwrap_or_else(|e| die(&format!("{f}: {e}"))); if !p.goals.is_empty() { die(&format!("{f}: goals belong to people and live in their own file")) } (s, p) }
 fn goals(f: &str) -> Vec<Goal> { let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}"))); parse(&s).unwrap_or_else(|e| die(&format!("{f}: {e}"))).goals }
@@ -132,13 +139,17 @@ fn main() {
         "swarm" => {
             // The goal, the past months and the limit are given here, by a person. The program can read them, and change none of them.
             let need = |k: &str| o(k).map(|s| s.to_string()).unwrap_or_else(|| die(&format!("--{k} is missing"))); let file = |p: &str| std::fs::read_to_string(p).unwrap_or_else(|e| die(&format!("{p}: {e}")));
-            let ask: rules::swarm::Asker = match o("replay") { Some(l) => rules::swarm::recorded(&file(&l)), None => { let c = need("ask"); Box::new(move |who, talk| {
-                let mut w = c.split_whitespace(); let mut p = std::process::Command::new(w.next().unwrap_or("")).args(w).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().map_err(|e| format!("{c}: {e}"))?;
-                std::io::Write::write_all(&mut p.stdin.take().unwrap(), json!({"who": who, "talk": talk}).to_string().as_bytes()).map_err(|e| e.to_string())?; let out = p.wait_with_output().map_err(|e| e.to_string())?; let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| "there was no answer".to_string())?;
-                match v["text"].as_str() { Some(t) => Ok(rules::swarm::Said { text: t.into(), tokens: v["tokens"].as_u64().unwrap_or(0), seconds: v["seconds"].as_f64().unwrap_or(0.0) }), None => Err(v["error"].as_str().unwrap_or("there was no answer").into()) } }) } };
+            let ask: rules::swarm::Asker = match o("replay") { Some(l) => rules::swarm::recorded(&file(&l)), None => asker(need("ask")) };
             // --resume yes keeps every answer, and the same command carries on where it was. Then a server that is away stops everything, and costs no worker.
-            let again = o("resume").is_some(); let out = std::path::PathBuf::from(need("out")); let ask = if again { std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string())); let _ = std::fs::remove_file(out.join("log.jsonl")); rules::swarm::kept(&out.join("answers.jsonl"), ask).unwrap_or_else(|e| die(&e)) } else { ask };
-            let go = || { let mut w = rules::swarm::World::new(dir(f), file(&need("goal")), file(&need("show")), rules::past(Path::new(&need("past")))?, ask, Path::new(&need("out")), o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0)?; w.strict = again; w.unproven = o("unproven").is_some(); rules::swarm::run(std::sync::Arc::new(w), &file(f)) };
+            let again = o("resume").is_some(); let out = std::path::PathBuf::from(need("out")); let runs = o("runs").map_or(usize::MAX, |r| r.parse().unwrap_or_else(|_| die("--runs needs a number"))); let ask = if o("replay").is_some() { ask } else { rules::swarm::limited(ask, runs, if again { rules::swarm::answers(&out.join("answers.jsonl")) } else { 0 }) }; let ask = if again { std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string())); let _ = std::fs::remove_file(out.join("log.jsonl")); rules::swarm::kept(&out.join("answers.jsonl"), ask).unwrap_or_else(|e| die(&e)) } else { ask };
+            let go = || { let mut w = rules::swarm::World::new(dir(f), file(&need("goal")), file(&need("show")), rules::past(Path::new(&need("past")))?, ask, Path::new(&need("out")), o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0)?; w.strict = again; w.unproven = o("unproven").is_some(); w.most = runs; rules::swarm::run(std::sync::Arc::new(w), &file(f)) };
+            match go() { Ok(v) => for l in v { println!("{l}") }, Err(e) => die(&e) }
+        }
+        "lead" => {
+            // The main agent gets the goal and writes the program. A person gives the goal, the past months, the texts and the limits, and no agent can change them.
+            let need = |k: &str| o(k).map(|s| s.to_string()).unwrap_or_else(|| die(&format!("--{k} is missing"))); let file = |p: &str| std::fs::read_to_string(p).unwrap_or_else(|e| die(&format!("{p}: {e}"))); let out = PathBuf::from(need("out")); std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string()));
+            let runs: usize = need("runs").parse().unwrap_or_else(|_| die("--runs needs a number")); let keep = |f: &str, c: String, most: usize| { let f = out.join(f); rules::swarm::kept(&f, rules::swarm::limited(asker(c), most, rules::swarm::answers(&f))).unwrap_or_else(|e| die(&e)) };
+            let go = || rules::swarm::Job { goal: file(&need("goal")), show: file(&need("show")), past: rules::past(Path::new(&need("past")))?, texts: PathBuf::from(need("texts")), out: out.clone(), runs, seconds: o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0 }.lead(&file(f), &keep("answers-main.jsonl", need("ask"), 3), keep("answers.jsonl", need("ask"), runs));
             match go() { Ok(v) => for l in v { println!("{l}") }, Err(e) => die(&e) }
         }
         "learn" => {

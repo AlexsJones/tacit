@@ -22,7 +22,7 @@ pub fn evolve(seed: &str, out: &str, from: u64) {
 }
 /// Answers one question of a swarm. Tacit does not know who does it.
 pub fn ask() {
-    let mut s = String::new(); std::io::stdin().read_to_string(&mut s).unwrap(); let v: Value = serde_json::from_str(&s).unwrap(); let seed = v["who"].as_str().unwrap_or("").bytes().fold(v["talk"].as_array().map_or(0, |t| t.len() as u64), |h, b| h * 31 + b as u64) % 1_000_000;
+    let mut s = String::new(); std::io::stdin().read_to_string(&mut s).unwrap(); let v: Value = serde_json::from_str(&s).unwrap(); if v["who"] == "main" { for (k, m) in [("CLAUDE", "CLAUDE_MAIN"), ("EFFORT", "EFFORT_MAIN")] { if let Ok(x) = std::env::var(m) { std::env::set_var(k, x) } } } let seed = v["who"].as_str().unwrap_or("").bytes().fold(v["talk"].as_array().map_or(0, |t| t.len() as u64), |h, b| h * 31 + b as u64) % 1_000_000;
     println!("{}", match crate::model(&v["talk"], seed, 0.7, 3000) { Ok((t, n, s)) => json!({"text": t, "tokens": n, "seconds": s}), Err(e) => json!({"error": e}) })
 }
 /// Exact, two-sided: how likely is it that chance alone is this lopsided?

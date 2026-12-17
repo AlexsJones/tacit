@@ -1,0 +1,3 @@
+rule first_of_month_fee at invoice: when day(date) == 1 left += 8.00
+rule foreign_kind10_credit_2025 at invoice: when kind == 10 and currency != "GBP" and year(date) == 2025 left -= 20
+rule fifteenth_day_fee at invoice: when day(date) == 15 left += 8.00

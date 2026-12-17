@@ -1,0 +1,1 @@
+Start with the wrong balances that have the fewest invoices. There the cause has the fewest places to hide. For the simplest one, write down the difference and find out exactly which number it comes from: an invoice, what is left on it, a part of it, or a fixed amount. Then look for another wrong balance where the same thing happens.

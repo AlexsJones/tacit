@@ -1,13 +1,13 @@
 //! Programs that improve a program. `repeat` is a generation, `fork` sends out workers at the same time, each `leave`s something behind, and `prove` keeps what holds up.
 //! The goal, the past months and what counts as proof come from whoever starts it. Neither the program nor a worker can change them.
 use super::*;
-use std::{collections::BTreeMap, fs, io::Write, path::PathBuf, sync::Mutex, time::Instant};
+use std::{collections::BTreeMap, fs, io::Write, path::PathBuf, sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Mutex}, time::Instant};
 
-pub const CALLS: [&str; 15] = ["helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
+pub const CALLS: [&str; 17] = ["plain", "runs_left", "helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
 pub struct Said { pub text: String, pub tokens: u64, pub seconds: f64 }
 /// Who asks, and the conversation so far.
 pub type Asker = Box<dyn Fn(&str, &Value) -> Res<Said> + Send + Sync>;
-pub struct World { /** where the program and its texts are */ dir: PathBuf, goal: String, /** what a worker gets to see of one balance */ show: String, past: Vec<Month>, ask: Asker, log: Mutex<fs::File>, began: Instant, limit: f64, /** every balance: its month, whose it is, and how many pennies the starting program is off */ keys: Vec<(usize, String)>, start: Vec<i64>, right: Vec<i64>, /** what each line changes, worked out once */ does: Mutex<HashMap<String, Arc<Res<Vec<i64>>>>>, /** stop everything when nobody answers, so that it can carry on later, and no worker is lost on the way */ pub strict: bool, broken: Mutex<Option<String>>, /** what `prove` has let through */ proven: Mutex<Vec<String>>, /** a person allows lines to be given that were never proven, to compare with */ pub unproven: bool }
+pub struct World { /** where the program and its texts are */ dir: PathBuf, goal: String, /** what a worker gets to see of one balance */ show: String, past: Vec<Month>, ask: Asker, log: Mutex<fs::File>, began: Instant, limit: f64, /** every balance: its month, whose it is, and how many pennies the starting program is off */ keys: Vec<(usize, String)>, start: Vec<i64>, right: Vec<i64>, /** what each line changes, worked out once */ does: Mutex<HashMap<String, Arc<Res<Vec<i64>>>>>, /** stop everything when nobody answers, so that it can carry on later, and no worker is lost on the way */ pub strict: bool, broken: Mutex<Option<String>>, /** what `prove` has let through */ proven: Mutex<Vec<String>>, /** a person allows lines to be given that were never proven, to compare with */ pub unproven: bool, /** how many questions a person allows in all */ pub most: usize, asked: AtomicUsize, /** what went wrong in workers */ failed: Mutex<Vec<String>>, /** what was held the last time something was proven */ last: Mutex<Vec<String>> }
 /// One worker, or the program itself.
 pub struct Me { world: Arc<World>, who: String, forks: usize, talk: Vec<Value>, tried: Vec<String> }
 #[derive(Clone, Copy, Debug, Default, PartialEq)] struct Score { fixed: usize, wrong: usize, spoiled: usize, fine: usize }
@@ -33,7 +33,7 @@ impl World {
     pub fn new(dir: PathBuf, goal: String, show: String, past: Vec<Month>, ask: Asker, out: &Path, limit: f64) -> Res<World> {
         fs::create_dir_all(out).map_err(|e| e.to_string())?; let log = fs::OpenOptions::new().create(true).append(true).open(out.join("log.jsonl")).map_err(|e| e.to_string())?;
         let (mut keys, mut right) = (vec![], vec![]); for (i, m) in past.iter().enumerate() { for (k, r) in &m.1 { keys.push((i, k.clone())); right.push(pennies(r)) } }
-        let mut w = World { dir, goal, show, past, ask, log: Mutex::new(log), began: Instant::now(), limit, keys, start: vec![], right, does: Mutex::new(HashMap::new()), strict: false, broken: Mutex::new(None), proven: Mutex::new(vec![]), unproven: false }; w.start = w.balances(&[])?; Ok(w)
+        let mut w = World { dir, goal, show, past, ask, log: Mutex::new(log), began: Instant::now(), limit, keys, start: vec![], right, does: Mutex::new(HashMap::new()), strict: false, broken: Mutex::new(None), proven: Mutex::new(vec![]), unproven: false, most: usize::MAX, asked: AtomicUsize::new(0), failed: Mutex::new(vec![]), last: Mutex::new(vec![]) }; w.start = w.balances(&[])?; Ok(w)
     }
     fn note(&self, v: Value) { let _ = writeln!(self.log.lock().unwrap(), "{v}"); }
     fn balances(&self, lines: &[&str]) -> Res<Vec<i64>> {
@@ -201,7 +201,7 @@ pub fn helps(off: &[i64], does: &[Vec<i64>]) -> Vec<Help> {
 /// Which of these lines the proof would hold today. For a bet that measures the proof itself, where the changes are known and no program has to run.
 #[allow(dead_code)]
 pub fn held(off: &[i64], does: &[Vec<i64>]) -> Vec<bool> {
-    let names: Vec<String> = (0..does.len()).map(|i| i.to_string()).collect(); let w = World { dir: PathBuf::new(), goal: String::new(), show: String::new(), past: vec![], ask: Box::new(|_, _| Err("nobody is asked".into())), log: Mutex::new(fs::File::create("/dev/null").unwrap()), began: Instant::now(), limit: 0.0, keys: vec![], start: vec![0; off.len()], right: off.to_vec(), does: Mutex::new(names.iter().cloned().zip(does.iter().map(|d| Arc::new(Ok(d.clone())))).collect()), strict: false, broken: Mutex::new(None), proven: Mutex::new(vec![]), unproven: false };
+    let names: Vec<String> = (0..does.len()).map(|i| i.to_string()).collect(); let w = World { dir: PathBuf::new(), goal: String::new(), show: String::new(), past: vec![], ask: Box::new(|_, _| Err("nobody is asked".into())), log: Mutex::new(fs::File::create("/dev/null").unwrap()), began: Instant::now(), limit: 0.0, keys: vec![], start: vec![0; off.len()], right: off.to_vec(), does: Mutex::new(names.iter().cloned().zip(does.iter().map(|d| Arc::new(Ok(d.clone())))).collect()), strict: false, broken: Mutex::new(None), proven: Mutex::new(vec![]), unproven: false, most: usize::MAX, asked: AtomicUsize::new(0), failed: Mutex::new(vec![]), last: Mutex::new(vec![]) };
     let (g, n) = w.best(&names, None, if names.len() > 40 { 4 } else { 5 }); let g = w.more(g, n, &names).0; names.iter().map(|n| g.contains(n)).collect()
 }
 /// Where the `}}` is that belongs to a `{{` just before this. There can be others in between.
@@ -215,14 +215,15 @@ pub fn call(r: &mut Run, f: &str, v: Vec<V>) -> Res<V> {
     match f { "cash" => return Ok(match at(0)? { V::Num(n) => V::Text(money(*n)), V::List(l) => V::List(l.iter().map(|x| if let V::Num(n) = x { V::Text(money(*n)) } else { x.clone() }).collect()), x => x.clone() }), "fill" => return Ok(V::Text(fill(r, &at(0)?.show())?)), "each_line" => return Ok(V::Text(texts(at(0)?).iter().map(|x| format!("- {}\n", x.trim())).collect())), _ => {} }
     let w = r.me.as_ref().ok_or(format!("there is no `{f}` here"))?.world.clone();
     Ok(match f {
-        "text" => { let n = at(0)?.show(); if n.contains('/') || n.starts_with('.') { return Err("a text stands beside the program".into()) } let s = fs::read_to_string(w.dir.join(&n)).map_err(|e| format!("{n}: {e}"))?; V::Text(fill(r, &s)?) }
+        "text" | "plain" => { let n = at(0)?.show(); if n.contains('/') || n.starts_with('.') { return Err("a text stands beside the program".into()) } let s = fs::read_to_string(w.dir.join(&n)).map_err(|e| format!("{n}: {e}"))?; V::Text(if f == "plain" { s } else { fill(r, &s)? }) }
         "ask" => {
             let q = at(0)?.show(); let me = r.me.as_mut().unwrap(); if w.began.elapsed().as_secs_f64() > w.limit { return Err("out of time".into()) } me.talk.push(json!({"role": "user", "content": q}));
-            let a = (w.ask)(&me.who, &json!(me.talk)); let n = me.talk.len(); match a { Ok(a) => { w.note(json!({"event": "ask", "who": me.who, "n": n, "asked": q, "said": a.text, "tokens": a.tokens, "seconds": a.seconds})); me.talk.push(json!({"role": "assistant", "content": if a.text.trim().is_empty() { "(nothing)" } else { &a.text }})); V::Text(a.text) } Err(e) => { w.note(json!({"event": "ask", "who": me.who, "n": n, "error": e})); if w.strict { *w.broken.lock().unwrap() = Some(e.clone()) } return Err(e) } }
+            let a = (w.ask)(&me.who, &json!(me.talk)); let n = me.talk.len(); match a { Ok(a) => { w.asked.fetch_add(1, SeqCst); w.note(json!({"event": "ask", "who": me.who, "n": n, "asked": q, "said": a.text, "tokens": a.tokens, "seconds": a.seconds})); me.talk.push(json!({"role": "assistant", "content": if a.text.trim().is_empty() { "(nothing)" } else { &a.text }})); V::Text(a.text) } Err(e) => { w.note(json!({"event": "ask", "who": me.who, "n": n, "error": e})); if w.strict && e != NO_RUNS { *w.broken.lock().unwrap() = Some(e.clone()) } return Err(e) } }
         }
+        "runs_left" => V::Num(w.most.saturating_sub(w.asked.load(SeqCst)).min(1_000_000) as i128 * ONE),
         "measure" => { let (h, l, s) = (lines_of(at(0)?), lines_of(at(1)?), at(2)?.show()); w.measure(r.me.as_mut().unwrap(), &h, &l, &s)? }
         "runs" => { let l = block(&at(0)?.show()).unwrap_or_default(); let h: Vec<&str> = l.iter().map(|s| s.as_str()).collect(); let e = if l.is_empty() { Some("There is no code block with rules in your answer.".to_string()) } else { w.balances(&h).err() }; record(vec![("lines", list(l)), ("done", V::Bool(e.is_none())), ("says", V::Text(e.unwrap_or_default()))]) }
-        "prove" => { let p = w.prove(&lines_of(at(0)?))?; w.proven.lock().unwrap().extend(p.iter().cloned()); list(p) } "helping" => { let h = match v.get(1) { Some(h) => lines_of(h), None => vec![] }; list(w.helping(&lines_of(at(0)?), &h)) } "program" => { let h = texts(at(0)?); V::Text(join(&w.goal, &h.iter().map(|s| s.as_str()).collect::<Vec<_>>())?) }
+        "prove" => { let p = w.prove(&lines_of(at(0)?))?; w.proven.lock().unwrap().extend(p.iter().cloned()); *w.last.lock().unwrap() = p.clone(); list(p) } "helping" => { let h = match v.get(1) { Some(h) => lines_of(h), None => vec![] }; list(w.helping(&lines_of(at(0)?), &h)) } "program" => { let h = texts(at(0)?); V::Text(join(&w.goal, &h.iter().map(|s| s.as_str()).collect::<Vec<_>>())?) }
         // Are all past balances right with these lines?
         "solved" => { let h = texts(at(0)?); V::Bool(w.balances(&h.iter().map(|s| s.as_str()).collect::<Vec<_>>())? == w.right) }
         "wrong" | "fine" => { let h = texts(at(0)?); let h: Vec<&str> = h.iter().map(|s| s.as_str()).collect(); let now = w.balances(&h)?; V::Text(w.cases(&h, &now, "the program", num(1)?, hash(&format!("{}{f}", r.me.as_ref().unwrap().who)), |i| (now[i] == w.right[i]) == (f == "fine"))?) }
@@ -254,7 +255,7 @@ fn go(r: &mut Run, b: &[(W, usize)], left: &mut Vec<V>, out: &mut Option<V>) -> 
                 let all: Vec<(Vec<V>, Res<bool>)> = std::thread::scope(|s| { let h: Vec<_> = (1..=n).map(|k| { let (mut vars, world, who) = (vars.clone(), world.clone(), format!("{who}w{k}")); vars.insert("worker".into(), V::Num(k as i128 * ONE)); s.spawn(move || { let mut r = blank(vars, Me { world, who, forks: 0, talk: vec![], tried: vec![] }); let mut left = vec![]; let z = go(&mut r, b, &mut left, &mut None); (left, z) }) }).collect(); h.into_iter().map(|h| h.join().unwrap_or((vec![], Err("a worker broke down".into())))).collect() });
                 if let Some(e) = world.broken.lock().unwrap().clone() { return Err(format!("nobody answers: {e}")) }
                 // A worker that fails loses nothing it left before, and stops nobody else.
-                for (k, (l, z)) in all.into_iter().enumerate() { if let Err(e) = z { world.note(json!({"event": "failed", "who": format!("{who}w{}", k + 1), "error": e})) } for v in l { if !matches!(v, V::Nothing) && !had.iter().any(|x| x.show() == v.show()) { had.push(v) } } }
+                for (k, (l, z)) in all.into_iter().enumerate() { if let Err(e) = z { world.failed.lock().unwrap().push(e.clone()); world.note(json!({"event": "failed", "who": format!("{who}w{}", k + 1), "error": e})) } for v in l { if !matches!(v, V::Nothing) && !had.iter().any(|x| x.show() == v.show()) { had.push(v) } } }
                 let s = r.scopes.iter_mut().rev().find(|s| s.vars.contains_key(to)).unwrap(); s.vars.insert(to.clone(), V::List(had));
             }
         } Ok(false) })().map_err(|e| if e.starts_with("line ") { e } else { format!("line {line}: {e}") })?; if z { return Ok(true) }
@@ -270,10 +271,48 @@ pub fn recorded(log: &str) -> Asker {
     let m: BTreeMap<(String, u64), Said> = log.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|e| e["event"] == "ask" && e["said"].is_string()).map(|e| ((e["who"].as_str().unwrap_or("").into(), e["n"].as_u64().unwrap_or(0)), Said { text: e["said"].as_str().unwrap().into(), tokens: e["tokens"].as_u64().unwrap_or(0), seconds: e["seconds"].as_f64().unwrap_or(0.0) })).collect();
     Box::new(move |who, talk| m.get(&(who.to_string(), talk.as_array().map_or(0, |t| t.len() as u64))).map(|s| Said { text: s.text.clone(), tokens: s.tokens, seconds: s.seconds }).ok_or("the recording has no answer here".into()))
 }
+/// The limit that a person sets on questions. No program can change it. `had` were asked before, in the same run.
+pub fn limited(ask: Asker, most: usize, had: usize) -> Asker { let n = AtomicUsize::new(had); Box::new(move |who, talk| { if n.fetch_add(1, SeqCst) >= most { n.fetch_sub(1, SeqCst); return Err(NO_RUNS.into()) } ask(who, talk).inspect_err(|_| { n.fetch_sub(1, SeqCst); }) }) }
+pub const NO_RUNS: &str = "there are no runs left";
+pub fn answers(file: &Path) -> usize { fs::read_to_string(file).map_or(0, |s| s.lines().count()) }
 /// Keeps every answer in a file, and asks nobody twice. The same command run again carries on where it was.
 pub fn kept(file: &Path, ask: Asker) -> Res<Asker> {
     let old = recorded(&fs::read_to_string(file).unwrap_or_default()); let f = Mutex::new(fs::OpenOptions::new().create(true).append(true).open(file).map_err(|e| format!("{}: {e}", file.display()))?);
     Ok(Box::new(move |who, talk| { if let Ok(s) = old(who, talk) { return Ok(s) } let s = ask(who, talk)?; let l = json!({"event": "ask", "who": who, "n": talk.as_array().map_or(0, |t| t.len()), "said": s.text, "tokens": s.tokens, "seconds": s.seconds}).to_string() + "\n"; f.lock().unwrap().write_all(l.as_bytes()).map_err(|e| e.to_string())?; Ok(s) }))
+}
+/// What people give: the goal, what a worker gets to see, the past months, their texts, and the limits.
+pub struct Job { pub goal: String, pub show: String, pub past: Vec<Month>, /** texts that any program may use and none can change */ pub texts: PathBuf, pub out: PathBuf, pub runs: usize, pub seconds: f64 }
+/// The files in an answer: each begins with a line `=== NAME`, and a line `===` ends the last one.
+fn files(s: &str) -> Vec<(String, String)> {
+    let mut v: Vec<(String, String)> = vec![]; let mut open = false; for l in s.lines() { if let Some(n) = l.strip_prefix("===") { let n = n.trim().trim_matches(|c| c == '=' || c == '`' || c == ' ').to_string(); open = !n.is_empty() && n != "end"; if open { v.push((n, String::new())) } } else if open { let t = &mut v.last_mut().unwrap().1; *t += l; t.push('\n') } }
+    for (n, t) in &mut v { if n.ends_with(".tacit") && t.trim_start().starts_with("```") { *t = t.lines().filter(|l| !l.trim_start().starts_with("```")).map(|l| format!("{l}\n")).collect() } } v
+}
+impl Job {
+    /// A worker that only pretends, to see whether a program runs at all. Now a line, now the same one, now nothing of use.
+    fn pretend(&self) -> Res<Asker> {
+        let t = lex(&self.goal)?; let after = |w: &str| -> Vec<String> { t.windows(2).filter_map(|x| match (&x[0].0, &x[1].0) { (T::Name(a), T::Name(b)) if a == w => Some(b.clone()), _ => None }).collect() }; let w = self.world(&self.texts, Box::new(|_, _| Err("nobody".into())), "pretend")?;
+        let l = after("waypoint").iter().flat_map(|p| after("money").into_iter().map(move |m| format!("at {p}: when 1 == 2 {m} += 1"))).find(|l| w.balances(&[&format!("rule pretend {l}")]).is_ok()).ok_or("this goal has no waypoint where a line can change an amount")?; let n = AtomicUsize::new(0);
+        Ok(Box::new(move |_, _| { let n = n.fetch_add(1, SeqCst); Ok(Said { text: if n % 5 == 3 { "I am not sure.".into() } else { format!("It may be this.\n```tacit\nrule pretend_{} {l}\n```", n / 2) }, tokens: 0, seconds: 0.0 }) }))
+    }
+    fn world(&self, dir: &Path, ask: Asker, name: &str) -> Res<World> { let mut w = World::new(dir.into(), self.goal.clone(), self.show.clone(), self.past.clone(), ask, &self.out.join(name), self.seconds)?; w.most = self.runs; Ok(w) }
+    /// Puts the files of an answer in a folder of their own, beside the texts of people, and tries them out with workers that only pretend. Nothing is asked and nothing is proven here.
+    fn check(&self, said: &str, n: usize) -> Res<PathBuf> {
+        let v = files(said); if v.is_empty() { return Err("There are no files in your answer. Each one begins with a line `=== NAME`, and `===` on a line of its own ends the last one.".into()) } let d = self.out.join(format!("program-{n}")); let _ = fs::remove_dir_all(&d); fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+        let mine: Vec<String> = fs::read_dir(&self.texts).map_err(|e| e.to_string())?.filter_map(|f| f.ok()?.file_name().into_string().ok()).collect(); for f in &mine { fs::copy(self.texts.join(f), d.join(f)).map_err(|e| e.to_string())?; }
+        for (n, t) in &v { if mine.contains(n) { return Err(format!("`{n}` is given, and cannot be changed. Use another name.")) } if n.contains('/') || n.starts_with('.') || !(n.ends_with(".md") || n == "program.tacit") { return Err(format!("`{n}` cannot be used. There is one `program.tacit`, and its texts are called something.md.")) } fs::write(d.join(n), t).map_err(|e| e.to_string())? }
+        let p = fs::read_to_string(d.join("program.tacit")).map_err(|_| "There is no file `program.tacit` in your answer.".to_string())?; let w = Arc::new(self.world(&d, limited(self.pretend()?, self.runs, 0), &format!("check-{n}"))?); let o = run(w.clone(), &p); let mut e: Vec<String> = w.failed.lock().unwrap().iter().filter(|e| !e.ends_with(NO_RUNS)).cloned().collect(); e.dedup();
+        o.map_err(|e| format!("Your program stops with an error: {e}"))?; if let Some(e) = e.first() { return Err(format!("A worker of your program stops with an error: {e}")) } if w.asked.load(SeqCst) == 0 { return Err("Your program asks nobody anything.".into()) } Ok(d)
+    }
+    /// The main agent writes a program for the goal, and may put it right twice if it does not run. Then the program runs, and sends out the workers. What comes back is what the proof let through, also if the program breaks down on the way.
+    pub fn lead(&self, brief: &str, main: &Asker, workers: Asker) -> Res<Vec<String>> {
+        let w = Arc::new(self.world(&self.texts, Box::new(|_, _| Err("nobody".into())), "main")?); let mut r = blank(HashMap::from([("runs".to_string(), V::Num(self.runs as i128 * ONE))]), Me { world: w.clone(), who: "main".into(), forks: 0, talk: vec![], tried: vec![] }); let q = fill(&mut r, brief)?; let mut talk = vec![json!({"role": "user", "content": q})]; let mut dir = None; let mut why = String::new();
+        for n in 1..=3 {
+            let a = main("main", &json!(talk))?; w.note(json!({"event": "ask", "who": "main", "n": talk.len(), "asked": talk.last().unwrap()["content"], "said": a.text, "tokens": a.tokens, "seconds": a.seconds})); talk.push(json!({"role": "assistant", "content": a.text}));
+            match self.check(&a.text, n) { Ok(d) => { w.note(json!({"event": "checked", "n": n, "ok": true})); dir = Some(d); break } Err(e) => { w.note(json!({"event": "checked", "n": n, "ok": false, "error": e})); talk.push(json!({"role": "user", "content": format!("It was tried out with workers that only pretend, and it does not run yet.\n{e}\n\nPut it right, and give all the files again.")})); why = e } }
+        }
+        let d = dir.ok_or(format!("the main agent wrote no program that runs. The last error: {why}"))?; let mut x = self.world(&d, workers, "run")?; x.strict = true; let x = Arc::new(x); let p = fs::read_to_string(d.join("program.tacit")).map_err(|e| e.to_string())?;
+        match run(x.clone(), &p) { Ok(v) => Ok(v), Err(e) if x.broken.lock().unwrap().is_some() => Err(e), Err(e) => { x.note(json!({"event": "broke down", "error": e})); Ok(x.last.lock().unwrap().clone()) } }
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -344,5 +383,21 @@ mod tests {
         let (w, d) = books(Box::new(|_, _| Err("no".into())), &all); let o = w.helping(&["rule z at row: when n > 1000 w += 5".into(), X.into()], &[]); assert!(o.iter().all(|l| l.starts_with("try ") && l.contains("[helps ")), "{o:?}"); assert!(fs::read_to_string(d.join("out/log.jsonl")).unwrap().contains("\"event\":\"helping\""));
         let p = "let left = ['rule x at row: when n > 10 w += 5']\nlet held = prove(left)\nlet now = helping(left, held)\ngive held"; assert_eq!(run(world(Box::new(|_, _| say(X))).0, p).unwrap(), Vec::<String>::new());
     }
+    fn job(runs: usize) -> (Job, PathBuf) { let (w, d) = world(Box::new(|_, _| say(X))); let texts = d.join("texts"); fs::create_dir_all(&texts).unwrap(); fs::write(texts.join("GIVEN.md"), "given {{X}}").unwrap(); let past = w.past.clone(); (Job { goal: GOAL.into(), show: SHOW.into(), past, texts, out: d.join("lead"), runs, seconds: 60.0 }, d) }
+    const GOOD: &str = "I think so.\n=== program.tacit\n```tacit\nlet left = []\nlet held = []\nrepeat 5 {\n  fork 2 into left { leave measure(held, left, ask(text(\"find.md\"))).line }\n  held = prove(left)\n}\ngive held\n```\n=== find.md\nFind one. {{runs_left()}} left. {{wrong(held, 1)}}\n===\nThat is all.";
+    #[test] fn a_main_agent_writes_the_program_and_puts_it_right() {
+        let (j, d) = job(6); let n = Arc::new(AtomicUsize::new(0)); let m = n.clone(); let main: Asker = Box::new(move |who, talk| { assert_eq!(who, "main"); let k = m.fetch_add(1, SeqCst); let t = talk.to_string(); Ok(Said { text: match k { 0 => { assert!(t.contains("6 runs") && t.contains("given {{X}}")); GOOD.replace("ask(text", "ask(txt") } 1 => { assert!(t.contains("there is no `txt`") || t.contains("txt"), "{t}"); GOOD.replace("=== find.md", "=== GIVEN.md") } _ => { assert!(t.contains("`GIVEN.md` is given, and cannot be changed")); GOOD.into() } }, tokens: 1, seconds: 0.0 }) });
+        let asked = Arc::new(AtomicUsize::new(0)); let a = asked.clone(); let workers = limited(Box::new(move |who, _| { a.fetch_add(1, SeqCst); if who.ends_with("w1") { say(X) } else { say(Y) } }), 6, 0);
+        // Ten questions are in the program and six are allowed. What was proven by then comes back.
+        assert_eq!(j.lead("You have {{runs}} runs. {{plain(\"GIVEN.md\")}}", &main, workers).unwrap(), [X, Y]); assert_eq!((n.load(SeqCst), asked.load(SeqCst)), (3, 6)); let l = fs::read_to_string(d.join("lead/run/log.jsonl")).unwrap(); assert!(l.contains("Find one. 6 left.") && l.contains("Find one. 4 left."));
+        assert!(fs::read_to_string(d.join("lead/main/log.jsonl")).unwrap().contains("\"ok\":true"));
+    }
+    #[test] fn a_program_that_breaks_down_keeps_what_was_proven() {
+        let (j, _) = job(9); let p = GOOD.replace("repeat 5 {", "repeat 1 {").replace("give held", "give nobody"); let main: Asker = Box::new(move |_, _| Ok(Said { text: p.clone(), tokens: 0, seconds: 0.0 })); let e = j.lead("go", &main, Box::new(|_, _| say(X))); assert!(e.unwrap_err().contains("wrote no program that runs"));
+        // it runs with pretend workers, who never prove anything, and stops with real ones
+        let (j, _) = job(9); let p = GOOD.replace("repeat 5 {", "repeat 1 {").replace("give held", "if count(held) > 0 then held = held[7]\ngive held"); let q = GOOD.replace("repeat 5 {", "repeat 1 {").replace("give held", "let x = if count(held) > 0 then held[7] else 1\ngive held"); let main: Asker = Box::new(move |_, t| Ok(Said { text: if t.as_array().unwrap().len() == 1 { p.clone() } else { q.clone() }, tokens: 0, seconds: 0.0 })); assert_eq!(j.lead("go", &main, Box::new(|w, _| if w.ends_with("w1") { say(X) } else { say(Y) })).unwrap(), [X, Y]);
+    }
+    #[test] fn nobody_gets_more_runs_than_a_person_allows() { let a = limited(Box::new(|_, _| say(X)), 3, 1); let t = json!([]); assert!(a("a", &t).is_ok() && a("b", &t).is_ok()); assert_eq!(a("c", &t).err().unwrap(), NO_RUNS); let a = limited(Box::new(|_, _| Err("away".into())), 1, 0); assert_eq!(a("a", &t).err().unwrap(), "away"); assert_eq!(a("a", &t).err().unwrap(), "away") }
+    #[test] fn files_in_an_answer() { let f = files("x\n=== a.md ===\none\n```tacit\ny\n```\n=== program.tacit\n```tacit\ngive []\n```\n===\nbye"); assert_eq!(f, [("a.md".to_string(), "one\n```tacit\ny\n```\n".to_string()), ("program.tacit".into(), "give []\n".into())]) }
     #[test] fn only_a_swarm_can_ask() { let d = world(Box::new(|_, _| Err("no".into()))).1; let e = |l: &str| Run::new(&d.join("00"), &json!({})).unwrap().run(&parse(&join(GOAL, &[l]).unwrap()).unwrap()).unwrap_err(); assert!(e("rule x at row: w += ask(\"how much?\")").contains("there is no `ask` here")); assert!(e("rule x at row: w += text(\"01.csv\")").contains("there is no `text` here")); }
 }

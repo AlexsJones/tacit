@@ -1,0 +1,23 @@
+let found = []
+let held = []
+let maybe = []
+
+repeat 12 {
+    stop when runs_left() == 0 or solved(held)
+    maybe = helping(found, held)
+    fork 4 into found {
+        let angle = if worker == 1 then text("SMALL.md") else if worker == 2 then text("SAME.md") else if worker == 3 then text("SHARE.md") else if count(maybe) > 0 then text("REPAIR.md") else text("CUSTOMER.md")
+        let answer = ask(text("START.md"))
+        let m = measure(held, found, answer)
+        leave m.line
+        repeat 2 {
+            stop when m.done or (m.spoiled == 0 and m.fixed >= 4)
+            answer = ask(text("AGAIN.md"))
+            m = measure(held, found, answer)
+            leave m.line
+        }
+    }
+    held = prove(found)
+}
+
+give held

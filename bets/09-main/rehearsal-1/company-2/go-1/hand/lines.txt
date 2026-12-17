@@ -1,0 +1,3 @@
+rule first_or_fifteenth_fee at invoice: when day(date) in [1, 15]  left += 8.00
+rule single_foreign_kind10_fee at invoice: when count(mine) == 1 and kind == 10 and currency != "GBP"  left -= 20.00
+rule feb_invoice_discount at invoice: when month(date) == 2 left -= 2% of left
