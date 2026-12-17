@@ -79,3 +79,30 @@ Before it, rehearsal 4 on the used-up companies 1 and 3, main agent's side only.
 **Rehearsal 4: 155 of 240, so the second try goes ahead.** Company 1 was solved whole, 120 of 120 and all three rules, with 24 of its 36 runs. Company 3 stays at 35: one of its rules looks at payments in the same calendar month over all of a customer's invoices, and no worker read that off. One company solved and one not is a lopsided result, so this is no sure thing.
 
 Time limit for the second try: 20 minutes. Cost limit: $2.70. The nine rules of the first try are not in the draw.
+
+## FAILED at the second try (commit c7c6c5d, 8 minutes, $2.30)
+Three new companies, none of their rules used before. Balances right on new months, of 120 each time:
+
+| Company | Right at the start | Main agent's program | By hand |
+|---|---|---|---|
+| 1 (1.13, 1.8, 1.30) | 39 | 39, 43 | 40, 41 |
+| 2 (1.22, 1.20, 4.29) | 42 | 63, 68 | 66, 66 |
+| 3 (3.16, 2.36, 2.26) | 52 | 56, 53 | 71, 74 |
+| **All, of 720** | 266 | **322** | **358** |
+
+**So bet 1 has failed twice, and we stop it.** Both tries together: 750 of 1,440 for the main agent's programs, 808 for the one written by hand.
+
+**What it means, plainly**
+- A main agent (Opus 5.5) **can write a Tacit program that runs sub-agents**: all twelve counted programs ran at the first try and used the new word. It **did not do at least as well as the program written by hand**, on either draw.
+- On this draw **neither side got far**. One whole rule was found in twelve swarms (by a main agent's program). Both sides added little to what was right at the start: 56 and 92 balances of the 454 that were wrong.
+- The whole gap of 36 comes from company 3. There both handwritten swarms came upon "half off the latest kind 50", and neither of the main agent's did. On companies 1 and 2 the two sides are level, 213 each.
+
+**What I had wrong.** After the small bet I wrote that a small worker is not bad at conditions and was only not shown the evidence. That holds for simple conditions ("more than 5,000", "the 1st of the month"). It does not hold for these rules. In company 1 a worker saw 14 right marks for "£150 more", all of them customers with nothing recent, and answered "older than 100 days", then "more than 1,000 and older than 90 days". Four of the nine rules look at a customer's other invoices. The small bet had already missed both of its rules of that sort, and I should have given that more weight.
+
+**A flaw in the new word:** a customer with no invoices at all is shown as an empty line. For the rule "no invoice in the last 90 days" those are the most telling cases.
+
+**What it does not show**
+- Nothing about Tacit against no Tacit. Both sides were Tacit. That is bet 3, and it has not been run.
+- Not that the handwritten program is better in general: two swarms each on three companies, and one company makes the difference.
+- Not what stronger workers would do. All workers were Haiku 5.5 at low effort.
+- No rehearsal had checked that these companies are neither too easy nor too hard for the workers. They were too hard. That does not change the result.

@@ -1,0 +1,2 @@
+rule kind10_surcharge at customer: when all(mine.kind == 10) balance += 15% of sum(mine.full)
+rule kind50_unpaid_capped at invoice: when kind == 50 and paid == 0 and full > 10000   left -= min(150, 1% of full)

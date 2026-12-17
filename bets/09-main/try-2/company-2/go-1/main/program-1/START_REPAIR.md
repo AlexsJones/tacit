@@ -1,0 +1,1 @@
+Start with the lines tried so far that are not in the program yet. Take the one that seems to help most and still spoils or misses balances. Compare it with the balances above, and write it again with a better condition or a better amount. If none of them looks promising, look for a new rule in the wrong balances that have the fewest invoices.

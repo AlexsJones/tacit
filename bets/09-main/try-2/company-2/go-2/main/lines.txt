@@ -1,0 +1,2 @@
+rule house_fee at customer: when not any(mine.paid > 0) and balance > 0 balance += 3% of balance
+rule over_10k_discount at customer: when any(mine.left > 10000 and mine.paid == 0) balance -= 2% of max(balance - 10000, 0)

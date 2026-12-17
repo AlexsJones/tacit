@@ -1,0 +1,1 @@
+Look at payments and dates. Compare invoices that were paid in part, paid in full, paid too much, paid early, paid late, or not paid at all. Look at small amounts left over after a payment, above all in foreign currency, and at how old an invoice is at the month end. See whether the difference is tied to one of these.

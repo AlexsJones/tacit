@@ -1,0 +1,1 @@
+Rules about the CUSTOMER as a whole. Look at the total balance, how many invoices there are, the sum of some kind of invoices, the oldest open invoice, and balances that are very small, very large or below zero. Is there something given or charged once for each customer, or from a certain total on, or only on the part above a limit?

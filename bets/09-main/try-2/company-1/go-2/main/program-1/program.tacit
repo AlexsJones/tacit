@@ -1,0 +1,22 @@
+let found = []
+let held = []
+repeat 12 {
+    stop when runs_left() == 0 or solved(held)
+    fork 4 into found {
+        let angle = "Look for a fixed amount: the same difference, to the penny, in several balances. Then ask what those customers or invoices have in common."
+        angle = if worker == 2 then "Look for a share of an invoice: take balances with few invoices and divide the difference by the amount, the pounds or what is left of each invoice. Look for the same simple percentage more than once." else angle
+        angle = if worker == 3 then "Look at the customer as a whole: divide the difference by the balance or by a sum over the customer's invoices, and look at how many invoices there are, how large the total is and how old they are." else angle
+        angle = if worker == 4 then "Look at payments and dates: invoices paid late, early, in part, too much or not at all, and how many days lie between invoice, payment and month end. See whether the difference fits one of those invoices." else angle
+        let answer = ask(text("FIND.md"))
+        let result = measure(held, found, answer)
+        leave result.line
+        repeat 2 {
+            stop when result.done
+            answer = ask(text("AGAIN.md"))
+            result = measure(held, found, answer)
+            leave result.line
+        }
+    }
+    held = prove(found)
+}
+give held

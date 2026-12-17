@@ -1,0 +1,1 @@
+Start with the balances where the right value is LESS than what the program says, such as a discount, something waived, or something that should not count. If there are none here, take the wrong balances where the difference is smallest compared with the balance.

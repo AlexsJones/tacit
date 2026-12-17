@@ -1,0 +1,23 @@
+let lines = []
+let held = []
+repeat 12 {
+    stop when runs_left() == 0 or solved(held)
+    fork 4 into lines {
+        let angle = "Begin with balances that are off by a round amount, such as 50.00 or 150.00. That is often a fixed fee or a fixed credit. Then find out what the customers or invoices that get it have in common, and what the others lack."
+        angle = if worker == 2 then "Begin with balances that are off by an odd amount. That is often a percentage. Divide the difference by the pounds of each single invoice, by what is left on it, and by the whole balance, until the same simple percentage turns up in two or more balances." else angle
+        angle = if worker == 3 then "Begin with wrong balances that have payments in them. Look at payments that came early or late, that were too small or too large, or that came in several parts, and count the days between invoice and payment. Also check if the difference is exactly what is left on one invoice." else angle
+        angle = if worker == 4 then "Begin with the customer as a whole: how large the balance is, how many invoices there are, how old the oldest open one is, which kinds and currencies occur, which month it is. Also check if the difference is the whole or a simple part of one invoice." else angle
+        let answer = ask(text("FIRST.md"))
+        let result = measure(held, lines, answer)
+        leave result.line
+        repeat 2 {
+            stop when result.done
+            answer = ask(text("NEXT.md"))
+            result = measure(held, lines, answer)
+            leave result.line
+            stop when result.spoiled == 0 and result.fixed > 0
+        }
+    }
+    held = prove(lines)
+}
+give held

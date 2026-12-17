@@ -1,0 +1,3 @@
+rule kind10_sole_invoice_surcharge at invoice: when kind == 10 and count(mine) == 1   left += 15% of full
+rule large_gbp_open_credit at invoice: when currency == "GBP" and kind in [20, 50] and paid == 0 and full > 10000   left -= 150
+rule small_recent_unpaid_kind50_half at invoice: when kind == 50 and paid == 0 and date + 2 days >= month_end and full >= 1.5 and full <= 50   left -= 50% of left

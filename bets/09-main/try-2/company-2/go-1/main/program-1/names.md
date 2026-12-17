@@ -1,0 +1,4 @@
+The program has two waypoints.
+- `invoice`: runs for each invoice, after all of them have been worked out. There are `date`, `kind`, `currency`, `amount`, `rate`, `full` (the amount in pounds), `payments` (rows with `payments.date` and `payments.amount`), `paid` (their sum) and `left`. A rule here changes `left`.
+- `customer`: runs for each customer, after all the invoices. There is `balance`. A rule here changes `balance`.
+In both, `mine` is all of the customer's invoices, with `mine.date`, `mine.kind`, `mine.currency`, `mine.amount`, `mine.full`, `mine.paid` and `mine.left`, and there are `month_start` and `month_end`.

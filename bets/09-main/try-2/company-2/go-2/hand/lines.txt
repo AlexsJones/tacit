@@ -1,0 +1,2 @@
+rule unpaid_surcharge at customer: when sum(mine.paid) == 0 balance += 3% of balance
+rule overdue_partpaid_surcharge at customer: when count(mine) == 1 and sum(mine.paid) != 0 and all(month_end - mine.date > 60) and balance > 100 balance += 3% of balance

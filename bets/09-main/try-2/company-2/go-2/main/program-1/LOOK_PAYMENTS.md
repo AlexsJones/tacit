@@ -1,0 +1,1 @@
+Rules about PAYMENTS and dates. Look at invoices that were paid in part, paid more than once, paid too much, paid early or paid late, and at those that were never paid. Is the difference a part of a payment, of the full amount, or of an amount that was paid too much? Compare the days between invoice, payment and month end.
