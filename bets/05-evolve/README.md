@@ -31,3 +31,33 @@ Set before anything was built or run.
 - Both recordings give the same lines when replayed without a model.
 
 Nothing was changed after it. **The commit with this text is the frozen code, and its id is the seed.** Past months start at 2100, the 20 new ones at 2200.
+
+## PASSED at the first try (13 minutes, $0.48). Plain notes did just as well
+Seed 49888004 drew 1.9, 4.12 and 1.31 out of 42. Rule 1.39 was drawn too and left out, because it changes only 7 past balances. Nothing in the code changed after the freeze, and both recordings replay to the same lines.
+
+| | Rules found | Balances right on 20 new months | Runs | Tokens written |
+|---|---|---|---|---|
+| Starting program | - | 16 of 120 | - | - |
+| **Tacit, improving itself** | **3 of 3** | **120 of 120** (better in 20 of 20 months, p = 0.000002) | 26 | 333,740 |
+| Plain notes | 3 of 3 | 120 of 120 | 37 | 436,814 |
+
+Tacit's three lines, each 100% right on its own rule with nothing spoiled:
+```tacit
+rule WEEKEND_UPLIFT at invoice: when weekday(date) == "Saturday" or weekday(date) == "Sunday" left += 1% of full
+rule DecemberDiscount at invoice: when month(date) == 12 left -= 6% of full
+rule MIXED_CURRENCY_UPLIFT at invoice: when any(mine.currency != currency) left += 1% of full
+```
+
+### What happened
+- Generation 1 proved two rules. Nobody found the third. 45 of 292 wrong past balances were right.
+- Generation 2 started from a program that already ran those two. All four workers found the third within two tries. 292 of 292, after 17 runs and 262 seconds.
+- Generation 3 had nothing left to find, and wasted 9 runs, because the program does not stop when nothing is wrong. None of its lines got in.
+
+### What we learnt
+- A Tacit program can improve itself: fork workers, measure, keep what is proven, join it, and start the next generation from there.
+- What one generation leaves behind makes the next one's problem smaller.
+
+### What it does not show
+- **That Tacit is better than plain notes.** In the bet they tied. In the rehearsal Tacit won, 120 to 102, but that does not count. Tacit was done with fewer runs, but that was not something we set out to measure, and it is one company.
+- The notes side also had its lines measured by Tacit, and wrote its last answer in Tacit. So this compares what is left behind, and not Tacit with no Tacit.
+- Anything beyond made-up books, three rules that each fit on one line, and 12 workers.

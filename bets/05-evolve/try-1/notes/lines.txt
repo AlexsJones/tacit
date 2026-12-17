@@ -1,0 +1,3 @@
+rule WEEKEND at invoice: when weekday(date) in ["Saturday", "Sunday"] left += 1% of full
+rule DECEMBER at invoice: when month(date) == 12 left -= 6% of full
+rule MIXED_CURRENCY at invoice: when any(mine.currency != currency) left += 1% of full
