@@ -55,3 +55,5 @@ All with the helping lines in place while the work goes on; only proven lines co
 - Half of the rules is not half of the balances: 130 of 720 (18%) are right. One missing rule spoils a balance. So in bet 3, balances right will be low on both sides with 20 rules, and the share of money explained should stand beside it. The pass mark of bet 3 stays as it is.
 - I gave the amounts, and the rules are used-up ones. Whether workers find amounts among 20 tangled rules is not tested.
 - Nothing about Tacit against no Tacit.
+
+**37 rules at once (a look, two companies, `look-37-together.txt`): nothing.** 0 of 37 rules whole, 1 of 240 balances right. So what works with 20 does not reach the 40 of bet 3.
