@@ -17,6 +17,7 @@ tacit compare FILE FILE2    what changed between two versions  [--json]
 tacit without FILE WORD     the program with one word taken out, and whatever was built from it
 tacit call FILE WORD [ARG..] run one word with no model  [--data DIR]
 tacit rules FILE            run rules written in Tacit itself, with no model  [--data DIR] [--given JSON] [--with LINES, rules others left behind, joined to it]
+tacit swarm FILE            run a program that improves a program   --goal START --show SHOW --past DIR --out DIR --ask COMMAND [--minutes 60] [--replay LOG]
 tacit learn FILE LINE       measure one rule on past months, and take it in only if it puts something right and spoils nothing  --with LINES --past DIR  [--from LINES, what another swarm left behind, in place of LINE]
 tacit attack FILE [WORD..]   try what each signature promises on many awkward values, with no model, then see whether its rules would notice a wrong answer
                             [--data DIR] [--start JSON] calls to start from  [--tries N] [--json]
@@ -127,6 +128,16 @@ fn main() {
             let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}"))); let given = o("given").map_or(json!({}), |g| serde_json::from_str(g).unwrap_or_else(|e| die(&format!("--given: {e}"))));
             let left = o("with").map_or(String::new(), |w| std::fs::read_to_string(&w).unwrap_or_else(|e| die(&format!("{w}: {e}")))); let go = || { let p = rules::parse(&rules::join(&s, &left.lines().collect::<Vec<_>>())?)?; let mut r = rules::Run::new(&dir(f), &given)?; let v = r.run(&p)?; Ok::<_, String>(json!({"gives": v, "fired": r.fired.iter().map(|(k, n)| (k.clone(), json!(n))).collect::<serde_json::Map<_, _>>()})) };
             match go() { Ok(v) => println!("{v}"), Err(e) => die(&e) }
+        }
+        "swarm" => {
+            // The goal, the past months and the limit are given here, by a person. The program can read them, and change none of them.
+            let need = |k: &str| o(k).map(|s| s.to_string()).unwrap_or_else(|| die(&format!("--{k} is missing"))); let file = |p: &str| std::fs::read_to_string(p).unwrap_or_else(|e| die(&format!("{p}: {e}")));
+            let ask: rules::swarm::Asker = match o("replay") { Some(l) => rules::swarm::recorded(&file(&l)), None => { let c = need("ask"); Box::new(move |who, talk| {
+                let mut w = c.split_whitespace(); let mut p = std::process::Command::new(w.next().unwrap_or("")).args(w).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().map_err(|e| format!("{c}: {e}"))?;
+                std::io::Write::write_all(&mut p.stdin.take().unwrap(), json!({"who": who, "talk": talk}).to_string().as_bytes()).map_err(|e| e.to_string())?; let out = p.wait_with_output().map_err(|e| e.to_string())?; let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| "there was no answer".to_string())?;
+                match v["text"].as_str() { Some(t) => Ok(rules::swarm::Said { text: t.into(), tokens: v["tokens"].as_u64().unwrap_or(0), seconds: v["seconds"].as_f64().unwrap_or(0.0) }), None => Err(v["error"].as_str().unwrap_or("there was no answer").into()) } }) } };
+            let go = || { let w = rules::swarm::World::new(dir(f), file(&need("goal")), file(&need("show")), rules::past(Path::new(&need("past")))?, ask, Path::new(&need("out")), o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0)?; rules::swarm::run(std::sync::Arc::new(w), &file(f)) };
+            match go() { Ok(v) => for l in v { println!("{l}") }, Err(e) => die(&e) }
         }
         "learn" => {
             // Measured first. Only a line that puts something right and spoils nothing is added to the lines that are held.

@@ -1,16 +1,18 @@
 //! Words written in Tacit itself. Rows of tables, worked through from top to bottom, one rule to a line.
 //! Nothing here knows about invoices: tables are the .csv files that are there, and numbers are exact.
 use serde_json::{json, Map, Value};
-use std::{collections::HashMap, path::Path, rc::Rc};
+use std::{collections::HashMap, path::Path, sync::Arc};
 
-type Res<T> = Result<T, String>;
+#[path = "swarm.rs"] pub mod swarm;
+
+pub type Res<T> = Result<T, String>;
 const ONE: i128 = 1_000_000_000;
 
 // ---------------------------------------------------------------- values
 #[derive(Debug)]
 pub struct Table { pub cols: Vec<String>, pub rows: Vec<Vec<V>>, /** how many of the columns are the file's own */ pub own: usize }
 #[derive(Clone, Debug)]
-pub enum V { /** nine decimal places, exact */ Num(i128), Text(String), /** days since 1970 */ Date(i64), Bool(bool), List(Vec<V>), Rows(Rc<Table>, Vec<usize>), Row(Rc<Table>, usize), Nothing }
+pub enum V { /** nine decimal places, exact */ Num(i128), Text(String), /** days since 1970 */ Date(i64), Bool(bool), List(Vec<V>), Rows(Arc<Table>, Vec<usize>), Row(Arc<Table>, usize), Nothing }
 
 fn civil(z: i64) -> (i64, i64, i64) {
     let z = z + 719_468; let era = z.div_euclid(146_097); let doe = z.rem_euclid(146_097);
@@ -190,7 +192,7 @@ impl P {
         match self.peek().clone() {
             T::Num(n) => { self.i += 1; Ok(E::Num(n)) } T::Text(s) => { self.i += 1; Ok(E::Text(s)) }
             T::Name(n) if !WORDS.contains(&n.as_str()) => {
-                self.i += 1; if self.eat("(") { let a = self.list(")")?; if !CALLS.contains(&n.as_str()) { self.i -= 1; return self.err(format!("there is no `{n}(...)`. There are: {}", CALLS.join(", "))) } return Ok(E::Call(n, a)) }
+                self.i += 1; if self.eat("(") { let a = self.list(")")?; if !CALLS.contains(&n.as_str()) && !swarm::CALLS.contains(&n.as_str()) { self.i -= 1; return self.err(format!("there is no `{n}(...)`. There are: {}", CALLS.join(", "))) } return Ok(E::Call(n, a)) }
                 Ok(E::Name(n))
             }
             _ => self.err(format!("expected a value here, and found `{}`", self.seen())),
@@ -245,8 +247,8 @@ pub fn parse(s: &str) -> Res<Program> {
 }
 
 // ---------------------------------------------------------------- running
-struct Scope { vars: HashMap<String, V>, row: Option<(Rc<Table>, usize)>, noun: String, /** the row that a `where` is looking at: its columns are written with the table's name */ filter: bool }
-pub struct Run { tables: HashMap<String, Rc<Table>>, files: HashMap<String, String>, scopes: Vec<Scope>, /** its name, the amounts, and the column it goes by */ totals: Vec<(String, Vec<(String, i128)>, String)>, /** how many rows each rule changed */ pub fired: Vec<(String, u64)>, /** names that hold money */ money: Vec<String>, steps: u64 }
+struct Scope { vars: HashMap<String, V>, row: Option<(Arc<Table>, usize)>, noun: String, /** the row that a `where` is looking at: its columns are written with the table's name */ filter: bool }
+pub struct Run { tables: HashMap<String, Arc<Table>>, files: HashMap<String, String>, scopes: Vec<Scope>, /** its name, the amounts, and the column it goes by */ totals: Vec<(String, Vec<(String, i128)>, String)>, /** how many rows each rule changed */ pub fired: Vec<(String, u64)>, /** names that hold money */ money: Vec<String>, steps: u64, /** who this is, in a swarm */ me: Option<swarm::Me> }
 enum Next { On, Skip }
 fn order(a: &V, b: &V) -> Option<std::cmp::Ordering> {
     Some(match (a, b) {
@@ -283,12 +285,12 @@ impl Run {
         let (mut tables, mut files) = (HashMap::new(), HashMap::new());
         for f in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
             let n = f.file_name().to_string_lossy().to_string(); let Ok(s) = std::fs::read_to_string(f.path()) else { continue };
-            if let Some(t) = n.strip_suffix(".csv") { tables.insert(t.to_string(), Rc::new(csv(&s))); } files.insert(n, s);
+            if let Some(t) = n.strip_suffix(".csv") { tables.insert(t.to_string(), Arc::new(csv(&s))); } files.insert(n, s);
         }
         let vars = given.as_object().into_iter().flatten().map(|(k, v)| (k.clone(), V::from(v))).collect();
-        Ok(Run { tables, files, scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0 })
+        Ok(Run { tables, files, scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0, me: None })
     }
-    fn whole(t: &Rc<Table>) -> V { V::Rows(t.clone(), (0..t.rows.len()).collect()) }
+    fn whole(t: &Arc<Table>) -> V { V::Rows(t.clone(), (0..t.rows.len()).collect()) }
     fn cell(t: &Table, i: usize, c: &str) -> Option<V> { t.cols.iter().position(|x| x == c).map(|k| t.rows[i][k].clone()) }
     fn find(&self, n: &str) -> Res<V> {
         for s in self.scopes.iter().rev().filter(|s| !s.filter) { if let Some(v) = s.vars.get(n) { return Ok(v.clone()) } if let Some(v) = s.row.as_ref().and_then(|(t, i)| Run::cell(t, *i, n)) { return Ok(v) } }
@@ -350,6 +352,7 @@ impl Run {
             E::Not(a) => V::Bool(!self.truth(a)?), E::Neg(a) => V::Num(-self.num(a)?),
             E::Share(p, x) => { let (p, x) = (self.num(p)?, self.num(x)?); V::Num(places(times(p, x)? / 100, 2)) }
             E::If(c, a, b) => if self.truth(c)? { self.eval(a)? } else { self.eval(b)? },
+            E::Call(f, a) if swarm::CALLS.contains(&f.as_str()) => { let v: Vec<V> = a.iter().map(|x| self.eval(x)).collect::<Res<_>>()?; swarm::call(self, f, v)? }
             E::Call(f, a) => self.call(f, a)?,
         })
     }
@@ -439,10 +442,10 @@ impl Run {
         if skip { return Ok(Next::Skip) } for (k, (v, _)) in sum { self.scopes.last_mut().unwrap().vars.insert(k, v); } for (i, t) in self.totals.iter_mut().enumerate() { for (j, x) in t.1.iter_mut().enumerate() { x.1 += adds[i][j] } } Ok(Next::On)
     }
     /// What was worked out for each row becomes a new column, so later lines can look back at it, and a later loop can change it. The file's own columns never change, and a row that was skipped has nothing there.
-    fn remember(&mut self, t: &Rc<Table>, kept: Vec<(usize, Option<HashMap<String, V>>)>) {
-        let Some(name) = self.tables.iter().find(|x| Rc::ptr_eq(x.1, t)).map(|x| x.0.clone()) else { return }; let (mut cols, mut rows) = (t.cols.clone(), t.rows.clone());
+    fn remember(&mut self, t: &Arc<Table>, kept: Vec<(usize, Option<HashMap<String, V>>)>) {
+        let Some(name) = self.tables.iter().find(|x| Arc::ptr_eq(x.1, t)).map(|x| x.0.clone()) else { return }; let (mut cols, mut rows) = (t.cols.clone(), t.rows.clone());
         let mut new: Vec<String> = kept.iter().flat_map(|k| k.1.iter().flat_map(|v| v.keys().cloned())).filter(|c| !cols.contains(c)).collect(); new.sort(); new.dedup(); cols.extend(new); for r in &mut rows { r.resize(cols.len(), V::Nothing) }
-        for (i, v) in kept { match v { None => rows[i][t.own..].fill(V::Nothing), Some(v) => for (c, x) in v { let k = cols.iter().position(|y| *y == c).unwrap(); if k >= t.own { rows[i][k] = x } } } } self.tables.insert(name, Rc::new(Table { cols, rows, own: t.own }));
+        for (i, v) in kept { match v { None => rows[i][t.own..].fill(V::Nothing), Some(v) => for (c, x) in v { let k = cols.iter().position(|y| *y == c).unwrap(); if k >= t.own { rows[i][k] = x } } } } self.tables.insert(name, Arc::new(Table { cols, rows, own: t.own }));
     }
     pub fn run(&mut self, p: &Program) -> Res<Value> { let mut out = None; self.body(&p.body, &mut out)?; out.ok_or("nothing was given back. End with `give` and a name".into()) }
 }

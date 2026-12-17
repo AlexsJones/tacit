@@ -1,6 +1,6 @@
 //! The rig for the bets.   rig check | rig write OUT [tacit|python] | rig judge OUT
 #[allow(dead_code)] #[path = "../../../src/rules.rs"] mod rules;
-mod books; mod set_a; mod set_b; mod set_c; mod hidden; mod find; mod paid; mod join;
+mod books; mod set_a; mod set_b; mod set_c; mod hidden; mod find; mod paid; mod join; mod evolve;
 use serde_json::{json, Value}; use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 const HOME: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 fn read(f: &str) -> String { fs::read_to_string(format!("{HOME}/{f}")).unwrap() }
@@ -64,6 +64,8 @@ fn main() {
         Some("find-rehearse") => { let out = PathBuf::from(&a[1]); find::find(&hidden::REHEARSAL, &out, 180.0); find::fresh(&hidden::REHEARSAL, &out, 60.0); find::decide(&hidden::REHEARSAL, &out) }
         // Only the search, and only for the rules named: rig find-only OUT 3.24,4.18
         Some("find-only") => { let all = find::list(); let r: Vec<_> = all.into_iter().filter(|r| a[2].split(',').any(|x| x == r.id)).collect(); find::find(&r, &PathBuf::from(&a[1]), 600.0); println!("spent so far: ${:.3}", paid::spent()) }
+        // rig evolve SEED OUT FROM, then rig evolve-judge OUT FROM
+        Some("evolve") => evolve::evolve(&a[1], &a[2], a[3].parse().unwrap()), Some("evolve-judge") => evolve::judge(&a[1], a[2].parse().unwrap()), Some("ask") => evolve::ask(),
         Some("join-crowd") => join::crowd(),
         Some("join-check") => join::check(),
         // rig join SEED PAIRS [SKIP]
