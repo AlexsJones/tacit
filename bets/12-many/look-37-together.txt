@@ -1,0 +1,7 @@
+37 rules at once, 318 facts
+   company 2, proven lines only: 0 of 37 whole, 0 lines held, 0 of 120 right on new months (0 at the start), 1 rounds, 10 s
+   company 1, proven lines only: 0 of 37 whole, 2 lines held, 1 of 120 right on new months (0 at the start), 2 rounds, 18 s
+   company 2, with helping lines: 0 of 37 whole, 0 lines held, 0 of 120 right on new months (0 at the start), 1 rounds, 8 s
+   company 1, with helping lines: 0 of 37 whole, 2 lines held, 1 of 120 right on new months (0 at the start), 2 rounds, 16 s
+37 rules, proven lines only: 0.0 whole on average, 1 of 240 balances right, 0 at the start
+37 rules, with helping lines: 0.0 whole on average, 1 of 240 balances right, 0 at the start
