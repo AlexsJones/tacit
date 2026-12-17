@@ -3,11 +3,11 @@
 use super::*;
 use std::{collections::BTreeMap, fs, io::Write, path::PathBuf, sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Mutex}, time::Instant};
 
-pub const CALLS: [&str; 22] = ["where_it_happened", "measure_each", "clues", "behind", "simplest", "plain", "runs_left", "helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
+pub const CALLS: [&str; 23] = ["conditions", "where_it_happened", "measure_each", "clues", "behind", "simplest", "plain", "runs_left", "helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
 pub struct Said { pub text: String, pub tokens: u64, pub seconds: f64 }
 /// Who asks, and the conversation so far.
 pub type Asker = Box<dyn Fn(&str, &Value) -> Res<Said> + Send + Sync>;
-/** a place in the past months, and whether a line's amount happened there */ pub struct Mark { pub balance: usize, pub text: String, pub yes: bool, /** the line's own condition picks it */ pub hit: bool }
+/** a place in the past months, and whether a line's amount happened there */ pub struct Mark { pub balance: usize, pub row: usize, pub text: String, pub yes: bool, /** the line's own condition picks it */ pub hit: bool }
 pub struct World { /** where the program and its texts are */ dir: PathBuf, goal: String, /** what a worker gets to see of one balance */ show: String, past: Vec<Month>, ask: Asker, log: Mutex<fs::File>, began: Instant, limit: f64, /** every balance: its month, whose it is, and how many pennies the starting program is off */ keys: Vec<(usize, String)>, start: Vec<i64>, right: Vec<i64>, /** what each line changes, worked out once */ does: Mutex<HashMap<String, Arc<Res<Vec<i64>>>>>, /** stop everything when nobody answers, so that it can carry on later, and no worker is lost on the way */ pub strict: bool, broken: Mutex<Option<String>>, /** what `prove` has let through */ proven: Mutex<Vec<String>>, /** a person allows lines to be given that were never proven, to compare with */ pub unproven: bool, /** how many questions a person allows in all */ pub most: usize, asked: AtomicUsize, /** what went wrong in workers */ failed: Mutex<Vec<String>>, /** what was held the last time something was proven */ last: Mutex<Vec<String>> }
 /// One worker, or the program itself.
 pub struct Me { world: Arc<World>, who: String, forks: usize, talk: Vec<Value>, tried: Vec<String> }
@@ -101,8 +101,24 @@ impl World {
         for (k, rows) in all.iter().enumerate() {
             let n = rows.len(); if n == 0 || n > 16 { continue } let size: i64 = rows.iter().map(|r| r.2.abs()).sum(); if (1u64 << n) as f64 / (size + 1) as f64 > 0.05 { continue }
             let (mut both, mut any, mut ways) = (usize::MAX, 0usize, 0); for s in 0..1usize << n { if (0..n).filter(|i| s >> i & 1 == 1).map(|i| rows[i].2).sum::<i64>() == left[k] { both &= s; any |= s; ways += 1 } } if ways == 0 { continue }
-            for (i, r) in rows.iter().enumerate() { let yes = both >> i & 1 == 1; if yes || any >> i & 1 == 0 { out.push(Mark { balance: k, text: r.1.clone(), yes, hit: mine[k].iter().any(|x| x.0 == r.0) }) } }
+            for (i, r) in rows.iter().enumerate() { let yes = both >> i & 1 == 1; if yes || any >> i & 1 == 0 { out.push(Mark { balance: k, row: r.0, text: r.1.clone(), yes, hit: mine[k].iter().any(|x| x.0 == r.0) }) } }
         } Ok(out)
+    }
+    /// What each fact is at each place.
+    fn facts(&self, at: &str, lines: &[String]) -> Res<(Vec<String>, HashMap<(usize, usize), Vec<V>>)> {
+        let p = parse(&self.goal)?; let of: HashMap<(usize, &str), usize> = self.keys.iter().enumerate().map(|(i, k)| ((k.0, k.1.as_str()), i)).collect(); let mut out = HashMap::new(); let names = facts(at, lines).1;
+        for (m, (d, _)) in self.past.iter().enumerate() { let mut r = Run::new(d, &json!({}))?; r.facts = Some(facts(at, lines).0); r.run(&p)?; let col = r.totals.first().map(|t| t.2.clone()).unwrap_or_default(); for (cols, i, v) in r.facts.take().unwrap().seen { if let Some(k) = r.tables.values().find(|x| x.cols[..x.own] == cols).and_then(|x| Run::cell(x, i, &col)).and_then(|k| of.get(&(m, k.show().as_str())).copied()) { out.insert((k, i), v.into_iter().map(|x| match &x { V::Text(t) => number(t).map_or(x.clone(), V::Num), _ => x }).collect()); } } } Ok((names, out))
+    }
+    /// An agent gives a line with the right amount, and facts to look at. Tacit marks where the amount happened, and looks for the facts, and the limits on them, that tell those places from the others. Gives up to N lines, the best first. They are tries: the proof decides.
+    pub fn conditions(&self, held: &[String], line: &str, lines: &[String], n: usize) -> Res<Vec<String>> {
+        let line = same_line(line); let (at, does) = action(&line)?; let name = line.split_whitespace().nth(1).unwrap_or("x").to_string(); let m = self.marks(held, &line)?; let (names, seen) = self.facts(&at, lines)?; let m: Vec<(&Mark, &Vec<V>)> = m.iter().filter_map(|x| seen.get(&(x.balance, x.row)).map(|v| (x, v))).collect();
+        let yes: Vec<bool> = m.iter().map(|x| x.0.yes).collect(); let all = yes.iter().filter(|y| **y).count(); if all == 0 { return Ok(vec![]) } let cost = |pick: &[bool], parts: usize| -> Option<f64> { let (mut miss, mut bad) = (0, 0); for (p, y) in pick.iter().zip(&yes) { miss += (*y && !p) as usize; bad += (!*y && *p) as usize } (miss * 10 <= all * 3).then_some((miss + bad) as f64 + parts as f64) };
+        let mut best: Vec<(f64, Vec<String>, Vec<bool>)> = vec![(cost(&vec![true; m.len()], 0).unwrap(), vec![], vec![true; m.len()])]; let mut beam = best.clone();
+        for _ in 0..3 {
+            let mut more: Vec<(f64, Vec<String>, Vec<bool>)> = vec![]; for (_, texts, on) in &beam { for (f, fact) in names.iter().enumerate() { let v: Vec<&V> = m.iter().map(|x| &x.1[f]).collect(); for (t, pick) in limits(fact, &v, &yes, on) { if texts.contains(&t) { continue } let pick: Vec<bool> = pick.iter().zip(on).map(|(a, b)| *a && *b).collect(); if pick == *on { continue } let t = [&texts[..], &[t]].concat(); if let Some(c) = cost(&pick, t.len()) { more.push((c, t, pick)) } } } }
+            more.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.iter().map(|t| t.len()).sum::<usize>().cmp(&b.1.iter().map(|t| t.len()).sum::<usize>()))); let mut had: Vec<Vec<bool>> = vec![]; more.retain(|x| !had.contains(&x.2) && { had.push(x.2.clone()); had.len() <= 12 }); if more.is_empty() { break } best.extend(more.iter().cloned()); beam = more;
+        }
+        best.sort_by(|a, b| a.0.total_cmp(&b.0)); let mut out: Vec<String> = vec![]; for (_, t, _) in best { let l = format!("try {name} at {at}:{} {does}", if t.is_empty() { String::new() } else { format!(" when {}", t.join(" and ")) }); if out.len() < n && !out.contains(&l) && self.does(&same_line(&l)).is_ok() { out.push(l) } } Ok(out)
     }
     /// What a worker gets to see of that: rows where it happened, and rows where it did not, and first of all those that the line gets wrong.
     fn where_it_happened(&self, held: &[String], line: &str, n: usize, seed: u64) -> Res<String> {
@@ -275,6 +291,27 @@ fn climb(off: &[i64], does: &[Vec<i64>], from: &[usize]) -> (Vec<usize>, usize) 
     if now.0 < 0 { (vec![], 0) } else { ((0..p).filter(|j| on[*j]).collect(), now.1 as usize) }
 }
 /// Where the `}}` is that belongs to a `{{` just before this. There can be others in between.
+/// The roundest number above `a` and up to `b`, or from `a` and below `b`.
+fn round(a: i128, b: i128, up: bool) -> i128 { let mid = (a + b) / 2; let ok = |x: i128| if up { x > a && x <= b } else { x >= a && x < b }; for zeros in (0..17).rev() { for k in [5, 1] { let s = k * 10i128.pow(zeros); let d = mid.div_euclid(s) * s; let mut v: Vec<i128> = [d - s, d, d + s, d + 2 * s].into_iter().filter(|x| ok(*x)).collect(); v.sort_by_key(|x| (x - mid).abs()); if let Some(x) = v.first() { return *x } } } if up { b } else { a } }
+/// Every simple condition on one fact that could tell the marked places from the others, among the rows that are still in.
+fn limits(fact: &str, v: &[&V], yes: &[bool], on: &[bool]) -> Vec<(String, Vec<bool>)> {
+    let f = if [" and ", " or ", "==", "!=", "<", ">", "not "].iter().any(|x| fact.contains(x)) && !fact.ends_with(')') || fact.starts_with("not ") { format!("({fact})") } else { fact.to_string() }; let mut out = vec![]; let rows: Vec<usize> = (0..v.len()).filter(|i| on[*i] && !matches!(v[*i], V::Nothing)).collect(); if !rows.iter().any(|i| yes[*i]) { return out }
+    if rows.iter().all(|i| matches!(v[*i], V::Bool(_))) { for b in [true, false] { out.push((if b { f.clone() } else { format!("not ({fact})") }, v.iter().map(|x| matches!(x, V::Bool(y) if *y == b)).collect())) } return out }
+    if rows.iter().any(|i| !matches!(v[*i], V::Num(_) | V::Text(_))) { return out }
+    let mut kinds: Vec<(String, usize, usize)> = vec![]; for i in &rows { let x = match v[*i] { V::Text(t) => format!("\"{t}\""), x => x.show() }; match kinds.iter_mut().find(|k| k.0 == x) { Some(k) => { if yes[*i] { k.1 += 1 } else { k.2 += 1 } } None => kinds.push((x, yes[*i] as usize, !yes[*i] as usize)) } if kinds.len() > 12 { break } }
+    if kinds.len() > 1 && kinds.len() <= 12 {
+        kinds.sort(); let is = |s: &[String]| -> Vec<bool> { v.iter().map(|x| s.contains(&match x { V::Text(t) => format!("\"{t}\""), x => x.show() })).collect() }; for (x, y, _) in &kinds { if *y > 0 { out.push((format!("{f} == {x}"), is(&[x.clone()]))) } else { let rest: Vec<String> = kinds.iter().filter(|k| k.0 != *x).map(|k| k.0.clone()).collect(); out.push((format!("{f} != {x}"), is(&rest))) } }
+        for s in [kinds.iter().filter(|k| k.1 > 0).map(|k| k.0.clone()).collect::<Vec<_>>(), kinds.iter().filter(|k| k.1 > k.2).map(|k| k.0.clone()).collect()] { if s.len() > 1 && s.len() < kinds.len() { out.push((format!("{f} in [{}]", s.join(", ")), is(&s))) } }
+    }
+    if rows.iter().all(|i| matches!(v[*i], V::Num(_))) {
+        let num = |i: usize| if let V::Num(n) = v[i] { *n } else { 0 }; let mut s: Vec<(i128, usize, usize)> = vec![]; let mut r = rows.clone(); r.sort_by_key(|i| num(*i)); for i in r { let n = num(i); match s.last_mut() { Some(x) if x.0 == n => { if yes[i] { x.1 += 1 } else { x.2 += 1 } } _ => s.push((n, yes[i] as usize, !yes[i] as usize)) } } if s.len() < 2 { return out }
+        let show = |n: i128| V::Num(n).show(); let from = |k: usize| round(s[k - 1].0, s[k].0, true); let to = |k: usize| round(s[k].0, s[k + 1].0, false); let pick = |a: Option<i128>, b: Option<i128>| -> Vec<bool> { v.iter().map(|x| matches!(x, V::Num(n) if a.is_none_or(|a| *n >= a) && b.is_none_or(|b| *n <= b))).collect() };
+        // Where to cut: at the first and last places where it happened, also without the outermost one, and wherever the fewest are wrong.
+        let ys: Vec<usize> = (0..s.len()).filter(|k| s[*k].1 > 0).collect(); let wrong = |a: usize, b: usize| -> usize { s.iter().enumerate().map(|(k, x)| if k >= a && k <= b { x.2 } else { x.1 }).sum() }; let last = s.len() - 1; let low = (0..=last).min_by_key(|k| wrong(*k, last)).unwrap(); let high = (0..=last).min_by_key(|k| wrong(0, *k)).unwrap(); let (mut lows, mut highs) = (vec![ys[0], low], vec![*ys.last().unwrap(), high]); if ys.len() > 5 { lows.push(ys[1]); highs.push(ys[ys.len() - 2]) } lows.sort(); lows.dedup(); highs.sort(); highs.dedup();
+        for a in &lows { if *a > 0 { out.push((format!("{f} >= {}", show(from(*a))), pick(Some(from(*a)), None))) } } for b in &highs { if *b < last { out.push((format!("{f} <= {}", show(to(*b))), pick(None, Some(to(*b))))) } }
+        for a in &lows { for b in &highs { if *a > 0 && *b < last && a <= b { out.push((format!("{f} >= {} and {f} <= {}", show(from(*a)), show(to(*b))), pick(Some(from(*a)), Some(to(*b))))) } } }
+    } out
+}
 fn close(s: &str) -> Option<usize> { let (mut i, mut deep) = (0, 0); while i < s.len() { let x = s.get(i..).unwrap_or(""); if x.starts_with("{{") { deep += 1; i += 2 } else if x.starts_with("}}") { if deep == 0 { return Some(i) } deep -= 1; i += 2 } else { i += 1 } } None }
 /// Puts values into a text, wherever it says {{...}}.
 fn fill(r: &mut Run, s: &str) -> Res<String> {
@@ -293,6 +330,7 @@ pub fn call(r: &mut Run, f: &str, v: Vec<V>) -> Res<V> {
         "runs_left" => V::Num(w.most.saturating_sub(w.asked.load(SeqCst)).min(1_000_000) as i128 * ONE),
         "measure" => { let (h, l, s) = (lines_of(at(0)?), lines_of(at(1)?), at(2)?.show()); w.measure(r.me.as_mut().unwrap(), &h, &l, &s)? }
         "where_it_happened" => { let (h, l) = (lines_of(at(0)?), at(1)?); let l = match lines_of(l).first() { Some(l) => l.clone(), None => return Ok(V::Text("There is no line yet.\n".into())) }; V::Text(w.where_it_happened(&h, &l, num(2)?, hash(&r.me.as_ref().unwrap().who))?) }
+        "conditions" => { let h = lines_of(at(0)?); let l = match lines_of(at(1)?).first() { Some(l) => l.clone(), None => return Ok(list(vec![])) }; let f = match at(2)? { V::List(l) => texts(&V::List(l.clone())), x => block(&x.show()).unwrap_or_default() }; list(w.conditions(&h, &l, &f, num(3)?).unwrap_or_default()) }
         "measure_each" => { let (h, l, s) = (lines_of(at(0)?), lines_of(at(1)?), at(2)?.show()); w.measure_each(r.me.as_mut().unwrap(), &h, &l, &s)? }
         "runs" => { let l = block(&at(0)?.show()).unwrap_or_default(); let h: Vec<&str> = l.iter().map(|s| s.as_str()).collect(); let e = if l.is_empty() { Some("There is no code block with rules in your answer.".to_string()) } else { w.balances(&h).err() }; record(vec![("lines", list(l)), ("done", V::Bool(e.is_none())), ("says", V::Text(e.unwrap_or_default()))]) }
         "prove" => { let p = w.prove(&lines_of(at(0)?))?; w.proven.lock().unwrap().extend(p.iter().cloned()); *w.last.lock().unwrap() = p.clone(); list(p) } "helping" => { let h = match v.get(1) { Some(h) => lines_of(h), None => vec![] }; list(w.helping(&lines_of(at(0)?), &h)) } "program" => { let h = texts(at(0)?); V::Text(join(&w.goal, &h.iter().map(|s| s.as_str()).collect::<Vec<_>>())?) }
@@ -319,7 +357,7 @@ fn read(p: &mut P, top: bool) -> Res<Vec<(W, usize)>> {
             else if p.eat("leave") { let each = p.eat("each"); W::Leave(p.expr()?, each) } else if p.eat("stop") { p.want("when")?; W::Stop(p.or()?) } else if p.eat("give") { W::Give(p.expr()?) } else { W::Act(p.act()?) }, l))
     }
 }
-fn blank(vars: HashMap<String, V>, me: Me) -> Run { Run { tables: HashMap::new(), files: HashMap::new(), scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0, me: Some(me), trail: None } }
+fn blank(vars: HashMap<String, V>, me: Me) -> Run { Run { tables: HashMap::new(), files: HashMap::new(), scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0, me: Some(me), trail: None, facts: None } }
 /// Says whether the nearest `repeat` is to stop.
 fn go(r: &mut Run, b: &[(W, usize)], left: &mut Vec<V>, out: &mut Option<V>) -> Res<bool> {
     for (w, line) in b {

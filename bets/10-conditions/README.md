@@ -12,3 +12,10 @@ Bet 1 is closed. This is groundwork for bet 3, on the weakness that bet 1 showed
 - Limits: one hour, and $0.05 for the list of facts.
 
 **What a pass would not show:** that workers give the right amount and useful facts in a real swarm, or that Tacit is better than no Tacit.
+
+## FAILED at the first try (`result-1.txt`)
+12 of 18 whole rules (9 were needed), and 2 of the 6 that look at a customer's other invoices (3 were needed). 20 seconds, $0.002.
+
+**What we learnt:** the work splits cleanly. In all 12 that were completed, the list held the fact that mattered, and Tacit found the limits by itself: "121 to 180 days", "10,000 to 20,000", "March, June, September or November". In all 6 that were missed, no fact on the list could say it: payments in the same month, earlier invoices of the same kind, days from invoice to payment, the Friday the 13th. Tacit can find a condition. It cannot find a fact that nobody has named.
+
+**What it does not show:** I gave the right amounts. And one list for all rules is not how a swarm would do it.

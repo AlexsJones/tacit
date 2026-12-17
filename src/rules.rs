@@ -248,6 +248,14 @@ pub fn everywhere(program: &str, line: &str) -> Res<Program> {
     let mut b = P { t: lex(&bare(line))?, i: 0, n: 0 }.body(true)?; let Some((S::At(w, r), l)) = b.pop() else { return Err("a rule says where it belongs".into()) }; let S::Rule { name, then, .. } = *r else { return Err("only a rule has a condition".into()) };
     let mut p = parse(program)?; if !place(&mut p.body, &w, &(S::Rule { name, when: None, then, or: vec![] }, l), &mut vec![]) { return Err(format!("line {l}: there is no waypoint `{w}`")) } Ok(p)
 }
+/// Where a rule belongs and what it does, as it was written: the longest end of the line that is a rule without a condition.
+pub fn action(line: &str) -> Res<(String, String)> {
+    let read = |l: &str| -> Option<(String, bool)> { let b = P { t: lex(l).ok()?, i: 0, n: 0 }.body(true).ok()?; match b.as_slice() { [(S::At(w, r), _)] => match &**r { S::Rule { when, .. } => Some((w.clone(), when.is_some())), _ => None }, _ => None } };
+    let l = bare(line); let (at, _) = read(&l).ok_or("this is not one rule at a waypoint")?; let rest = l.split_once(':').ok_or("a `:` is missing")?.1.trim().to_string();
+    for i in std::iter::once(0).chain(rest.match_indices(' ').map(|x| x.0 + 1)) { if rest.is_char_boundary(i) && read(&format!("rule x at {at}: {}", &rest[i..])).is_some_and(|x| !x.1) { return Ok((at, rest[i..].trim().to_string())) } } Err("this rule does nothing".into())
+}
+/// Facts, one expression for each. Gives those that can be read, with their text.
+pub fn facts(at: &str, lines: &[String]) -> (Facts, Vec<String>) { let mut f = Facts { at: at.into(), ask: vec![], seen: vec![] }; let mut t = vec![]; for l in lines { if let Ok(x) = lex(l) { let mut p = P { t: x, i: 0, n: 0 }; if let Ok(e) = p.or() { if *p.peek() == T::End { f.ask.push(e); t.push(l.clone()) } } } } (f, t) }
 pub fn parse(s: &str) -> Res<Program> {
     let mut p = P { t: lex(&bare(s))?, i: 0, n: 0 }; let (at, mut body): (Vec<_>, Vec<_>) = p.body(true)?.into_iter().partition(|(s, _)| matches!(s, S::At(..)));
     for (s, l) in at { let S::At(w, r) = s else { unreachable!() }; let mut names = vec![]; if !place(&mut body, &w, &(*r, l), &mut names) { return Err(format!("line {l}: there is no waypoint `{w}`. There are: {}", if names.is_empty() { "none".into() } else { names.join(", ") })) } }
@@ -256,7 +264,8 @@ pub fn parse(s: &str) -> Res<Program> {
 
 // ---------------------------------------------------------------- running
 struct Scope { vars: HashMap<String, V>, row: Option<(Arc<Table>, usize)>, noun: String, /** the row that a `where` is looking at: its columns are written with the table's name */ filter: bool }
-pub struct Run { tables: HashMap<String, Arc<Table>>, files: HashMap<String, String>, scopes: Vec<Scope>, /** its name, the amounts, and the column it goes by */ totals: Vec<(String, Vec<(String, i128)>, String)>, /** how many rows each rule changed */ pub fired: Vec<(String, u64)>, /** names that hold money */ money: Vec<String>, steps: u64, /** who this is, in a swarm */ me: Option<swarm::Me>, /** if somebody wants to know: the table's own columns, the row and by how much a rule changed an amount there */ trail: Option<Vec<(Vec<String>, usize, i128)>> }
+pub struct Run { tables: HashMap<String, Arc<Table>>, files: HashMap<String, String>, scopes: Vec<Scope>, /** its name, the amounts, and the column it goes by */ totals: Vec<(String, Vec<(String, i128)>, String)>, /** how many rows each rule changed */ pub fired: Vec<(String, u64)>, /** names that hold money */ money: Vec<String>, steps: u64, /** who this is, in a swarm */ me: Option<swarm::Me>, /** if somebody wants to know: the table's own columns, the row and by how much a rule changed an amount there */ trail: Option<Vec<(Vec<String>, usize, i128)>>, /** if somebody wants to know: facts to work out at a waypoint, and what they are in each row */ facts: Option<Facts> }
+pub struct Facts { at: String, ask: Vec<E>, pub seen: Vec<(Vec<String>, usize, Vec<V>)> }
 enum Next { On, Skip }
 fn order(a: &V, b: &V) -> Option<std::cmp::Ordering> {
     Some(match (a, b) {
@@ -296,7 +305,7 @@ impl Run {
             if let Some(t) = n.strip_suffix(".csv") { tables.insert(t.to_string(), Arc::new(csv(&s))); } files.insert(n, s);
         }
         let vars = given.as_object().into_iter().flatten().map(|(k, v)| (k.clone(), V::from(v))).collect();
-        Ok(Run { tables, files, scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0, me: None, trail: None })
+        Ok(Run { tables, files, scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0, me: None, trail: None, facts: None })
     }
     fn whole(t: &Arc<Table>) -> V { V::Rows(t.clone(), (0..t.rows.len()).collect()) }
     fn cell(t: &Table, i: usize, c: &str) -> Option<V> { t.cols.iter().position(|x| x == c).map(|k| t.rows[i][k].clone()) }
@@ -426,7 +435,7 @@ impl Run {
                 }
                 if self.scopes.len() == 1 { self.remember(&t, kept) }
             }
-            S::Waypoint(_, rules) => return self.waypoint(rules, out),
+            S::Waypoint(n, rules) => { self.look(n); return self.waypoint(rules, out) }
             S::At(w, _) => return Err(format!("a rule at `{w}` stands on a line of its own, outside any {{ }}")),
             S::Give(e) => {
                 let name = if let E::Name(n) = e { n.clone() } else { String::new() };
@@ -435,6 +444,8 @@ impl Run {
         }
         Ok(Next::On)
     }
+    /// A fact that cannot be worked out in a row is nothing there.
+    fn look(&mut self, at: &str) { let Some(f) = self.facts.take_if(|f| f.at == at) else { return }; let v: Vec<V> = f.ask.iter().map(|e| self.eval(e).unwrap_or(V::Nothing)).collect(); let mut f = f; if let Some((t, i)) = &self.scopes.last().unwrap().row { f.seen.push((t.cols[..t.own].to_vec(), *i, v)) } self.facts = Some(f) }
     /// Rules at a waypoint do not see each other. Each looks at things as they were when the waypoint was reached, and what they add and take off is added up. So their order makes no difference, and taking one out takes out what it did and nothing else.
     fn waypoint(&mut self, rules: &[(S, usize)], out: &mut Option<Value>) -> Res<Next> {
         let vars = self.scopes.last().unwrap().vars.clone(); let totals = self.totals.clone(); let (mut sum, mut adds): (HashMap<String, (V, String)>, Vec<Vec<i128>>) = (HashMap::new(), totals.iter().map(|t| vec![0; t.1.len()]).collect()); let mut skip = false;
