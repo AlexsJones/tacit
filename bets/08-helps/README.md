@@ -40,3 +40,31 @@ try late_fee at invoice: when left > 0 and month_end - date >= 90 left += 15   [
 **The structure is in the core.** `try` runs like a `rule`, what stands in `[ ]` is ignored, `helping(left, held)` writes the tries with their evidence, only `prove` makes a `rule`, and `give` refuses a line that `prove` did not let through. `--unproven yes` is a person's switch, for the side that has no proof to compare with. All four recordings of bet 5 replay to the same lines.
 
 **The commit with this text is the frozen code, and its id is the seed.** `rig helps-judge ID` runs once.
+
+## FAILED at the first try (commit ee7c994, 5 seconds, $0)
+| On the same 50 new companies | Right lines kept | Wrong lines let in |
+|---|---|---|
+| **Needed** | at least 80% | at most 5% |
+| **The new measure, 20 rules** | **76.6%** (383 of 500) | **6.2%** (31 of 500) |
+| Today's proof, 20 rules | 48.6% | 6.4% |
+
+Reported beside it, and deciding nothing:
+
+| | New measure: right kept / wrong let in | Today's proof: right kept / wrong let in |
+|---|---|---|
+| 5 rules | 100% / 3.3% | 88.7% / 4.7% |
+| 10 rules | 96.0% / 2.8% | 69.2% / 2.4% |
+| 40 rules | 49.3% / 6.8% | not run |
+| 20 rules, near misses | 94.2% / 50.0% of the near misses | 52.0% / 11.0% |
+
+**Was it the measure or the draw?** The same frozen code on 40 other batches of 50, with made-up seeds: 83.3% right and 3.8% wrong on average, and 33 of 40 batches pass. One batch to the next differs by about 2.8 points on the right lines and 0.8 on the wrong ones. None of the 40 was as bad as this one on both. So it was an unlucky draw. It still counts as a fail: the 40 were not set down before, and the risk was known (about 1 in 4) and taken.
+
+**What we learnt**
+- The measure sees much more than the proof does while the work goes on: on the same companies it keeps 77% of the right lines, and the proof 49%.
+- **The proof is not as clean as we said.** With half of the rules missing, it took in 32 of 500 wrong lines. They put some balance right by accident and spoiled none. "Puts right and spoils none" is strong when nearly everything has been found, and weaker before that. These wrong lines were picked to be the most convincing ones.
+- 50 companies are too few for a margin of 3 points. That is a fault in how the bet was set up, not in the measure.
+
+**What it does not show**
+- That the measure works at 40 rules. It does not: it keeps half.
+- Anything about agents. The wrong lines were picked by a program, and no agent wrote them.
+- That a program with `try` lines in it gets further than one without. That is for the bets with agents.
