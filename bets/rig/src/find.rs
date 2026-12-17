@@ -52,8 +52,8 @@ pub fn find(rules: &[Hidden], out: &Path, limit: f64) {
     pool(rules.len(), |i| {
         let r = &rules[i]; let f = out.join(format!("{}-found.json", r.id)); if f.exists() { return } let m = months(PAST, r); let mut talk = vec![json!({"role": "user", "content": brief(&m)})]; let mut best: (i64, String) = (0, String::new());
         for k in 1..=TRIES {
-            if t.elapsed().as_secs_f64() > limit { eprintln!("{}: out of time before try {k}", r.id); break } let (s, n, sec) = match model(&json!(talk), (i * 100 + k) as u64, 0.7, 1500) { Ok(x) => x, Err(e) => { eprintln!("{}: {e}", r.id); break } };
-            let l = line(&s); let (say, sc) = heard(&l, &m, k); let v = sc.fixed as i64 - (sc.fine - sc.kept) as i64; if let Ok(l) = &l { if sc.wrong > 0 && v > best.0 { best = (v, l.clone()) } }
+            if t.elapsed().as_secs_f64() > limit { eprintln!("{}: out of time before try {k}", r.id); break } let (s, n, sec) = match model(&json!(talk), (i * 100 + k) as u64, 0.7, 3000) { Ok(x) => x, Err(e) => { eprintln!("{}: {e}", r.id); break } };
+            let l = if n >= 3000 && block(&s).is_none() { Err("Your answer was cut off, because it was too long, and there was no line in it yet. Keep your thinking much shorter.".into()) } else { line(&s) }; let (say, sc) = heard(&l, &m, k); let v = sc.fixed as i64 - (sc.fine - sc.kept) as i64; if let Ok(l) = &l { if sc.wrong > 0 && v > best.0 { best = (v, l.clone()) } }
             writeln!(log.lock().unwrap(), "{}", json!({"rule": r.id, "try": k, "tokens": n, "seconds": sec, "line": l.clone().unwrap_or_else(|e| format!("({e})")), "fixed": sc.fixed, "wrong": sc.wrong, "spoiled": sc.fine - sc.kept, "ran": sc.wrong > 0})).unwrap();
             talk.push(json!({"role": "assistant", "content": s})); if say == "right" { break } talk.push(json!({"role": "user", "content": say}));
         }
