@@ -1,0 +1,8 @@
+rule settled at customer: when any(mine.left <= 0 and mine.paid > 0) balance -= 25.00
+rule late_fee at invoice: when kind == 20 and month_end - date <= 14   left -= 3% of full
+rule big_kind40_or50 at invoice: when kind in [40, 50] and left > 5000 left -= (left - 5000) * 0.04
+rule e20_60 at invoice: when kind == 20 and currency == "EUR" and count(payments) == 0 and month_end - date > 60 left -= 3% of full
+rule late_paid at invoice: when kind == 20 and any(payments.date - date > 32) and left >= 0 left -= 3% of full
+rule unpaid20_q at invoice: when kind == 20 and count(payments) == 0 and month_end - date > 14 and month_end - date >= 100 and month_end - date <= 110 left -= 3% of full
+rule late_paid_e at invoice: when kind == 20 and month_end - date > 14 and any(payments.date > date + 60 days) left -= 3% of full
+rule u_oct_full100 at invoice: when kind == 20 and count(payments) == 0 and month_end - date > 14 and month(date) == 10 and full >= 100 left -= 3% of full

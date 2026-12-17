@@ -1,0 +1,5 @@
+rule r1 at invoice: when currency != "GBP" left += 0.75% of full
+rule s9 at invoice: when count(payments) > 0 and left > 0 and any(payments.date > date + 30) left += 1% of left
+rule p3 at invoice: when left < 0 and kind == 50 and any(payments.date > date + 30 days) left += 1% of left
+rule h2 at invoice: when left < 0 and kind != 50 and any(payments.date > date + 30 days) left += 1% of left
+rule e9 at invoice: when kind == 20 and count(payments) == 0 and left >= 10000 left -= 580.78

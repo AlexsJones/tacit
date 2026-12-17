@@ -1,0 +1,1 @@
+Rules about a single invoice, at the waypoint `invoice`. Compare invoices by what they are: their kind, their currency, how large they are. Does a certain sort of invoice always bring a difference, as a percentage or as a fixed sum?

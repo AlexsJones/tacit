@@ -1,0 +1,8 @@
+rule b1 at customer: when sum(mine.paid) == 0 balance += 2% of balance
+rule f7 at customer: when sum(mine.left) > 9000 balance += 30.00
+rule e1c at invoice: when day(date) == 1 and paid < full left -= 0.5% of full
+rule late_k40_paidle_29 at invoice: when kind == 40 and paid <= full and last(payments.date) > date + 29 days left += 2% of full
+rule k50_r at invoice: when kind == 50 and paid > 0 and full > 9000 left += 30.00
+rule c9 at invoice: when kind == 20 and paid > full and currency != "GBP" left += 2% of full
+rule c5 at invoice: when paid > full and full > 9000 left += 30.00
+rule c1 at invoice: when kind == 20 and paid > full and full > 9000 left += 2% of full

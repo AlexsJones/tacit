@@ -1,0 +1,1 @@
+The invoice itself. Look at what sort of invoice is behind the wrong balances: its kind, its currency, how large it is, whether it is paid in full, in part, too much or not at all. Compare with the invoices behind the right balances. Think of rules such as a surcharge or discount for some kinds, a fee for foreign currency, or small amounts left over that are dropped.

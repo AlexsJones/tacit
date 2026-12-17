@@ -1,0 +1,17 @@
+let held = []
+let found = []
+repeat 9 {
+    stop when solved(held) or runs_left() == 0
+    fork 4 into found {
+        let angle = if worker == 1 then text("INVOICE.md") else if worker == 2 then text("DATES.md") else if worker == 3 then text("CUSTOMER.md") else text("OPEN.md")
+        let r = measure_each(held, found, ask(text("FIND.md")))
+        leave each r.lines
+        repeat 1 {
+            stop when r.done
+            r = measure_each(held, found, ask(text("AGAIN.md")))
+            leave each r.lines
+        }
+    }
+    held = prove(found)
+}
+give held
