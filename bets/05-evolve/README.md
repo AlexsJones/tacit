@@ -22,3 +22,12 @@ Set before anything was built or run.
 **What is right** with three rules in force: each adds and takes off what it did when it was the only one, as in bet 4.
 
 **Model:** DeepSeek Flash with low thinking, for both sides. Rehearsals use rules from bet 3 and do not count.
+
+## Rehearsal (not counted): three rules from bet 3, 3.11, 2.25 and 4.16
+11 minutes, $0.52. On 20 new months the starting program gets 37 of 120 balances right, plain notes 102 (2 of 3 rules), and the Tacit program 120 (3 of 3).
+- In generation 1 all four workers found the USD rule exactly, but it spoiled one balance where two rules cancel out. Tacit held a narrower version that spoils nothing, and swapped it for the right one in generation 2, when its partner had been found. Bet 4's gate would have refused it.
+- The notes side saw the same thing and drew the wrong conclusion: for two generations the notes said that the USD rule "cannot be unconditional".
+- Two of the five lines at the end are small corrections to the edge of another line. They are right, but they make the language longer than it has to be.
+- Both recordings give the same lines when replayed without a model.
+
+Nothing was changed after it. **The commit with this text is the frozen code, and its id is the seed.** Past months start at 2100, the 20 new ones at 2200.
