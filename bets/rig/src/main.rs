@@ -64,6 +64,7 @@ fn main() {
         Some("find-rehearse") => { let out = PathBuf::from(&a[1]); find::find(&hidden::REHEARSAL, &out, 180.0); find::fresh(&hidden::REHEARSAL, &out, 60.0); find::decide(&hidden::REHEARSAL, &out) }
         // Only the search, and only for the rules named: rig find-only OUT 3.24,4.18
         Some("find-only") => { let all = find::list(); let r: Vec<_> = all.into_iter().filter(|r| a[2].split(',').any(|x| x == r.id)).collect(); find::find(&r, &PathBuf::from(&a[1]), 600.0); println!("spent so far: ${:.3}", paid::spent()) }
+        Some("join-crowd") => join::crowd(),
         Some("join-check") => join::check(),
         // rig join SEED PAIRS [SKIP]
         Some("join") => join::join(a[1].parse().unwrap(), a[2].parse().unwrap(), a.get(3).and_then(|s| s.parse().ok()).unwrap_or(0)),

@@ -31,3 +31,10 @@ pub fn join(seed: u64, pairs: usize, skip: usize) {
 }
 /// Are the lines right on their own in the new program? And can each of them still be told apart?
 pub fn check() { for (r, l, n) in found() { let m = truth(PAST, &[r]); let q = rules::prove(&start(), &[], &l, &over(&m)).unwrap(); println!("round {n}  {:5} alone puts right {} of {}, spoils {}   {l}", r.id, q.fixed, q.wrong, q.spoiled) } }
+/// Beyond the bet: every line at once, and every set of `n` of them. Does each still earn its place when the others are also behind wrong balances?
+pub fn crowd() {
+    let all = found(); let rules: Vec<Hidden> = all.iter().map(|a| a.0).collect(); let lines: Vec<String> = all.iter().map(|a| a.1.clone()).collect(); let (past, new) = (truth(PAST, &rules), truth(NEW, &rules)); let right = |l: &[String]| part(&run(&rules::join(&start(), &l.iter().map(|s| s.as_str()).collect::<Vec<_>>()).unwrap(), &new).unwrap(), &new, |_, _| true);
+    println!("all 13 rules in force. With no line: {:?} balances right. With all 13 lines simply joined: {:?}", right(&[]), right(&lines)); let (held, no) = rules::gather(&start(), &[], &lines, &over(&past)).unwrap(); println!("with proof first, one at a time: {} taken in, {} refused, {:?} right", held.len(), no.len(), right(&held));
+    for n in [2usize, 3, 4] { let (mut sets, mut full, mut bad) = (0, 0, vec![]); for m in 0u32..1 << 13 { if m.count_ones() as usize != n { continue } let pick: Vec<usize> = (0..13).filter(|i| m >> i & 1 == 1).collect(); let past = truth(PAST, &pick.iter().map(|i| all[*i].0).collect::<Vec<_>>()); let (held, _) = rules::gather(&start(), &[], &pick.iter().map(|i| lines[*i].clone()).collect::<Vec<_>>(), &over(&past)).unwrap(); sets += 1; if held.len() == n { full += 1 } else { bad.push(pick.iter().map(|i| all[*i].0.id).collect::<Vec<_>>().join("+")) } if n == 4 && sets == 150 { break } }
+        println!("sets of {n}: every line was taken in for {full} of {sets}{}", if bad.is_empty() { String::new() } else { format!(". Not for {}", bad[..bad.len().min(6)].join(", ")) }) }
+}
