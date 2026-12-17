@@ -31,3 +31,25 @@ A new practice company (`rig tangled 20 6`), the same workers, runs and pass mar
 **A pass would show less than it sounds:** naming many candidates makes it easy to hit right amounts. So what matters beside it is how many rules come out whole.
 
 **Dry runs before the second try, with a script in the place of the workers ($0):** the script names 30 random round amounts in each answer. That gave about 200 different candidates with 9 or 10 of the 20 right ones among them, and Tacit found no whole rule. Two things were changed for it, both before freezing: with more than 40 candidates each starts lower than 4% (1.6 divided by how many there are; 40 or fewer are read as before), and candidates with no condition are not sent to the proof. Even so: 5 lines held, 0 rules whole. So with half of the right amounts missing and many wrong ones, nothing can be read, and the second try is mostly about what real workers put on their lists.
+
+## PASSED at the second try on its mark, and hollow (commit 1513ab0, `result-2.txt`): 16 of 20 amounts named, 1 rule whole
+| One swarm, 20 rules, Haiku workers | First try | Second try |
+|---|---|---|
+| Right amounts named | 3 of 20 | **16 of 20** |
+| Different amounts named in all | 81 | 192 |
+| Rules whole | 0 | 1 |
+| Lines held | 30, none of them a real rule | 3, all with a right amount |
+| Balances right on new months, of 120 | 3 (0 at the start) | 8 (6 at the start) |
+| Runs used, tokens, dollars | 26, 69 thousand, $0.06 | 30, 73 thousand, $0.07 |
+
+**What we learnt**
+- **Small workers can name the amounts, if they are asked for simple candidates and not for fits.** 16 of 20 came, and no amount such as 186.64 any more.
+- **Tacit cannot sort 192 candidates.** It found conditions for a handful of amounts and one whole rule. In `13-wrong-amounts`, 20 right amounts with 20 wrong ones gave 7 of 20 rules, and with no wrong ones 10. So the loss is now in Tacit's reading and not in the workers.
+- With no fitted lines, the proof let in nothing wrong this time. The weakness found in the first try is still there.
+
+**What it does not show**
+- The pass mark was about naming, and naming many candidates makes it easy. As a test of the whole job this is a fail: 1 rule of 20.
+- One swarm on one company each time, with used-up rules and the smallest model at low effort. A stronger worker may name fewer and better candidates.
+- Nothing about Tacit against no Tacit.
+
+**For bet 3:** as things are, a Tacit swarm that starts from nothing gets about 1 rule of 20 on a 20-rule company, and nothing with about 40. Bet 3 should not be run before a rehearsal shows more than that.
