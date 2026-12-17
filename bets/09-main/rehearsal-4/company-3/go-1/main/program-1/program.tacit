@@ -1,0 +1,23 @@
+let tried = []
+let held = []
+let lap = 0
+repeat 9 {
+    stop when solved(held)
+    stop when runs_left() == 0
+    lap = lap + 1
+    fork 4 into tried {
+        let first = if worker == 1 then text("lead_percent.md") else if worker == 2 then text("lead_fixed.md") else if worker == 3 then text("lead_payment.md") else text("lead_less.md")
+        let later = if worker == 1 then text("later_simple.md") else if worker == 2 then text("later_repair.md") else if worker == 3 then text("later_invoice.md") else text("later_customer.md")
+        let focus = if lap == 1 then first else later
+        let result = measure(held, tried, ask(text("find.md")))
+        leave result.line
+        repeat 2 {
+            stop when result.done
+            stop when result.line != nothing and result.fixed >= 10 and result.spoiled == 0
+            result = measure(held, tried, ask(text("again.md")))
+            leave result.line
+        }
+    }
+    held = prove(tried)
+}
+give held

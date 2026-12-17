@@ -75,3 +75,7 @@ Both sides also run on a better core, so this makes no difference between them: 
 The pass mark stays: at least as many balances right as the one written by hand, over three new companies with two swarms each.
 
 Before it, rehearsal 4 on the used-up companies 1 and 3, main agent's side only. The second try is only spent if that gets at least 140 of 240 (so far 94 to 113, by hand 112).
+
+**Rehearsal 4: 155 of 240, so the second try goes ahead.** Company 1 was solved whole, 120 of 120 and all three rules, with 24 of its 36 runs. Company 3 stays at 35: one of its rules looks at payments in the same calendar month over all of a customer's invoices, and no worker read that off. One company solved and one not is a lopsided result, so this is no sure thing.
+
+Time limit for the second try: 20 minutes. Cost limit: $2.70. The nine rules of the first try are not in the draw.
