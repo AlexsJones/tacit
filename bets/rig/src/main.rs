@@ -1,6 +1,6 @@
 //! The rig for the bets.   rig check | rig write OUT [tacit|python] | rig judge OUT
 #[allow(dead_code)] #[path = "../../../src/rules.rs"] mod rules;
-mod books; mod set_a; mod set_b;
+mod books; mod set_a; mod set_b; mod set_c;
 use serde_json::{json, Value}; use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 const HOME: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 fn read(f: &str) -> String { fs::read_to_string(format!("{HOME}/{f}")).unwrap() }
@@ -8,8 +8,9 @@ fn want(b: &books::Book, v: &[i64]) -> BTreeMap<String, String> { b.people.iter(
 fn got(v: &Value) -> Option<BTreeMap<String, String>> { Some(v.as_object()?.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").into())).collect()) }
 fn tacit(p: &str, d: &Path) -> Result<Value, String> { let p = rules::parse(p)?; rules::Run::new(d, &json!({}))?.run(&p) }
 const N: u64 = 60;
-fn shelf() -> (PathBuf, Vec<books::Book>) {
-    let d = std::env::temp_dir().join("tacit-bet-books"); let b: Vec<_> = (0..N).map(books::make).collect(); for (i, b) in b.iter().enumerate() { b.write(&d.join(format!("{i:02}"))) } (d, b)
+/// Sixty random books, written out. Practice books start at 100, the ones that decide at 200.
+fn shelf(from: u64) -> (PathBuf, Vec<books::Book>) {
+    let d = std::env::temp_dir().join(format!("tacit-bet-books-{from}")); let b: Vec<_> = (from..from + N).map(books::make).collect(); for (i, b) in b.iter().enumerate() { b.write(&d.join(format!("{i:02}"))) } (d, b)
 }
 /// Runs somebody's Python on every book at once, in a box with no network and nothing to change.
 fn python(code: &str, d: &Path) -> Result<Vec<Value>, String> {
@@ -18,8 +19,8 @@ fn python(code: &str, d: &Path) -> Result<Vec<Value>, String> {
     let v: Vec<Value> = String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
     if v.len() == N as usize { Ok(v) } else { Err(String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("nothing was printed").into()) }
 }
-fn model(q: &str, seed: u64) -> Result<(String, u64, f64), String> {
-    let body = json!({"messages": [{"role": "user", "content": q}], "temperature": 0.0, "seed": seed, "max_tokens": 3000, "chat_template_kwargs": {"enable_thinking": false}}); let t = Instant::now();
+fn model(talk: &Value, seed: u64) -> Result<(String, u64, f64), String> {
+    let body = json!({"messages": talk, "temperature": 0.0, "seed": seed, "max_tokens": 3000, "chat_template_kwargs": {"enable_thinking": false}}); let t = Instant::now();
     let mut c = Command::new("curl").args(["-sS", "-m", "300", "-H", "Content-Type: application/json", "-d", "@-", "http://127.0.0.1:8124/v1/chat/completions"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     c.stdin.take().unwrap().write_all(body.to_string().as_bytes()).map_err(|e| e.to_string())?; let o = c.wait_with_output().map_err(|e| e.to_string())?; let v: Value = serde_json::from_slice(&o.stdout).map_err(|e| e.to_string())?;
     Ok((v["choices"][0]["message"]["content"].as_str().ok_or(v.to_string())?.into(), v["usage"]["completion_tokens"].as_u64().unwrap_or(0), t.elapsed().as_secs_f64()))
@@ -38,8 +39,23 @@ fn judge(arm: &str, code: &str, r: &set_a::Rule, d: &Path, b: &[books::Book]) ->
     let out: Result<Vec<Value>, String> = if arm == "tacit" { (0..b.len()).map(|i| tacit(code, &d.join(format!("{i:02}")))).collect() } else { python(code, d) };
     match out { Err(e) => (0, format!("did not run: {e}")), Ok(v) => { let y: Vec<bool> = v.iter().zip(b).map(|(v, b)| got(v) == Some(want(b, &(r.right)(b)))).collect(); let n = y.iter().filter(|y| **y).count(); (n, if n == b.len() { "right".into() } else { let i = y.iter().position(|y| !y).unwrap(); let (g, w) = (got(&v[i]).unwrap_or_default(), want(&b[i], &(r.right)(&b[i]))); let c = w.iter().find(|(k, x)| g.get(*k) != Some(x)).map(|(k, x)| format!("{k}: {} and not {x}", g.get(k).cloned().unwrap_or("nothing".into()))).unwrap_or_default(); format!("wrong on {} of {} books, first on {i:02}, {c}", b.len() - n, b.len()) }) } }
 }
+/// What the agent is told after a try that was not right: the error, or one practice month where it is wrong.
+fn feedback(arm: &str, code: Option<String>, r: &set_a::Rule, d: &Path, b: &[books::Book]) -> Option<String> {
+    let end = "\n\nFind the mistake, and think it through in a few short lines. Then give the complete corrected program in one code block."; let Some(code) = code else { return Some(format!("There is no code block in your answer.{end}")) };
+    let out: Result<Vec<Value>, String> = if arm == "tacit" { (0..b.len()).map(|i| tacit(&code, &d.join(format!("{i:02}")))).collect() } else { python(&code, d) };
+    let v = match out { Err(e) => return Some(format!("Your program does not run. The error is:\n{e}{end}")), Ok(v) => v }; let bad: Vec<usize> = (0..b.len()).filter(|i| got(&v[*i]) != Some(want(&b[*i], &(r.right)(&b[*i])))).collect(); let i = *bad.first()?;
+    let (k, g, w) = (&b[i], got(&v[i]).unwrap_or_default(), (r.right)(&b[i])); let mut s = format!("Your program runs, but it is wrong in {} of {} practice months. One of them, with the month end {}:\n", bad.len(), b.len(), books::iso(k.end));
+    for (n, (p, w)) in k.people.iter().zip(&w).enumerate().filter(|(_, (p, w))| g.get(**p) != Some(&books::cash(**w))).take(3) {
+        s += &format!("\n{p}: your program says {}, and the right balance is {}. Their invoices and payments up to the month end:\n", g.get(*p).map_or("nothing", |x| x), books::cash(*w));
+        for i in k.due().filter(|i| i.who == n) { s += &format!("- {} dated {}, kind {}, {} {}{}; paid: {}\n", i.n, books::iso(i.day), i.kind, i.cur, books::cash(i.amount), if i.cur == "GBP" { String::new() } else { format!(" = {} pounds", books::cash(k.pounds(i))) }, { let p: Vec<String> = k.paid(i).iter().map(|p| format!("{} on {}", books::cash(p.1), books::iso(p.0))).collect(); if p.is_empty() { "nothing".into() } else { p.join(", ") } }) }
+    }
+    Some(s + end)
+}
+/// The last code in a talk, and how many tries it took.
+fn last(f: &Path) -> Option<(Option<String>, usize)> { let v: Value = serde_json::from_str(&fs::read_to_string(f).ok()?).ok()?; let a: Vec<&str> = v.as_array()?.iter().filter(|m| m["role"] == "assistant").filter_map(|m| m["content"].as_str()).collect(); Some((block(a.last()?), a.len())) }
 fn main() {
-    let a: Vec<String> = std::env::args().skip(1).collect(); let (d, b) = shelf(); let rules: &[set_a::Rule] = if std::env::var("SET").as_deref() == Ok("b") { &set_b::RULES } else { &set_a::RULES };
+    let a: Vec<String> = std::env::args().skip(1).collect(); let set = std::env::var("SET").unwrap_or("a".into()); let rules: &[set_a::Rule] = match set.as_str() { "a" => &set_a::RULES, "b" => &set_b::RULES, "c" => &set_c::RULES, _ => panic!("no such set") };
+    let (d, b) = shelf(std::env::var("BOOKS").ok().and_then(|s| s.parse().ok()).unwrap_or(if set == "a" || set == "b" { 0 } else { 200 }));
     match a.first().map(|s| s.as_str()) {
         Some("check") => {
             let base = read("02-write/base.tacit"); let py = python(&read("02-write/base.py"), &d).unwrap();
@@ -51,8 +67,31 @@ fn main() {
             let jobs: Vec<(&str, usize)> = ["tacit", "python"].into_iter().filter(|x| a.get(2).is_none_or(|y| y == x)).flat_map(|x| (0..rules.len()).map(move |i| (x, i))).collect(); let next = AtomicUsize::new(0);
             std::thread::scope(|s| for _ in 0..4 { s.spawn(|| loop {
                 let Some((arm, i)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) else { break }; let f = out.join(format!("{arm}-{}.md", rules[*i].id)); if f.exists() { continue }
-                match model(&ask(arm, rules[*i].says), 1) { Ok((s, n, t)) => { fs::write(&f, &s).unwrap(); writeln!(log.lock().unwrap(), "{}", json!({"arm": arm, "rule": rules[*i].id, "tokens": n, "seconds": t})).unwrap() } Err(e) => eprintln!("{arm} {}: {e}", rules[*i].id) }
+                match model(&json!([{"role": "user", "content": ask(arm, rules[*i].says)}]), 1) { Ok((s, n, t)) => { fs::write(&f, &s).unwrap(); writeln!(log.lock().unwrap(), "{}", json!({"arm": arm, "rule": rules[*i].id, "tokens": n, "seconds": t})).unwrap() } Err(e) => eprintln!("{arm} {}: {e}", rules[*i].id) }
             }); }); println!("{:.0} seconds", t.elapsed().as_secs_f64());
+        }
+        Some("tries") => {
+            let out = PathBuf::from(&a[1]); fs::create_dir_all(&out).unwrap(); let (pd, pb) = shelf(100); let t = Instant::now(); let limit: f64 = a[2].parse().unwrap(); let log = Mutex::new(fs::OpenOptions::new().create(true).append(true).open(out.join("log.jsonl")).unwrap());
+            let jobs: Vec<(&str, usize)> = (0..rules.len()).flat_map(|i| [("tacit", i), ("python", i)]).collect(); let next = AtomicUsize::new(0);
+            std::thread::scope(|s| for _ in 0..4 { s.spawn(|| 'job: loop {
+                let Some((arm, i)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) else { break }; let r = &rules[*i]; let f = out.join(format!("{arm}-{}.json", r.id)); if f.exists() { continue }
+                let mut talk = vec![json!({"role": "user", "content": ask(arm, r.says)})];
+                for k in 1..=3 {
+                    if t.elapsed().as_secs_f64() > limit { eprintln!("out of time before try {k} of {arm} {}", r.id); if k == 1 { continue 'job } else { break } }
+                    let (s, n, sec) = match model(&json!(talk), 1) { Ok(x) => x, Err(e) => { eprintln!("{arm} {}: {e}", r.id); continue 'job } };
+                    let say = feedback(arm, block(&s), r, &pd, &pb); talk.push(json!({"role": "assistant", "content": s})); writeln!(log.lock().unwrap(), "{}", json!({"arm": arm, "rule": r.id, "try": k, "tokens": n, "seconds": sec, "practice": say.as_deref().map_or("right", |s| s.split("\n\n").next().unwrap())})).unwrap();
+                    match say { Some(m) if k < 3 => talk.push(json!({"role": "user", "content": m})), _ => break }
+                }
+                if talk.last().unwrap()["role"] == "user" { talk.pop(); } fs::write(&f, serde_json::to_string_pretty(&talk).unwrap()).unwrap()
+            }); }); println!("{:.0} seconds", t.elapsed().as_secs_f64());
+        }
+        // What an agent would be told if it handed back the starting program, and what it would be told if it was right.
+        Some("told") => { let (pd, pb) = shelf(100); for (arm, f) in [("tacit", "base.tacit"), ("python", "base.py")] { println!("=== {arm}\n{}\n", feedback(arm, Some(read(&format!("02-write/{f}"))), &rules[4], &pd, &pb).unwrap()) } println!("=== all twenty right ones pass: {}", rules.iter().all(|r| feedback("tacit", Some(gold(r)), r, &pd, &pb).is_none())); println!("=== {}", feedback("tacit", Some("let x = set()".into()), &rules[4], &pd, &pb).unwrap()) }
+        Some("decide") => {
+            let out = PathBuf::from(&a[1]); for arm in ["tacit", "python"] {
+                let (mut n, mut at) = (0, [0; 4]); for r in rules { let Some((c, k)) = last(&out.join(format!("{arm}-{}.json", r.id))) else { println!("{arm:6} {:5} no answer", r.id); continue }; let (y, why) = c.map_or((0, "no code in the reply".into()), |c| judge(arm, &c, r, &d, &b)); if y == b.len() { n += 1; at[k] += 1 } println!("{arm:6} {:5} after {k}: {why}", r.id) }
+                println!("{arm}: {n} of {} right, of which {} at the first try, {} at the second, {} at the third\n", rules.len(), at[1], at[2], at[3])
+            }
         }
         Some("judge") => {
             let out = PathBuf::from(&a[1]); for arm in ["tacit", "python"] {
