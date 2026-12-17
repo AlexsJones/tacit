@@ -93,7 +93,7 @@ Three new companies, none of their rules used before. Balances right on new mont
 **So bet 1 has failed twice, and we stop it.** Both tries together: 750 of 1,440 for the main agent's programs, 808 for the one written by hand.
 
 **What it means, plainly**
-- A main agent (Opus 5.5) **can write a Tacit program that runs sub-agents**: all twelve counted programs ran at the first try and used the new word. It **did not do at least as well as the program written by hand**, on either draw.
+- A main agent (Opus 5.5) **can write a Tacit program that runs sub-agents**: all twelve counted programs ran at the first try, and the six of this try all used the new word. It **did not do at least as well as the program written by hand**, on either draw.
 - On this draw **neither side got far**. One whole rule was found in twelve swarms (by a main agent's program). Both sides added little to what was right at the start: 56 and 92 balances of the 454 that were wrong.
 - The whole gap of 36 comes from company 3. There both handwritten swarms came upon "half off the latest kind 50", and neither of the main agent's did. On companies 1 and 2 the two sides are level, 213 each.
 
