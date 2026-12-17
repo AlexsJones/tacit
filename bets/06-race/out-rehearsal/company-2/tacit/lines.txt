@@ -1,0 +1,2 @@
+rule month_end_fee at invoice: when date == last_of_month(date) left += 0.75% of full
+rule open_pair_credit at customer: when count(mine.left where mine.left > 0) == 2 balance -= 25
