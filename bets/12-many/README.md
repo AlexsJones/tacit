@@ -25,3 +25,13 @@ Bet 3 of the goal needs companies with 20 and 40 rules. So far `where_it_happene
 **All known amounts are looked at together.** For each balance Tacit tries small combinations of amounts and places. If the pennies leave one way only, and that way is very unlikely to be chance, all of it is read at once: what happened, and what did not. What is held already is taken as it is, and a combination may also put it right.
 
 First a check on practice companies: how many of these readings are true. Then six new companies with 20 rules and the same pass mark: at least 7 of 20 whole on average. If it fails again, this idea stops.
+
+**Practice, not counted** (`DRAW=9`, three companies with 20 rules, nothing held yet for the readings):
+
+| | Readings that it happened | True | Whole of 20, proven only / with helping lines |
+|---|---|---|---|
+| One amount at a time | 30 | 93.3% | not run |
+| All together | 208 | 97.6% | 7.0 / 7.0 |
+| All together, and how often each amount happens is learnt from the first readings | 327 | 95.1% | 7.7 / 9.3 |
+
+The last one is frozen for the second try: `TOGETHER=yes DRAW=2 rig many 20 6`. Tuning was done on the practice companies only.

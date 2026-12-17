@@ -7,8 +7,9 @@ pub const CALLS: [&str; 24] = ["still_missing", "conditions", "where_it_happened
 pub struct Said { pub text: String, pub tokens: u64, pub seconds: f64 }
 /// Who asks, and the conversation so far.
 pub type Asker = Box<dyn Fn(&str, &Value) -> Res<Said> + Send + Sync>;
-/** a place in the past months, and whether a line's amount happened there */ pub struct Mark { pub balance: usize, pub row: usize, pub text: String, pub yes: bool, /** the line's own condition picks it */ pub hit: bool }
-pub struct World { /** where the program and its texts are */ dir: PathBuf, goal: String, /** what a worker gets to see of one balance */ show: String, past: Vec<Month>, ask: Asker, log: Mutex<fs::File>, began: Instant, limit: f64, /** every balance: its month, whose it is, and how many pennies the starting program is off */ keys: Vec<(usize, String)>, start: Vec<i64>, right: Vec<i64>, /** what each line changes, worked out once */ does: Mutex<HashMap<String, Arc<Res<Vec<i64>>>>>, /** stop everything when nobody answers, so that it can carry on later, and no worker is lost on the way */ pub strict: bool, broken: Mutex<Option<String>>, /** what `prove` has let through */ proven: Mutex<Vec<String>>, /** a person allows lines to be given that were never proven, to compare with */ pub unproven: bool, /** how many questions a person allows in all */ pub most: usize, asked: AtomicUsize, /** what went wrong in workers */ failed: Mutex<Vec<String>>, /** what was held the last time something was proven */ last: Mutex<Vec<String>> }
+/** for each balance the rows that a line changes, what a worker sees of them, and the pennies */ type Rows = Vec<Vec<(usize, String, i64)>>;
+/** a place in the past months, and whether a line's amount happened there */ #[derive(Clone)] pub struct Mark { pub balance: usize, pub row: usize, pub text: String, pub yes: bool, /** the line's own condition picks it */ pub hit: bool }
+pub struct World { /** where the program and its texts are */ dir: PathBuf, goal: String, /** what a worker gets to see of one balance */ show: String, past: Vec<Month>, ask: Asker, log: Mutex<fs::File>, began: Instant, limit: f64, /** every balance: its month, whose it is, and how many pennies the starting program is off */ keys: Vec<(usize, String)>, start: Vec<i64>, right: Vec<i64>, /** what each line changes, worked out once */ does: Mutex<HashMap<String, Arc<Res<Vec<i64>>>>>, /** which rows each line changes, worked out once */ rows: Mutex<HashMap<String, Arc<Rows>>>, /** stop everything when nobody answers, so that it can carry on later, and no worker is lost on the way */ pub strict: bool, broken: Mutex<Option<String>>, /** what `prove` has let through */ proven: Mutex<Vec<String>>, /** a person allows lines to be given that were never proven, to compare with */ pub unproven: bool, /** how many questions a person allows in all */ pub most: usize, asked: AtomicUsize, /** what went wrong in workers */ failed: Mutex<Vec<String>>, /** what was held the last time something was proven */ last: Mutex<Vec<String>> }
 /// One worker, or the program itself.
 pub struct Me { world: Arc<World>, who: String, forks: usize, talk: Vec<Value>, tried: Vec<String> }
 #[derive(Clone, Copy, Debug, Default, PartialEq)] struct Score { fixed: usize, wrong: usize, spoiled: usize, fine: usize }
@@ -34,7 +35,7 @@ impl World {
     pub fn new(dir: PathBuf, goal: String, show: String, past: Vec<Month>, ask: Asker, out: &Path, limit: f64) -> Res<World> {
         fs::create_dir_all(out).map_err(|e| e.to_string())?; let log = fs::OpenOptions::new().create(true).append(true).open(out.join("log.jsonl")).map_err(|e| e.to_string())?;
         let (mut keys, mut right) = (vec![], vec![]); for (i, m) in past.iter().enumerate() { for (k, r) in &m.1 { keys.push((i, k.clone())); right.push(pennies(r)) } }
-        let mut w = World { dir, goal, show, past, ask, log: Mutex::new(log), began: Instant::now(), limit, keys, start: vec![], right, does: Mutex::new(HashMap::new()), strict: false, broken: Mutex::new(None), proven: Mutex::new(vec![]), unproven: false, most: usize::MAX, asked: AtomicUsize::new(0), failed: Mutex::new(vec![]), last: Mutex::new(vec![]) }; w.start = w.balances(&[])?; Ok(w)
+        let mut w = World { dir, goal, show, past, ask, log: Mutex::new(log), began: Instant::now(), limit, keys, start: vec![], right, does: Mutex::new(HashMap::new()), rows: Mutex::new(HashMap::new()), strict: false, broken: Mutex::new(None), proven: Mutex::new(vec![]), unproven: false, most: usize::MAX, asked: AtomicUsize::new(0), failed: Mutex::new(vec![]), last: Mutex::new(vec![]) }; w.start = w.balances(&[])?; Ok(w)
     }
     fn note(&self, v: Value) { let _ = writeln!(self.log.lock().unwrap(), "{v}"); }
     fn balances(&self, lines: &[&str]) -> Res<Vec<i64>> {
@@ -99,6 +100,30 @@ impl World {
         let line = same_line(line); join(&self.goal, &[&line])?; let all = self.rows(&everywhere(&self.goal, &line)?)?; let part = |l: &String| parse(&join(&self.goal, &[l]).unwrap_or_default()).and_then(|p| self.rows(&p)).is_ok_and(|v| v.iter().zip(&all).all(|(a, b)| a.iter().all(|x| b.iter().any(|y| y.0 == x.0 && y.1 == x.1 && (y.2 - x.2).abs() <= 1))));
         let rest: Vec<String> = held.iter().filter(|l| !part(l)).cloned().collect(); self.marks_in(&minus(&self.off(), &self.sum(&rest)), &line)
     }
+    /// All known amounts at once. With many rules, a balance is hardly ever off by one amount alone. So for each balance Tacit goes through the small combinations of amounts and places, and weighs those that fit to the penny against how often a combination fits by chance. A place is marked only if nearly all of that weight agrees. Held lines stay as they are, and a combination may also put one right.
+    pub fn together(&self, held: &[String], lines: &[String]) -> Res<Vec<(String, Vec<Mark>)>> {
+        let amounts = self.amounts(lines); let left = minus(&self.off(), &self.sum(held)); let mut all = vec![]; let mut fires: Vec<Vec<std::collections::HashSet<usize>>> = vec![];
+        for a in &amounts { let w = action(a)?; all.push(self.seen_rows(&format!("* {a}"), || everywhere(&self.goal, a))?); let mut f = vec![std::collections::HashSet::new(); self.keys.len()]; for h in held.iter().filter(|h| action(h).is_ok_and(|x| x == w)) { for (k, r) in self.seen_rows(h, || parse(&join(&self.goal, &[h])?))?.iter().enumerate() { f[k].extend(r.iter().map(|x| x.0)) } } fires.push(f) }
+        let one = |k: usize, often: &[f64]| -> Vec<(usize, usize, bool)> {
+            let items: Vec<(usize, usize, i64, bool, f64)> = all.iter().enumerate().flat_map(|(a, v)| v[k].iter().enumerate().map(move |(i, r)| (a, i, r.0, r.2))).map(|(a, i, row, d)| { let on = fires[a][k].contains(&row); (a, i, if on { -d } else { d }, on, if on { 0.03 } else { often[a] }) }).collect(); let v = items.len(); if v == 0 { return vec![] }
+            let count = |n: usize| (0..n).fold(1.0, |x, i| x * (v - i) as f64 / (i + 1) as f64); let mut most = 0; let mut sets = 1.0; while most < 4.min(v) && sets + count(most + 1) <= 400_000.0 { most += 1; sets += count(most) }
+            let near = 500; let (mut fit, mut by_chance, mut last): (Vec<(f64, [usize; 4], usize)>, f64, f64) = (vec![], 0.0, 0.0);
+            fn go(items: &[(usize, usize, i64, bool, f64)], from: usize, on: &mut [usize; 4], n: usize, most: usize, left: i64, weight: f64, see: &mut impl FnMut(i64, f64, &[usize; 4], usize)) { see(left, weight, on, n); if n == most { return } for i in from..items.len() { on[n] = i; go(items, i + 1, on, n + 1, most, left - items[i].2, weight * items[i].4 / (1.0 - items[i].4), see) } }
+            go(&items, 0, &mut [0; 4], 0, most, left[k], 1.0, &mut |rest, weight, on, n| if rest == 0 { fit.push((weight, *on, n)) } else if rest.abs() <= near && n > 0 { by_chance += weight; if n == most { last += weight } });
+            // Bigger combinations are not gone through. How much they could weigh is worked out from how many there are.
+            let more: f64 = { let q = items.iter().map(|i| i.4 / (1.0 - i.4)).sum::<f64>() / v as f64; let mut x = 1.0; let mut t = 0.0; for n in most..v { x *= q * (v - n) as f64 / (n + 1) as f64; t += x } t }; let chance = (by_chance + last * more) / (2 * near) as f64; let sum: f64 = fit.iter().map(|f| f.0).sum(); if sum == 0.0 || sum / (sum + chance) < 0.9 { return vec![] }
+            items.iter().enumerate().filter_map(|(i, x)| { let w: f64 = fit.iter().filter(|f| f.1[..f.2].contains(&i)).map(|f| f.0).sum::<f64>() / (sum + chance); if w >= 0.85 { Some((x.0, x.1, !x.3)) } else if w <= 0.03 { Some((x.0, x.1, x.3)) } else { None } }).collect()
+        };
+        // How often each amount happens is learnt from the first readings, and then everything is read again.
+        let mut often = vec![0.13; amounts.len()]; let mut out = vec![]; for round in 0..3 {
+            let next = AtomicUsize::new(0); let found: Mutex<Vec<(usize, Vec<(usize, usize, bool)>)>> = Mutex::new(vec![]); std::thread::scope(|t| for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()) { t.spawn(|| loop { let k = next.fetch_add(1, SeqCst); if k >= self.keys.len() { break } let m = one(k, &often); found.lock().unwrap().push((k, m)) }); });
+        out = found.into_inner().unwrap(); if round < 2 { let mut n = vec![(1.0, 8.0); amounts.len()]; for (k, m) in &out { for (a, i, yes) in m { if !fires[*a][*k].contains(&all[*a][*k][*i].0) { n[*a].1 += 1.0; n[*a].0 += *yes as u8 as f64 } } } often = n.iter().map(|x: &(f64, f64)| (x.0 / x.1).clamp(0.02, 0.6)).collect() }
+        }
+        out.sort_by_key(|x| x.0); let mut marks: Vec<(String, Vec<Mark>)> = amounts.iter().map(|a| (a.clone(), vec![])).collect(); for (k, m) in out { for (a, i, yes) in m { let r = &all[a][k][i]; marks[a].1.push(Mark { balance: k, row: r.0, text: r.1.clone(), yes, hit: fires[a][k].contains(&r.0) }) } } Ok(marks)
+    }
+    /// The pennies of an amount in each place.
+    pub fn amounts_at(&self, line: &str) -> HashMap<(usize, usize), i64> { everywhere(&self.goal, line).and_then(|p| self.rows(&p)).unwrap_or_default().iter().enumerate().flat_map(|(k, v)| v.iter().map(move |r| ((k, r.0), r.2))).collect() }
+    fn seen_rows(&self, key: &str, p: impl Fn() -> Res<Program>) -> Res<Arc<Rows>> { if let Some(x) = self.rows.lock().unwrap().get(key) { return Ok(x.clone()) } let x = Arc::new(self.rows(&p()?)?); self.rows.lock().unwrap().insert(key.into(), x.clone()); Ok(x) }
     /// The same, in what is left over for each balance.
     fn marks_in(&self, left: &[i64], line: &str) -> Res<Vec<Mark>> {
         let line = same_line(line); let all = self.rows(&everywhere(&self.goal, &line)?)?; let mine = self.rows(&parse(&join(&self.goal, &[&line])?)?)?; let mut out = vec![];
@@ -115,7 +140,15 @@ impl World {
     }
     /// An agent gives a line with the right amount, and facts to look at. Tacit marks where the amount happened, and looks for the facts, and the limits on them, that tell those places from the others. Gives up to N lines, the best first. They are tries: the proof decides.
     pub fn conditions(&self, held: &[String], line: &str, lines: &[String], n: usize) -> Res<Vec<String>> {
-        let line = same_line(line); let (at, does) = action(&line)?; let name = line.split_whitespace().nth(1).unwrap_or("x").to_string(); let m = self.marks(held, &line)?; let (names, seen) = self.facts(&at, lines)?; let m: Vec<(&Mark, &Vec<V>)> = m.iter().filter_map(|x| seen.get(&(x.balance, x.row)).map(|v| (x, v))).collect();
+        let m = self.marks(held, line)?; self.fit(line, &m, lines, n)
+    }
+    /// The same for many amounts at once, read together. Gives up to N lines for each.
+    pub fn conditions_together(&self, held: &[String], lines: &[String], facts: &[String], n: usize) -> Res<Vec<String>> { let all = self.together(held, lines)?; Ok(std::thread::scope(|t| { let h: Vec<_> = all.iter().map(|(l, m)| t.spawn(move || {
+        let mut got = self.fit(l, m, facts, n).unwrap_or_default();
+        // Two rules can have the same amount, or a held line is a piece of one. So it also looks for what tells the places that no held line reaches.
+        if m.iter().any(|x| x.hit) { let rest: Vec<Mark> = m.iter().filter(|x| !x.hit).cloned().collect(); got.extend(self.fit(l, &rest, facts, n).unwrap_or_default()) } got })).collect(); h.into_iter().flat_map(|x| x.join().unwrap()).collect() })) }
+    fn fit(&self, line: &str, m: &[Mark], lines: &[String], n: usize) -> Res<Vec<String>> {
+        let line = same_line(line); let (at, does) = action(&line)?; let name = line.split_whitespace().nth(1).unwrap_or("x").to_string(); let (names, seen) = self.facts(&at, lines)?; let m: Vec<(&Mark, &Vec<V>)> = m.iter().filter_map(|x| seen.get(&(x.balance, x.row)).map(|v| (x, v))).collect();
         let yes: Vec<bool> = m.iter().map(|x| x.0.yes).collect(); let all = yes.iter().filter(|y| **y).count(); if all < 4 { return Ok(vec![]) } let cost = |pick: &[bool], parts: usize| -> Option<f64> { let (mut miss, mut bad) = (0, 0); for (p, y) in pick.iter().zip(&yes) { miss += (*y && !p) as usize; bad += (!*y && *p) as usize } (miss * 10 <= all * 3).then_some((miss + bad) as f64 + parts as f64) };
         let mut best: Vec<(f64, Vec<String>, Vec<bool>)> = vec![(cost(&vec![true; m.len()], 0).unwrap(), vec![], vec![true; m.len()])]; let mut beam = best.clone();
         for _ in 0..3 {
