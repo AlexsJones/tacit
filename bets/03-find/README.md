@@ -67,7 +67,7 @@ Five new rules, the next in the drawn order: 3.15, 3.34, 3.25, 1.11, 4.16. The s
 | £20 off if an invoice is of the same kind as the one before it | no | 12 | 0% | 0% |
 
 ### What we learnt
-- **The handover is mended.** Every line that was found did its full work for fresh agents: 100% of the affected balances, and nothing else spoiled. Fresh agents proposed 8 lines of their own, and Tacit refused all 8, because none of them put anything right.
+- **The handover is mended.** Every line that was found did its full work for fresh agents: 100% of the affected balances, and nothing else spoiled. Fresh agents proposed 8 lines of their own, and Tacit refused all 8: two could not be read, and six put nothing right.
 - **What is left is finding.** Both misses are rules about a customer. For the February rule the agent saw at once that it was 2% of the balance, and then guessed twelve conditions, about kinds, payments and this month, and never looked at which month the invoices were from. It wrote only 100 to 450 tokens a try.
 
 ### What it does not show
@@ -75,3 +75,7 @@ Whether more thought would have found them. DeepSeek's own thinking mode was off
 
 ## The one change for the second try
 **The finders think before they answer** (DeepSeek's thinking mode). Tacit, the brief, the number of tries and the fresh agents stay as they are. Five new rules.
+
+**Rehearsal of the change on four old rules** (`rehearsal-think/`, does not count): 3.24 and 4.23, which had beaten both models in every try before, were each found exactly at the first try.
+
+**The five rules of the second try:** 3.10, 3.30, 2.32, 3.43 and 2.25, in the drawn order. Left out on the way, before any run: 2.33 (changes only 8 to 13 balances, fewer than 15), 2.27 (depends on exchange rates the finder is not shown), and 2.10 ("customers A to M", and every customer in these books is A to L, so it would only be "1% off everything").

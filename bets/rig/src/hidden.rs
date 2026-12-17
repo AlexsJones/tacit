@@ -33,6 +33,18 @@ pub const THIRD: [Hidden; 5] = [
     Hidden { id: "1.11", says: "An invoice dated on the last day of a month has 0.75% of its amount in pounds added.", right: |b| b.each(|i| { let (y, m, d) = civil(i.day); b.left(i) + if d == long(y, m) { share(b.pounds(i), 75) } else { 0 } }), line: "rule r at invoice: when date == last_of_month(date) left += 0.75% of full" },
     Hidden { id: "4.16", says: "£8 is added to every invoice in USD.", right: |b| b.each(|i| b.left(i) + if i.cur == "USD" { 800 } else { 0 }), line: "rule r at invoice: when currency == \"USD\" left += 8" },
 ];
+/// The fourth round: the second and last try under that goal.
+pub const FOURTH: [Hidden; 5] = [
+    Hidden { id: "3.10", says: "If a customer has two or more invoices dated on the same day, £30 is taken off their balance, once.",
+        right: |b| b.then(|w, x| { let v: Vec<_> = of(b, w).map(|i| i.day).collect(); if v.iter().any(|d| v.iter().filter(|e| *e == d).count() > 1) { x - 3000 } else { x } }),
+        line: "rule r at customer: when any(mine where count(invoices where invoices.customer == customer and invoices.date == mine.date) > 1) balance -= 30" },
+    Hidden { id: "3.30", says: "If a customer has exactly two invoices that are not fully paid, £25 is taken off their balance.", right: |b| b.then(|w, x| if of(b, w).filter(|i| b.left(i) > 0).count() == 2 { x - 2500 } else { x }), line: "rule r at customer: when count(mine.left > 0) == 2 balance -= 25" },
+    Hidden { id: "2.32", says: "£10 is added to every invoice that is not in GBP and is under £200 in pounds.", right: |b| b.each(|i| b.left(i) + if i.cur != "GBP" && b.pounds(i) < 20_000 { 1000 } else { 0 }), line: "rule r at invoice: when currency != \"GBP\" and full < 200 left += 10" },
+    Hidden { id: "3.43", says: "£8 is added to every invoice dated on the 1st or the 15th of a month.", right: |b| b.each(|i| b.left(i) + if [1, 15].contains(&civil(i.day).2) { 800 } else { 0 }), line: "rule r at invoice: when day(date) in [1, 15] left += 8" },
+    Hidden { id: "2.25", says: "An invoice gets 0.5% off its amount in pounds if it was paid in full before the 15th of the month after its own.",
+        right: |b| b.each(|i| { let (y, m, _) = civil(i.day); let by = if m == 12 { date(y + 1, 1, 15) } else { date(y, m + 1, 15) }; b.left(i) - if b.paid(i).iter().filter(|p| p.0 < by).map(|p| p.1).sum::<i64>() >= b.pounds(i) { share(b.pounds(i), 50) } else { 0 } }),
+        line: "rule r at invoice: when sum(payments.amount where payments.date < add_months(first_of_month(date), 1) + 14) >= full left -= 0.5% of full" },
+];
 /// Two old rules from bet 2, for a rehearsal of the plumbing only.
 pub const REHEARSAL: [Hidden; 2] = [
     Hidden { id: "1.2", says: "An invoice of kind 10 gets 5% off its amount in pounds.", right: |b| b.each(|i| b.left(i) - if i.kind == 10 { share(b.pounds(i), 500) } else { 0 }), line: "rule r at invoice: when kind == 10 left -= 5% of full" },
