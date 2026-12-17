@@ -243,6 +243,11 @@ pub fn past(d: &Path) -> Res<Vec<Month>> {
         v.push((f, t.rows.iter().map(|r| (r[0].show(), match &r[1] { V::Num(n) => money(*n), x => x.show() })).collect())) }
     v.sort(); if v.is_empty() { Err(format!("{}: there are no past months", d.display())) } else { Ok(v) }
 }
+/// The same line without its condition: its amount, wherever there is one.
+pub fn everywhere(program: &str, line: &str) -> Res<Program> {
+    let mut b = P { t: lex(&bare(line))?, i: 0, n: 0 }.body(true)?; let Some((S::At(w, r), l)) = b.pop() else { return Err("a rule says where it belongs".into()) }; let S::Rule { name, then, .. } = *r else { return Err("only a rule has a condition".into()) };
+    let mut p = parse(program)?; if !place(&mut p.body, &w, &(S::Rule { name, when: None, then, or: vec![] }, l), &mut vec![]) { return Err(format!("line {l}: there is no waypoint `{w}`")) } Ok(p)
+}
 pub fn parse(s: &str) -> Res<Program> {
     let mut p = P { t: lex(&bare(s))?, i: 0, n: 0 }; let (at, mut body): (Vec<_>, Vec<_>) = p.body(true)?.into_iter().partition(|(s, _)| matches!(s, S::At(..)));
     for (s, l) in at { let S::At(w, r) = s else { unreachable!() }; let mut names = vec![]; if !place(&mut body, &w, &(*r, l), &mut names) { return Err(format!("line {l}: there is no waypoint `{w}`. There are: {}", if names.is_empty() { "none".into() } else { names.join(", ") })) } }
@@ -251,7 +256,7 @@ pub fn parse(s: &str) -> Res<Program> {
 
 // ---------------------------------------------------------------- running
 struct Scope { vars: HashMap<String, V>, row: Option<(Arc<Table>, usize)>, noun: String, /** the row that a `where` is looking at: its columns are written with the table's name */ filter: bool }
-pub struct Run { tables: HashMap<String, Arc<Table>>, files: HashMap<String, String>, scopes: Vec<Scope>, /** its name, the amounts, and the column it goes by */ totals: Vec<(String, Vec<(String, i128)>, String)>, /** how many rows each rule changed */ pub fired: Vec<(String, u64)>, /** names that hold money */ money: Vec<String>, steps: u64, /** who this is, in a swarm */ me: Option<swarm::Me> }
+pub struct Run { tables: HashMap<String, Arc<Table>>, files: HashMap<String, String>, scopes: Vec<Scope>, /** its name, the amounts, and the column it goes by */ totals: Vec<(String, Vec<(String, i128)>, String)>, /** how many rows each rule changed */ pub fired: Vec<(String, u64)>, /** names that hold money */ money: Vec<String>, steps: u64, /** who this is, in a swarm */ me: Option<swarm::Me>, /** if somebody wants to know: the table's own columns, the row and by how much a rule changed an amount there */ trail: Option<Vec<(Vec<String>, usize, i128)>> }
 enum Next { On, Skip }
 fn order(a: &V, b: &V) -> Option<std::cmp::Ordering> {
     Some(match (a, b) {
@@ -291,7 +296,7 @@ impl Run {
             if let Some(t) = n.strip_suffix(".csv") { tables.insert(t.to_string(), Arc::new(csv(&s))); } files.insert(n, s);
         }
         let vars = given.as_object().into_iter().flatten().map(|(k, v)| (k.clone(), V::from(v))).collect();
-        Ok(Run { tables, files, scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0, me: None })
+        Ok(Run { tables, files, scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0, me: None, trail: None })
     }
     fn whole(t: &Arc<Table>) -> V { V::Rows(t.clone(), (0..t.rows.len()).collect()) }
     fn cell(t: &Table, i: usize, c: &str) -> Option<V> { t.cols.iter().position(|x| x == c).map(|k| t.rows[i][k].clone()) }
@@ -434,10 +439,11 @@ impl Run {
     fn waypoint(&mut self, rules: &[(S, usize)], out: &mut Option<Value>) -> Res<Next> {
         let vars = self.scopes.last().unwrap().vars.clone(); let totals = self.totals.clone(); let (mut sum, mut adds): (HashMap<String, (V, String)>, Vec<Vec<i128>>) = (HashMap::new(), totals.iter().map(|t| vec![0; t.1.len()]).collect()); let mut skip = false;
         for r in rules {
-            let n = self.body(std::slice::from_ref(r), out)?; let (name, sets): (String, Vec<&String>) = match &r.0 { S::Rule { name, then, or, .. } => (name.clone().unwrap_or_default(), then.iter().chain(or).filter_map(|a| if let A::Set(n, None, _, _) = a { Some(n) } else { None }).collect()), _ => (String::new(), vec![]) }; if let Next::Skip = n { skip = true }
+            let n = match self.body(std::slice::from_ref(r), out) { Err(_) if self.trail.is_some() => { self.scopes.last_mut().unwrap().vars = vars.clone(); continue } x => x? }; let (name, sets): (String, Vec<&String>) = match &r.0 { S::Rule { name, then, or, .. } => (name.clone().unwrap_or_default(), then.iter().chain(or).filter_map(|a| if let A::Set(n, None, _, _) = a { Some(n) } else { None }).collect()), _ => (String::new(), vec![]) }; if let Next::Skip = n { skip = true }
             let now = std::mem::replace(&mut self.scopes.last_mut().unwrap().vars, vars.clone());
             for (k, v) in now.into_iter().filter(|x| sets.contains(&&x.0)) {
                 let was = match vars.get(&k) { Some(x) => x.clone(), None => self.find(&k).unwrap_or(V::Nothing) }; if same(&v, &was) { continue }
+                if let (Some(t), V::Num(a), V::Num(b), Some((table, i))) = (&mut self.trail, &v, &was, &self.scopes.last().unwrap().row) { t.push((table.cols[..table.own].to_vec(), *i, a - b)) }
                 match (sum.get_mut(&k), &v, &was) { (Some((V::Num(s), _)), V::Num(a), V::Num(b)) => *s += a - b, (None, _, _) => { sum.insert(k, (v, name.clone())); } (Some((_, other)), _, _) => return Err(format!("the rules `{other}` and `{name}` both change `{k}`, and it is not a number that can be added up")) }
             }
             for (i, t) in self.totals.iter_mut().enumerate() { for (j, x) in t.1.iter_mut().enumerate() { adds[i][j] += x.1 - totals[i].1[j].1; x.1 = totals[i].1[j].1 } }

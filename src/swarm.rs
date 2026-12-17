@@ -3,10 +3,11 @@
 use super::*;
 use std::{collections::BTreeMap, fs, io::Write, path::PathBuf, sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Mutex}, time::Instant};
 
-pub const CALLS: [&str; 21] = ["measure_each", "clues", "behind", "simplest", "plain", "runs_left", "helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
+pub const CALLS: [&str; 22] = ["where_it_happened", "measure_each", "clues", "behind", "simplest", "plain", "runs_left", "helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
 pub struct Said { pub text: String, pub tokens: u64, pub seconds: f64 }
 /// Who asks, and the conversation so far.
 pub type Asker = Box<dyn Fn(&str, &Value) -> Res<Said> + Send + Sync>;
+/** a place in the past months, and whether a line's amount happened there */ pub struct Mark { pub balance: usize, pub text: String, pub yes: bool, /** the line's own condition picks it */ pub hit: bool }
 pub struct World { /** where the program and its texts are */ dir: PathBuf, goal: String, /** what a worker gets to see of one balance */ show: String, past: Vec<Month>, ask: Asker, log: Mutex<fs::File>, began: Instant, limit: f64, /** every balance: its month, whose it is, and how many pennies the starting program is off */ keys: Vec<(usize, String)>, start: Vec<i64>, right: Vec<i64>, /** what each line changes, worked out once */ does: Mutex<HashMap<String, Arc<Res<Vec<i64>>>>>, /** stop everything when nobody answers, so that it can carry on later, and no worker is lost on the way */ pub strict: bool, broken: Mutex<Option<String>>, /** what `prove` has let through */ proven: Mutex<Vec<String>>, /** a person allows lines to be given that were never proven, to compare with */ pub unproven: bool, /** how many questions a person allows in all */ pub most: usize, asked: AtomicUsize, /** what went wrong in workers */ failed: Mutex<Vec<String>>, /** what was held the last time something was proven */ last: Mutex<Vec<String>> }
 /// One worker, or the program itself.
 pub struct Me { world: Arc<World>, who: String, forks: usize, talk: Vec<Value>, tried: Vec<String> }
@@ -82,6 +83,32 @@ impl World {
             let t = r.tables.values().find(|t| t.cols.iter().any(|c| c == "shown")).ok_or("nothing in this program says what a worker gets to see")?;
             for k in right.keys() { out.push((about.clone(), (0..t.rows.len()).filter(|i| Run::cell(t, *i, &col).is_some_and(|v| v.show() == *k)).filter_map(|i| Run::cell(t, i, "shown")).filter(|v| !matches!(v, V::Nothing)).map(|v| v.show()).collect())) }
         } Ok(out)
+    }
+    /// Which rows a program's one rule changes, and by how many pennies: for each balance the row, what a worker sees of it, and the amount. A rule about the whole balance has one row, and all of the balance is shown.
+    fn rows(&self, p: &Program) -> Res<Vec<Vec<(usize, String, i64)>>> {
+        let show = parse(&format!("{}{}", self.goal, self.show))?; let mut out = vec![vec![]; self.keys.len()]; let at: HashMap<(usize, &str), usize> = self.keys.iter().enumerate().map(|(i, k)| ((k.0, k.1.as_str()), i)).collect();
+        for (m, (d, _)) in self.past.iter().enumerate() {
+            let mut s = Run::new(d, &json!({}))?; s.run(&show)?; let col = s.totals.first().map(|t| t.2.clone()).unwrap_or_default(); let t = s.tables.values().find(|t| t.cols.iter().any(|c| c == "shown")).ok_or("nothing in this program says what a worker gets to see")?;
+            let mut r = Run::new(d, &json!({}))?; r.trail = Some(vec![]); r.run(p)?; let mut had: HashMap<(usize, usize, bool), i128> = HashMap::new(); let mut order = vec![];
+            for (cols, i, by) in r.trail.take().unwrap() { let own = cols == t.cols[..t.own]; let of = if own { Some(t) } else { s.tables.values().find(|x| x.cols[..x.own] == cols) }; let Some(k) = of.and_then(|x| Run::cell(x, i, &col)).and_then(|k| at.get(&(m, k.show().as_str())).copied()) else { continue }; let e = (k, i, own); if !had.contains_key(&e) { order.push(e) } *had.entry(e).or_insert(0) += by }
+            for (k, i, own) in order { let see = |i: usize| Run::cell(t, i, "shown").map(|v| v.show()).unwrap_or_default(); let text = if own { see(i) } else { (0..t.rows.len()).filter(|i| Run::cell(t, *i, &col).is_some_and(|v| v.show() == self.keys[k].1) && !see(*i).is_empty()).map(see).collect::<Vec<_>>().join("; ") }; out[k].push((i, text, (had[&(k, i, own)] * 100 / ONE) as i64)) }
+        } Ok(out)
+    }
+    /// Deduced and not guessed: takes the amount of a line without its condition, and works out in which rows the past months say that it happened. A row is marked only if the pennies leave no other way. Held lines that do the same amount are put aside for this, so a piece of a rule does not hide the rest of it.
+    pub fn marks(&self, held: &[String], line: &str) -> Res<Vec<Mark>> {
+        let line = same_line(line); join(&self.goal, &[&line])?; let all = self.rows(&everywhere(&self.goal, &line)?)?; let on = |l: &str| -> Res<Vec<Vec<(usize, String, i64)>>> { self.rows(&parse(&join(&self.goal, &[l])?)?) }; let mine = on(&line)?;
+        let part = |l: &String| on(l).is_ok_and(|v| v.iter().zip(&all).all(|(a, b)| a.iter().all(|x| b.iter().any(|y| y.0 == x.0 && y.1 == x.1 && (y.2 - x.2).abs() <= 1)))); let rest: Vec<String> = held.iter().filter(|l| !part(l)).cloned().collect(); let left = minus(&self.off(), &self.sum(&rest)); let mut out = vec![];
+        for (k, rows) in all.iter().enumerate() {
+            let n = rows.len(); if n == 0 || n > 16 { continue } let size: i64 = rows.iter().map(|r| r.2.abs()).sum(); if (1u64 << n) as f64 / (size + 1) as f64 > 0.05 { continue }
+            let (mut both, mut any, mut ways) = (usize::MAX, 0usize, 0); for s in 0..1usize << n { if (0..n).filter(|i| s >> i & 1 == 1).map(|i| rows[i].2).sum::<i64>() == left[k] { both &= s; any |= s; ways += 1 } } if ways == 0 { continue }
+            for (i, r) in rows.iter().enumerate() { let yes = both >> i & 1 == 1; if yes || any >> i & 1 == 0 { out.push(Mark { balance: k, text: r.1.clone(), yes, hit: mine[k].iter().any(|x| x.0 == r.0) }) } }
+        } Ok(out)
+    }
+    /// What a worker gets to see of that: rows where it happened, and rows where it did not, and first of all those that the line gets wrong.
+    fn where_it_happened(&self, held: &[String], line: &str, n: usize, seed: u64) -> Res<String> {
+        let m = self.marks(held, line)?; let c = |yes: bool, hit: bool| m.iter().filter(|x| x.yes == yes && x.hit == hit).count(); if c(true, true) + c(true, false) == 0 { return Ok("Nowhere in the past months is exactly this amount missing. So the amount is wrong, and not only the condition.\n".into()) }
+        let mut t = format!("The amount of this line was looked for everywhere, without its condition. It happened in {} places, and your condition picks {} of them. It did not happen in {} places, and your condition picks {} of those by mistake.\n", c(true, true) + c(true, false), c(true, true), c(false, true) + c(false, false), c(false, true)); let mut s = seed; let about = self.shown(&[])?;
+        for yes in [true, false] { t += if yes { "\nIT HAPPENED HERE\n" } else { "\nIT DID NOT HAPPEN HERE\n" }; let mut v: Vec<&Mark> = m.iter().filter(|x| x.yes == yes).collect(); for i in (1..v.len()).rev() { v.swap(i, (next(&mut s) % (i as u64 + 1)) as usize) } let about = &about; let (wrong, right): (Vec<&Mark>, Vec<&Mark>) = v.into_iter().partition(|x| x.hit != yes); let a = wrong.len().min(n - right.len().min(n / 2)); let mut v: Vec<&Mark> = wrong.into_iter().take(a).chain(right).take(n).collect(); v.sort_by(|a, b| a.text.cmp(&b.text)); for x in v { let k = &self.keys[x.balance]; t += &format!("- {}, {}: {}{}\n", about[x.balance].0, k.1, x.text, match (yes, x.hit) { (true, false) => "  (your line misses this one)", (false, true) => "  (your line picks this one by mistake)", _ => "" }) } } Ok(t)
     }
     /// Some balances to look at: half of them the ones with the fewest rows, the rest as they come. Each worker sees others.
     fn cases(&self, lines: &[&str], now: &[i64], by: &str, n: usize, seed: u64, yes: impl Fn(usize) -> bool) -> Res<String> {
@@ -259,6 +286,7 @@ pub fn call(r: &mut Run, f: &str, v: Vec<V>) -> Res<V> {
         }
         "runs_left" => V::Num(w.most.saturating_sub(w.asked.load(SeqCst)).min(1_000_000) as i128 * ONE),
         "measure" => { let (h, l, s) = (lines_of(at(0)?), lines_of(at(1)?), at(2)?.show()); w.measure(r.me.as_mut().unwrap(), &h, &l, &s)? }
+        "where_it_happened" => { let (h, l) = (lines_of(at(0)?), at(1)?); let l = match lines_of(l).first() { Some(l) => l.clone(), None => return Ok(V::Text("There is no line yet.\n".into())) }; V::Text(w.where_it_happened(&h, &l, num(2)?, hash(&r.me.as_ref().unwrap().who))?) }
         "measure_each" => { let (h, l, s) = (lines_of(at(0)?), lines_of(at(1)?), at(2)?.show()); w.measure_each(r.me.as_mut().unwrap(), &h, &l, &s)? }
         "runs" => { let l = block(&at(0)?.show()).unwrap_or_default(); let h: Vec<&str> = l.iter().map(|s| s.as_str()).collect(); let e = if l.is_empty() { Some("There is no code block with rules in your answer.".to_string()) } else { w.balances(&h).err() }; record(vec![("lines", list(l)), ("done", V::Bool(e.is_none())), ("says", V::Text(e.unwrap_or_default()))]) }
         "prove" => { let p = w.prove(&lines_of(at(0)?))?; w.proven.lock().unwrap().extend(p.iter().cloned()); *w.last.lock().unwrap() = p.clone(); list(p) } "helping" => { let h = match v.get(1) { Some(h) => lines_of(h), None => vec![] }; list(w.helping(&lines_of(at(0)?), &h)) } "program" => { let h = texts(at(0)?); V::Text(join(&w.goal, &h.iter().map(|s| s.as_str()).collect::<Vec<_>>())?) }
@@ -285,7 +313,7 @@ fn read(p: &mut P, top: bool) -> Res<Vec<(W, usize)>> {
             else if p.eat("leave") { let each = p.eat("each"); W::Leave(p.expr()?, each) } else if p.eat("stop") { p.want("when")?; W::Stop(p.or()?) } else if p.eat("give") { W::Give(p.expr()?) } else { W::Act(p.act()?) }, l))
     }
 }
-fn blank(vars: HashMap<String, V>, me: Me) -> Run { Run { tables: HashMap::new(), files: HashMap::new(), scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0, me: Some(me) } }
+fn blank(vars: HashMap<String, V>, me: Me) -> Run { Run { tables: HashMap::new(), files: HashMap::new(), scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0, me: Some(me), trail: None } }
 /// Says whether the nearest `repeat` is to stop.
 fn go(r: &mut Run, b: &[(W, usize)], left: &mut Vec<V>, out: &mut Option<V>) -> Res<bool> {
     for (w, line) in b {
