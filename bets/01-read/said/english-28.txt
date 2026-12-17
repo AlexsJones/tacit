@@ -1,0 +1,11 @@
+**INV-7** — Ash & Co, 2026-04-10, kind 10, GBP 100.00
+
+- Kind 10: ordinary invoice. Full amount £100.00.
+- Rule 3: Payment on 2026-04-11 is 1 day after invoice date (within 7 days), so 2% of £100.00 = £2.00 is deducted. Amount owed becomes £98.00.
+- Payment received: £97.50.
+- Remaining: £98.00 − £97.50 = £0.50.
+- Rule 6: More than nothing but less than £1.00 remains — let it go. Nothing owed on this invoice.
+
+**Total for Ash & Co: £0.00**
+
+OWES 0.00

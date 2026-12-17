@@ -1,0 +1,8 @@
+Looking at the data:
+
+- **INV-7** (Ash & Co, 2026-04-10, kind 30, GBP, 100.00): The code explicitly skips any invoice with `kind == "30"`, so this invoice is ignored entirely.
+- No other invoices exist for Ash & Co.
+
+Therefore Ash & Co owes nothing.
+
+OWES 0.00

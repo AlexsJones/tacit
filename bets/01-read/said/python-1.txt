@@ -1,0 +1,11 @@
+**INV-7 (Ash & Co):**
+
+- Date 2026-04-10 ≤ end (30 Apr), kind 10, not missing → process.
+- Amount 100.00 GBP → full = 100.00 (no conversion).
+- No bank payments → paid = 0, left = 100.00.
+- Kind ≠ 40 → no 5% discount.
+- No payments within 7 days → no 2% discount.
+- left = 100.00 (not between 0 and 1).
+- left > 0 and day (Apr 10) is **not** before Apr 1 → no £25 surcharge.
+
+OWES 100.00

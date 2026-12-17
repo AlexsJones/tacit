@@ -1,0 +1,23 @@
+We are given:
+
+- **Month end**: 30 April 2026 → `end = 2026-04-30`
+- **Invoice**: `INV-7`, customer `Ash & Co`, date `2026-04-10`, kind `40`, currency `GBP`, amount `100.00`
+- **Bank payments**: none (empty `bank.csv`)
+- **Missing invoices**: none (so `missing` is empty)
+- **Rates**: only needed for non-GBP, but this is GBP → skip conversion
+
+### Step-by-step evaluation:
+
+1. **Date check**: `2026-04-10` ≤ `2026-04-30` → include.
+2. **Kind**: `40` → not `30`, so not skipped.
+3. **Missing?** No → not skipped.
+4. **Amount**: `100.00` GBP → no conversion needed.
+5. **Payments**: none → `paid = []` → `left = 100.00 - 0 = 100.00`
+6. **Kind == "40"**: apply 5% discount → `penny(100.00 * 0.05) = 5.00` → `left = 100.00 - 5.00 = 95.00`
+7. **Early payment discount?** Only if any payment was made within 7 days of invoice date. But **no payments** → skip.
+8. **Left = 95.00** → not between 0 and 1 → no rounding to 0.
+9. **Late fee?** `day = 2026-04-10`, `end.replace(day=1) = 2026-04-01`. Is `day < 2026-04-01`? **No** → no £25 late fee.
+
+→ Final amount owed: **95.00**
+
+OWES 95.00

@@ -1,0 +1,14 @@
+Based on the rules provided, here is the calculation for Ash & Co:
+
+1.  **Invoice INV-7**: Dated 2026-03-05 (before month end). Kind is 40.
+2.  **Rule 2 (Kind 40)**: 5% of the full amount (£100.00) is held back.
+    *   Owed amount = £100.00 - £5.00 = £95.00.
+3.  **Rule 3 (Early Payment)**: The payment was made on 2026-04-20, which is more than 7 days after the invoice date. No discount applies.
+4.  **Rule 5 (Goods not arrived)**: No messages indicate goods never arrived.
+5.  **Balance Calculation**:
+    *   Total Owed: £95.00
+    *   Total Paid: £95.00 (from bank.csv)
+    *   Remaining: £0.00
+6.  **Rule 6 & 7**: The remaining balance is exactly zero, so no rounding or late fees apply.
+
+OWES 0.00

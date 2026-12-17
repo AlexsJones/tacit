@@ -1,0 +1,25 @@
+We're given:
+
+- **Month end**: 30 April 2026 (from `period.txt`)
+- **Invoice**: INV-7, customer Ash & Co, date 2026-04-03, kind "20", currency GBP, amount 200.00
+- **Bank payment**: 2026-04-20, INV-7, 50.00
+- **Missing invoices**: none
+
+### Step-by-step evaluation for INV-7:
+
+1. **Date check**: Invoice date = 2026-04-03 ≤ 30 April 2026 → include.
+2. **Kind**: "20" → not "30", so not skipped.
+3. **Missing?** Not in missing list → proceed.
+4. **Full amount**: GBP 200.00 → no conversion needed.
+5. **Payments**: One payment on 2026-04-20 of £50.00 ≤ month end → total paid = £50.00.
+6. **Left = full - paid** = 200.00 - 50.00 = **£150.00**.
+7. **Kind "40"?** No → no 5% discount.
+8. **Early payment discount?** Check if any payment within 7 days of invoice date (2026-04-03). Payment on 2026-04-20 is 17 days later → **no** early payment discount.
+9. **Left = £150.00** → not between 0 and 1 → no rounding to 0.
+10. **Late fee?** Condition: `left > 0 and day < end.replace(day=1)`  
+    - `end.replace(day=1)` = 2026-04-01  
+    - Invoice date = 2026-04-03 → **not less than** 2026-04-01 → **no late fee**.
+
+So final amount owed by Ash & Co = **£150.00**
+
+OWES 150.00

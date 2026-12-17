@@ -1,0 +1,5 @@
+INV-7 is dated 2026-05-03, which is after the month end of 30 April 2026. It is excluded.
+
+No other invoices or payments exist for Ash & Co.
+
+OWES 0.00

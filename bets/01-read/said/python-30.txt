@@ -1,0 +1,99 @@
+We are given a function `close(missing)` that calculates what each customer owes at month end.
+
+We are to compute the amount **Ash & Co** owes as of **30 April 2026**, using the provided CSVs and rules.
+
+---
+
+### Step 1: Parse the period end
+From `period.txt` (implied), we are told:  
+> Month end: 30 April 2026 → so `end = date(2026, 4, 30)`
+
+---
+
+### Step 2: Load invoices
+Only one invoice for Ash & Co:
+
+```csv
+invoice,customer,date,kind,currency,amount
+INV-7,Ash & Co,2026-04-04,50,GBP,500.00
+```
+
+- `date = 2026-04-04` → ≤ end (30 Apr) → OK
+- `kind = "50"` → not "30" → not skipped
+- `invoice = "INV-7"` → not in `missing` (which is empty) → not skipped
+
+→ Process this invoice.
+
+---
+
+### Step 3: Compute `full` amount
+Currency is GBP → no conversion needed.
+
+→ `full = Decimal("500.00")`
+
+---
+
+### Step 4: Find payments against INV-7 up to end date
+
+From `bank.csv`:
+
+```csv
+date,invoice,amount
+2026-04-09,INV-7,200.00
+2026-04-24,INV-7,100.00
+```
+
+Both dates ≤ 30 Apr → both count.
+
+→ `paid = [(2026-04-09, 200.00), (2026-04-24, 100.00)]`
+
+→ `sum(paid) = 300.00`
+
+→ `left = 500.00 - 300.00 = 200.00`
+
+---
+
+### Step 5: Apply kind-based discount?
+
+`kind == "40"`? → No, it's "50" → skip 5% discount.
+
+---
+
+### Step 6: Early payment discount?
+
+Check if any payment was made within 7 days of invoice date (2026-04-04).
+
+- First payment: 2026-04-09 → (9 - 4) = 5 days → ≤7 → qualifies.
+→ Apply 2% discount on `full` (500.00)
+
+→ `discount = penny(500.00 * 0.02) = penny(10.00) = 10.00`
+
+→ `left = 200.00 - 10.00 = 190.00`
+
+---
+
+### Step 7: Smoothing rule?
+
+If `0 < left < 1` → set to 0.00 → not applicable (190.00 ≥ 1)
+
+---
+
+### Step 8: Late fee?
+
+If `left > 0` AND `day < end.replace(day=1)` → i.e., invoice date before 1 April 2026?
+
+Invoice date: 2026-04-04 → which is **not** before 1 April → so **no late fee**.
+
+→ `left` remains 190.00
+
+---
+
+### Step 9: Add to owed
+
+`owed["Ash & Co"] = 190.00`
+
+---
+
+### Final Answer:
+
+OWES 190.00

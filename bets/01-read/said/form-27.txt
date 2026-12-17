@@ -1,0 +1,9 @@
+## Working it out
+
+1. **INV-7** has date **2026-05-03**, which is **after** the month end of 2026-04-30.
+2. The loop only considers invoices where `date <= month_end`, so INV-7 is **not included**.
+3. No other invoices exist.
+
+**Ash & Co owes nothing.**
+
+OWES 0.00

@@ -1,0 +1,11 @@
+INV-7: date 2026-04-10 ≤ 2026-04-30 ✓, kind 40 (not 30), not in missing → process.
+
+- full = pounds(100.00, GBP, …) = 100.00
+- paid = 50.00 (bank 2026-04-12)
+- left = 100.00 − 50.00 = 50.00
+- held_back (kind 40): left −= 5% of 100.00 = 5.00 → left = 45.00
+- paid_early: bank date 2026-04-12 ≤ 2026-04-10 + 7 days (2026-04-17) ✓ → left −= 2% of 100.00 = 2.00 → left = 43.00
+- let_go: 43.00 not between 0.00 and 1.00 → no change
+- carried_over: 43.00 > 0.00 but date 2026-04-10 is not < month_start (2026-04-01) → no change
+
+OWES 43.00

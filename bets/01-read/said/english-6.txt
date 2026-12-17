@@ -1,0 +1,7 @@
+Based on the rules provided:
+
+1.  **Analyze Invoice INV-7**: The invoice is dated 2026-03-12, which is before the month end (30 April 2026). However, the provided information explicitly states that for INV-7, "the customer says the goods never arrived."
+2.  **Apply Rule 5**: Rule 5 states that if a customer says the goods on an invoice never arrived, "nothing is owed for that invoice."
+3.  **Calculation**: Since nothing is owed for the only invoice listed, the total balance is £0.00.
+
+OWES 0.00

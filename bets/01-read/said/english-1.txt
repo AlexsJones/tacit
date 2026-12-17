@@ -1,0 +1,15 @@
+**INV-7 (Ash & Co, 2026-04-10, kind 10, GBP 100.00)**
+
+- Kind 10 → ordinary invoice.
+- Date is on/before 30 April → included.
+- Currency is GBP → no conversion needed.
+- No payments in bank.csv → nothing paid against it.
+- Rule 3: no payments at all, so no early-payment discount.
+- Rule 5: no "never arrived" messages.
+- Amount owed: £100.00.
+- Rule 6: not applicable (≥ £1.00).
+- Rule 7: invoice dated in April (same month), so no late fee.
+
+**Total owed: £100.00**
+
+OWES 100.00

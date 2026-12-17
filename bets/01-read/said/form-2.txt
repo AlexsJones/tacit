@@ -1,0 +1,9 @@
+INV-7: kind=20, GBP, date 2026-04-03 ≤ month_end.
+- kind_30? No. never_came? No. first_rate? No (GBP).
+- full = 200.00
+- paid = 50.00
+- left = 200.00 − 50.00 = 150.00
+- held_back? kind≠40. paid_early? bank date 2026-04-20 > 2026-04-10. let_go? No. carried_over? date ≥ month_start.
+- left = 150.00
+
+OWES 150.00

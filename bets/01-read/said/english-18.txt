@@ -1,0 +1,16 @@
+Based on the rules provided:
+
+1.  **Invoice INV-7**:
+    *   **Date**: 2026-04-01 (Within the month ending 30 April 2026).
+    *   **Kind**: 10 (Ordinary invoice; not 30 or 40).
+    *   **Currency**: GBP (No conversion needed).
+    *   **Amount**: £100.00.
+    *   **Adjustments**:
+        *   No payments recorded in `bank.csv`, so no early payment discount (Rule 3) or partial payment applies.
+        *   No messages indicating goods never arrived (Rule 5).
+        *   Remaining balance is £100.00, which is not between £0.00 and £1.00 (Rule 6).
+        *   Invoice is dated in the current month, so no late fee (Rule 7).
+
+**Total owed**: £100.00
+
+OWES 100.00

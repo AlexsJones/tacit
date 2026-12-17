@@ -1,0 +1,9 @@
+**INV-7** (Ash & Co, 2026-03-10, kind 20, GBP 300.00)
+
+- Kind 20 → ordinary invoice. Amount: £300.00
+- Payment on 2026-04-10 is 31 days after invoice date (>7 days) → no 2% discount.
+- No "never arrived" message → invoice stands.
+- Amount owed: £300.00. Payment made: £299.40. Remaining: £0.60.
+- Rule 6: remainder is more than nothing but less than £1.00 → let it go.
+
+OWES 0.00

@@ -1,0 +1,5 @@
+INV-7 is kind "30", so it is skipped entirely.
+
+Ash & Co owes nothing.
+
+OWES 0.00

@@ -1,0 +1,10 @@
+INV-7: date 2026-04-10 ≤ 2026-04-30, kind 20 (not 30, not 40), not missing.
+- full = £200.00 (GBP, no conversion needed)
+- paid = £100.00 (one bank payment on 2026-04-18)
+- left = 200.00 − 100.00 = 100.00
+- held_back: kind ≠ 40, skip
+- paid_early: bank date 2026-04-18 ≤ 2026-04-17? No (18 > 17), skip
+- let_go: left = 100.00, not between 0 and 1, skip
+- carried_over: date 2026-04-10 < 2026-04-01? No, skip
+
+OWES 100.00

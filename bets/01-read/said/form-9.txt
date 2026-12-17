@@ -1,0 +1,9 @@
+INV-7: date 2026-03-20 ≤ 2026-04-30 ✓, kind 10 (not 30, not 40), not in missing.
+Currency EUR ≠ GBP → rate_day = first_of_month(2026-03-20) = 2026-03-01 → rate 0.70.
+full = pounds(100.00, EUR, 2026-03-01) = 100.00 × 0.70 = 70.00.
+paid = 0.00 (no bank entries).
+left = 70.00 − 0.00 = 70.00.
+No held_back (kind≠40), no paid_early (no bank dates), not <1.00, date 2026-03-20 ≥ month_start (2026-04-01) so no carried_over.
+Add 70.00 to owed[Ash & Co].
+
+OWES 70.00

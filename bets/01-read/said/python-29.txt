@@ -1,0 +1,11 @@
+**Step-by-step for INV-7 (Ash & Co):**
+
+1. **Date check:** 2026-03-20 ≤ 2026-03-30 ✓, kind ≠ "30", not missing → process it.
+2. **Convert to GBP:** Currency is EUR, so look up rate for first of the month (2026-03-01, EUR) = 0.70. Full = 100.00 × 0.70 = **70.00**.
+3. **Payments:** One payment on 2026-03-25 of 40.00 (≤ end date). Left = 70.00 − 40.00 = **30.00**.
+4. **Kind "40" discount:** 5% of 70.00 = 3.50. Left = 30.00 − 3.50 = **26.50**.
+5. **Early-payment discount:** Payment on 2026-03-25 is 5 days after invoice date (≤ 7 days). 2% of 70.00 = 1.40. Left = 26.50 − 1.40 = **25.10**.
+6. **Sub-£1 rule:** 25.10 is not between 0 and 1 → no change.
+7. **Old-invoice surcharge:** Invoice date (2026-03-20) < first of end month (2026-04-01) and left > 0 → add 25. Left = 25.10 + 25 = **50.10**.
+
+OWES 50.10

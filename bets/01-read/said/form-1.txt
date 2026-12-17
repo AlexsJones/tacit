@@ -1,0 +1,7 @@
+INV-7: date 2026-04-10 ≤ 2026-04-30 ✓, kind 10 (no skip), not in missing.
+full = pounds(100.00, GBP, …) = 100.00
+paid = 0.00 (no bank entries)
+left = 100.00 − 0.00 = 100.00
+kind ≠ 40 → no held_back. No bank dates → no paid_early. left not in (0,1) → no let_go. date ≥ month_start → no carried_over.
+
+OWES 100.00

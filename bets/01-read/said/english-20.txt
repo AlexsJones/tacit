@@ -1,0 +1,10 @@
+**INV-7** — Ash & Co, 2026-03-10, kind 20, GBP 300.00
+
+- Kind 20: ordinary invoice. Full amount: £300.00.
+- Payment of £300.00 on 2026-04-10 (before month end, counts).
+- Payment date is 31 days after invoice date — not within 7 days, so no 2% discount.
+- No "never arrived" message.
+- Remaining balance: £300.00 − £300.00 = £0.00.
+- Rule 7 (late-month surcharge) doesn't apply since nothing is left to pay.
+
+OWES 0.00

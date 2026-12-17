@@ -1,0 +1,11 @@
+**INV-7** (Ash & Co, 2026-04-04, kind 50, GBP 500.00)
+
+- Kind 50 → ordinary invoice. Full amount: £500.00
+- Rule 3: Payment on 2026-04-09 is within 7 days of invoice date (2026-04-04), so 2% of £500.00 = £10.00 is deducted.
+- Adjusted amount owed: £500.00 − £10.00 = £490.00
+- Payments: £200.00 + £100.00 = £300.00
+- Remaining: £490.00 − £300.00 = £190.00
+- Rule 6: Not applicable (more than £1.00).
+- Rule 7: Invoice dated in April (same month), no surcharge.
+
+OWES 190.00

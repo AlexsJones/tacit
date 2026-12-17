@@ -1,0 +1,49 @@
+We are given:
+
+- **Month end**: 30 April 2026 → `end = date(2026, 4, 30)`
+- **Invoice**: `INV-7`, customer `Ash & Co`, date `2026-03-05`, kind `40`, currency `GBP`, amount `100.00`
+- **Bank payment**: `2026-04-20`, invoice `INV-7`, amount `95.00`
+- **No missing invoices** (goods never arrived: none)
+- **Rates**: only relevant for non-GBP, but this is GBP → no conversion needed.
+
+---
+
+### Step-by-step evaluation per code:
+
+1. **Skip conditions?**
+   - `day = 2026-03-05` ≤ `end` → OK
+   - `kind == "30"`? No → kind is `"40"`
+   - `invoice in missing`? No → not skipped
+   → Process this invoice.
+
+2. **Full amount**:
+   - `full = Decimal("100.00")` (GBP, so no conversion)
+
+3. **Payments**:
+   - Only one payment: `(2026-04-20, 95.00)`
+   - `paid = [(date(2026,4,20), Decimal("95.00"))]`
+   - Sum paid = `95.00`
+   - `left = 100.00 - 95.00 = 5.00`
+
+4. **Kind == "40" → 5% discount**:
+   - `penny(full * 0.05) = penny(100.00 * 0.05) = penny(5.00) = 5.00`
+   - `left -= 5.00 → 5.00 - 5.00 = 0.00`
+
+5. **Early payment discount?**
+   - Check if any payment was within 7 days of invoice date (`2026-03-05`)
+     - Payment date: `2026-04-20`
+     - `(2026-04-20 - 2026-03-05).days = 46 days` → >7 → **no early discount**
+   → So no 2% deduction.
+
+6. **Left = 0.00** → not in (0,1), so no rounding to 0.00 needed.
+
+7. **Is left > 0 and day < end.replace(day=1)?**
+   - `left = 0.00` → not > 0 → skip adding £25.
+
+8. **Add to owed**: `owed["Ash & Co"] += 0.00`
+
+---
+
+### Final answer:
+
+OWES 0.00

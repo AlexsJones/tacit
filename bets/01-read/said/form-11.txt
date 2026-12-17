@@ -1,0 +1,17 @@
+I need to work through the rules for INV-7 step by step.
+
+**INV-7: Ash & Co, 2026-04-02, kind 40, GBP, 200.00**
+
+1. **rule kind_30:** kind is 40, not 30 → does not skip
+2. **rule never_came:** missing list is empty → does not skip
+3. **rule first_rate:** currency is GBP → does not apply
+4. **full** = pounds(200.00, GBP, ...) = 200.00 (GBP needs no conversion)
+5. **paid** = sum of bank entries for INV-7 dated on or before 2026-04-30 = 100.00
+6. **left** = 200.00 - 100.00 = 100.00
+7. **rule held_back:** kind == 40 → left -= 5% of full = 100.00 - 10.00 = 90.00
+8. **rule paid_early:** any bank.date <= date + 7 days (2026-04-09)? Bank date is 2026-04-25, which is after 2026-04-09 → does not apply
+9. **rule let_go:** left is 90.00, not between 0.00 and 1.00 → does not apply
+10. **rule carried_over:** left > 0.00 and date (2026-04-02) < month_start (2026-04-01)? No, 2026-04-02 is not before 2026-04-01 → does not apply
+11. **add left to owed:** owed[Ash & Co] += 90.00
+
+OWES 90.00

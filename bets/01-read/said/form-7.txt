@@ -1,0 +1,12 @@
+INV-7: date 2026-04-20 ≤ 2026-04-30 ✓, kind 10 (not 30, not missing) → counts.
+
+- Currency EUR ≠ GBP → rate_day = first_of_month(2026-04-20) = 2026-04-01 → rate 0.80
+- full = pounds(100.00, EUR, 2026-04-01) = 100.00 × 0.80 = 80.00
+- paid = sum of bank.amount = 0.00 (no bank entries)
+- left = 80.00 − 0.00 = 80.00
+- kind ≠ 40 → no held_back
+- No bank payments → no paid_early
+- left = 80.00 (not between 0 and 1) → no let_go
+- left > 0 and date (2026-04-20) ≥ month_start (2026-04-01) → no carried_over
+
+OWES 80.00

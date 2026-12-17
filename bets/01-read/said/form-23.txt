@@ -1,0 +1,18 @@
+I'll work through the rules for INV-7.
+
+**INV-7: Ash & Co, 2026-03-05, kind 40, GBP, 200.00**
+
+1. **date <= month_end?** 2026-03-05 <= 2026-04-30 → yes, process it.
+2. **kind_30?** kind is 40, not 30 → no skip.
+3. **never_came?** missing list is empty → no skip.
+4. **first_rate?** currency is GBP → no, rate_day not set (not needed for GBP).
+5. **full** = pounds(200.00, GBP, ...) = 200.00
+6. **paid** = sum of bank.amount for this invoice = 0.00 (bank.csv is empty)
+7. **left** = 200.00 - 0.00 = 200.00
+8. **held_back?** kind == 40 → yes. left -= 5% of 200.00 = 10.00 → left = 190.00
+9. **paid_early?** any bank.date <= 2026-03-12? No bank entries → no.
+10. **let_go?** left > 0.00 and left < 1.00? 190.00 is not < 1.00 → no.
+11. **carried_over?** left > 0.00 and date < month_start (2026-03-05 < 2026-04-01) → yes. left += 25.00 → left = 215.00
+12. **add left to owed[Ash & Co]** → 215.00
+
+OWES 215.00

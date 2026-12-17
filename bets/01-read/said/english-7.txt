@@ -1,0 +1,18 @@
+Based on the rules provided:
+
+1.  **Invoice INV-7**:
+    *   **Date**: 2026-04-20 (Before month end of 30 April 2026).
+    *   **Kind**: 10 (Ordinary invoice).
+    *   **Currency**: EUR 100.00.
+    *   **Exchange Rate**: Rule 4 states to use the rate from the first day of the month the invoice is dated (April 1st). The rate for 2026-04-01 is 0.80.
+    *   **Calculation**: 100.00 EUR * 0.80 = £80.00.
+    *   **Adjustments**: No payments found in `bank.csv`. No messages in `messages.csv` indicating goods never arrived.
+    *   **Balance**: £80.00.
+
+2.  **Final Checks**:
+    *   Rule 6 (Under £1.00): Does not apply.
+    *   Rule 7 (Previous month): Invoice is dated in the current month (April), so no £25.00 fee is added.
+
+Ash & Co owes £80.00.
+
+OWES 80.00

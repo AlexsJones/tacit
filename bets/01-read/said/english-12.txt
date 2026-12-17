@@ -1,0 +1,20 @@
+Based on the data and rules provided:
+
+1.  **Invoice INV-7**:
+    *   **Date**: 2026-04-10 (Within the month ending 30 April 2026).
+    *   **Kind**: 10 (Ordinary invoice).
+    *   **Currency**: GBP (No conversion needed).
+    *   **Amount**: £100.00.
+    *   **Rule 3 Check**: The payment was made on 2026-04-12, which is 2 days after the invoice date. Since this is within 7 days, a 2% discount applies.
+    *   **Calculation**: £100.00 - 2% = £98.00.
+
+2.  **Payments**:
+    *   A payment of £50.00 was received on 2026-04-12.
+    *   **Balance**: £98.00 - £50.00 = £48.00.
+
+3.  **Final Adjustments**:
+    *   **Rule 5**: No messages indicate goods never arrived.
+    *   **Rule 6**: The remaining balance (£48.00) is greater than £1.00, so it is not waived.
+    *   **Rule 7**: The invoice is dated in the current month (April), so no late fee is added.
+
+OWES 48.00

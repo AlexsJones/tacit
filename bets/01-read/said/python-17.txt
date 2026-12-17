@@ -1,0 +1,11 @@
+**INV-7** — Ash & Co, 2026-03-31, kind 10, GBP 100.00
+
+- Date ≤ 30 Apr 2026 ✓, kind ≠ 30 ✓, not in missing ✓
+- GBP → no conversion; full = 100.00
+- No bank payments → paid = 0; left = 100.00
+- Kind 10 → no 5% discount
+- No payments → no 2% early-settlement discount
+- left = 100.00 (not between 0 and 1)
+- left > 0 and day (31 Mar) < 1 Apr → add 25 → left = 125.00
+
+OWES 125.00

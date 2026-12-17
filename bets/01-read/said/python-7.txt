@@ -1,0 +1,13 @@
+**Step-by-step for INV-7 (Ash & Co):**
+
+1. **Date check:** 2026-04-20 ≤ 2026-04-30 → included. Kind is "10" (not "30"), not in missing → proceed.
+2. **Currency conversion:** EUR, so look up rate for first-of-month (2026-04-01, EUR) = 0.80. Full = 100.00 × 0.80 = **80.00 GBP**.
+3. **Payments:** No bank entries for INV-7 → paid = 0. Left = 80.00.
+4. **Kind "40" discount?** No (kind is "10").
+5. **Early-payment discount?** No payments at all.
+6. **Sub-£1 rounding?** 80.00 is not between 0 and 1.
+7. **Overdue surcharge?** Left > 0 and invoice date (2026-04-20) is **not** before the first of the month (2026-04-01) → no £25 added.
+
+**Final:** Ash & Co owes **80.00**.
+
+OWES 80.00
