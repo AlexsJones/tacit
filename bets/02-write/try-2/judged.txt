@@ -1,0 +1,44 @@
+tacit  2.13  right
+tacit  2.26  wrong on 38 of 60 books, first on 05, Elm Bakery: 2953.29 and not 2953.28
+tacit  1.31  did not run: line 5: expected `)` here, and found `where`
+tacit  1.13  right
+tacit  1.30  right
+tacit  1.9   right
+tacit  1.37  did not run: line 18: expected `skip`, or a name to change here, and found `each`
+tacit  2.30  right
+tacit  1.20  did not run: line 18: expected `skip`, or a name to change here, and found `each`
+tacit  2.44  did not run: line 6: there is no `rate` here. There are: amount, bank, currency, customer, customers, date, invoice, invoices, kind, month_end, month_start, rates, at (INV-1387, Dunmore Travel, 2023-11-15, 40, GBP, 12983.84)
+tacit  2.18  wrong on 60 of 60 books, first on 00, Birch Ltd: 5097.02 and not 5092.26
+tacit  2.17  right
+tacit  2.31  right
+tacit  1.39  did not run: line 16: expected `skip`, or a name to change here, and found `let`
+tacit  1.1   right
+tacit  1.19  did not run: line 14: this is true or false for each of several values. Say any(...) or all(...), at (INV-3450, Birch Ltd, 2025-03-24, 30, GBP, 2156)
+tacit  2.35  did not run: line 13: expected `skip`, or a name to change here, and found `if`
+tacit  2.14  right
+tacit  2.45  right
+tacit  1.22  right
+tacit: 11 of 20 right first time
+
+python 2.13  right
+python 2.26  wrong on 38 of 60 books, first on 05, Elm Bakery: 2953.29 and not 2953.28
+python 1.31  wrong on 22 of 60 books, first on 02, Larch Optics: 10.45 and not 10.25
+python 1.13  wrong on 15 of 60 books, first on 09, Ivory Coast Tea: 12821.61 and not 12821.60
+python 1.30  right
+python 1.9   right
+python 1.37  wrong on 50 of 60 books, first on 00, Dunmore Travel: 13562.55 and not 13562.52
+python 2.30  right
+python 1.20  wrong on 59 of 60 books, first on 00, Ivory Coast Tea: 10331.00 and not 10030.93
+python 2.44  right
+python 2.18  wrong on 2 of 60 books, first on 21, Dunmore Travel: 13.77 and not 13.76
+python 2.17  wrong on 27 of 60 books, first on 00, Ivory Coast Tea: 10030.67 and not 10031.67
+python 2.31  right
+python 1.39  wrong on 3 of 60 books, first on 06, Birch Ltd: -20.96 and not -30.96
+python 1.1   right
+python 1.19  wrong on 33 of 60 books, first on 00, Birch Ltd: 5070.22 and not 5045.22
+python 2.35  wrong on 26 of 60 books, first on 02, Ivory Coast Tea: -37.55 and not -37.17
+python 2.14  wrong on 30 of 60 books, first on 00, Birch Ltd: 5070.22 and not 5032.51
+python 2.45  right
+python 1.22  right
+python: 9 of 20 right first time
+
