@@ -79,3 +79,24 @@ Whether more thought would have found them. DeepSeek's own thinking mode was off
 **Rehearsal of the change on four old rules** (`rehearsal-think/`, does not count): 3.24 and 4.23, which had beaten both models in every try before, were each found exactly at the first try.
 
 **The five rules of the second try:** 3.10, 3.30, 2.32, 3.43 and 2.25, in the drawn order. Left out on the way, before any run: 2.33 (changes only 8 to 13 balances, fewer than 15), 2.27 (depends on exchange rates the finder is not shown), and 2.10 ("customers A to M", and every customer in these books is A to L, so it would only be "1% off everything").
+
+## Second try: PASSED, 4 of 5 (20 minutes 49 seconds, $0.48)
+| The rule nobody told them | Found? | Tries | New months, with the line | Without |
+|---|---|---|---|---|
+| £25 off if exactly two invoices are not fully paid | **exactly** | 1 | 100% | 0% |
+| £8 on invoices dated on the 1st or the 15th | **exactly** | 1 | 100% | 0% |
+| £10 on foreign invoices under £200 | **exactly** | 2 | 100% | 0% |
+| 0.5% off if paid in full before the 15th of the next month | **exactly** | 7 | 100% | 0% |
+| £30 off if two invoices are dated on the same day | no, out of time after 5 tries | 5 | 0% | 0% |
+
+Fresh agents proposed 8 lines of their own, and Tacit refused all 8.
+
+### What we learnt
+- **Agents can find out something nobody told them, leave it behind as one line of Tacit, and the next agents do better because of it.** With one rule at a time.
+- Thought was the missing piece for finding, once Tacit no longer stood in the way.
+- **A trap in Tacit helped to lose the fifth.** The agent wrote `owed[customer] -= 30` at the customer waypoint in four of its five tries. The program then writes `balance` over it, so the line did nothing and the agent was told it put nothing right, whatever its condition was. By the fifth try it was looking at equal dates, which is the rule.
+
+### What it does not show
+- Several rules at once, or several generations. Nor that this beats plain notes.
+- The fresh agents' part is small now: Tacit carries the line, and they can only add to it. That is what the language is for, but it means this is a test of the line and of the gate, and less of the fresh agents.
+- It took four rounds of five rules (2, 1, 3 and 4 found to work), with changes to Tacit in between. Over all four, agents found 13 of 20 exactly. The books are made up and tidy.

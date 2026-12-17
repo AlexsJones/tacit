@@ -1,0 +1,34 @@
+3.10: out of time before try 6
+finding: 1244 seconds
+fresh agents: 5 seconds
+   3.10 with 2: refused, puts right 0 and spoils 0: rule write_off_small_balances at customer: when abs(balance) < 0.05 balance = 0
+no   3.10
+   the rule:  If a customer has two or more invoices dated on the same day, £30 is taken off their balance, once.
+   its line:  (none)
+   affected balances right, on new months: with it 0% (0 of 45), without it 0% (0 of 45). The others still right: 100% and 100%
+   3.30 without 3: refused, puts right 0 and spoils 91: rule discount_large_invoices at invoice: when full >= 1000 and kind == 20 left -= 5% of full
+   3.30 without 3: refused, puts right 0 and spoils 5: rule waive_small_balances at customer: when balance < 5 and balance > 0 balance = 0
+PASS 3.30
+   the rule:  If a customer has exactly two invoices that are not fully paid, £25 is taken off their balance.
+   its line:  rule two_open_invoices at customer: when count(mine where mine.left > 0) == 2 balance -= 25
+   affected balances right, on new months: with it 100% (79 of 79), without it 0% (0 of 79). The others still right: 100% and 100%
+   2.32 without 2: refused, puts right 0 and spoils 134: rule late_penalty at invoice: when left > 0 and date < month_start then left *= 1.02
+   2.32 without 2: refused, puts right 0 and spoils 178: rule early_discount at invoice: when left > 0 and date >= month_start then left -= 1% of full
+PASS 2.32
+   the rule:  £10 is added to every invoice that is not in GBP and is under £200 in pounds.
+   its line:  rule small_foreign_invoice_fee at invoice: when currency != "GBP" and full < 200 left += 10
+   affected balances right, on new months: with it 100% (133 of 133), without it 0% (0 of 133). The others still right: 100% and 100%
+   3.43 without 1: refused, puts right 0 and spoils 167: rule discount_large_invoice at invoice: when full >= 1000 and paid < full left -= 5% of full
+   3.43 without 1: refused, puts right 0 and spoils 108: rule late_payment_fee at customer: when balance > 0 and any(mine.date < month_start and mine.left > 0) balance += 20
+PASS 3.43
+   the rule:  £8 is added to every invoice dated on the 1st or the 15th of a month.
+   its line:  rule first_or_fifteenth_fee at invoice: when day(date) in [1, 15] left += 8.00
+   affected balances right, on new months: with it 100% (133 of 133), without it 0% (0 of 133). The others still right: 100% and 100%
+   2.25 without 1: refused, puts right 0 and spoils 111: rule unpaid_invoices_after_30_days at invoice: when left > 0 and month_end - date > 30 and not any(payments.date > date + 30 days) owed[customer] += left * 0.10
+PASS 2.25
+   the rule:  An invoice gets 0.5% off its amount in pounds if it was paid in full before the 15th of the month after its own.
+   its line:  rule settlement_fee at invoice: when paid >= full and sum(payments.amount where payments.date < first_of_month(add_months(date, 1)) + 14 days) >= full left -= 0.5% of full
+   affected balances right, on new months: with it 100% (194 of 194), without it 0% (0 of 194). The others still right: 100% and 100%
+
+4 of 5 rules
+spent so far: $1.566
