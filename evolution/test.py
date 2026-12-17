@@ -66,9 +66,23 @@ some = [W("big", "import words\ndef big(): return words.a() + 1", sign="big() ->
 SPLIT = "from decimal import Decimal, ROUND_HALF_UP\ndef share(amount, among):\n    base = (amount / among).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)\n    out = [base] * among\n    out[0] += amount - base * among\n    return out"
 S = lambda always, code=SPLIT, sign="share(amount: Money, among: Count) -> List<Money>": W("share", code, ["100.00", "3"], sign, always); GOOD = SPLIT.replace("ROUND_HALF_UP)\n    out", "'ROUND_DOWN')\n    out")
 refused([S(["sum(result) == amount", "abs(result[0]) >= abs(result[-1])"])], "breaks its own promise. Given amount=Decimal('0.0")
-refused([S(["sum(result) = amount"])], "not a Python expression"); refused([S([], sign="share(among: Count, amount: Money) -> List<Money>")], "same order"); refused([S([], sign="")] and [{**S([]), "signature": ""}], "needs a `signature`"); refused([S([], sign="share(amount: Cash, among: Count) -> List<Money>")], "unknown type"); refused([W("one", "def one(x): return x", ["a"], "one(x: bank.nope) -> Text")], "no column nope")
+refused([S(["sum(result) = amount"])], "not a Python expression"); refused([S([], sign="share(among: Count, amount: Money) -> List<Money>")], "same order"); refused([S([], sign="share(amount: Cash, among: Count) -> List<Money>")], "unknown type"); refused([W("one", "def one(x): return x", ["a"], "one(x: bank.nope) -> Text")], "no column nope")
 tell = []; e.change(e.BASE, [S(["sum(result) == amount"])], "tacit", d, tell); assert "a penny moved from the first one to the last" in tell[0], tell
 tell = []; L = e.change(e.BASE, [S(["len(result) == among", "sum(result) == amount", "abs(result[0]) >= abs(result[-1])"], GOOD)], "tacit", d, tell); assert tell == [], tell
+# What an author left out of a signature is worked out from its code and its example. Only what cannot be known is refused.
+def signed(x, want): tell = []; x = {k: v for k, v in x.items() if v is not None}; L = e.change(e.BASE, [x], "tacit", d, tell); got = L["words"][-1]["signature"]; assert got == want, got; assert got in tell[0]; return L["words"][-1]
+bare = lambda n, code, ex=(), **k: {"op": "word", "name": n, "code": code, "example": list(ex), "because": "seen", **k}
+w = signed(bare("leave_out", "def leave_out(kind):\n    return kind == '30'", ["30", "10", "20"], gives="Bool"), "leave_out(kind: Text) -> Bool"); assert w["example"] == ["30"] and w["gives"] == "True" and w["says"] == "seen"
+signed(bare("leave_out", "def leave_out(kind):\n    return kind == '30'", ["30"], signature="kind: Text -> Bool"), "leave_out(kind: Text) -> Bool")
+signed(bare("share", GOOD, ["100.00", "3"]), "share(amount: Money, among: Int) -> List<Money>"); signed(bare("later", "import datetime\ndef later(day, by: int):\n    return day + datetime.timedelta(by)", ["2026-02-03", "4"]), "later(day: Date, by: Int) -> Date")
+signed(bare("owed", "import csv\nfrom decimal import Decimal\ndef owed():\n    return {r['customer']: Decimal('1.00') for r in csv.DictReader(open('customers.csv'))}"), "owed() -> Map<Money>")
+refused([bare("rate", "from decimal import Decimal\ndef rate(c): return Decimal('0.7909')", ["EUR"])], "has no type of its own"); refused([bare("half", "def half(x): return float(x) / 2", ["3"])], "Money is a Decimal"); refused([bare("half", "def half(x): return x")], "needs an `example`"); refused([bare("bad", "def bad(x): return nope", ["3"])], "failed on its example")
+# An author whose server went away carries on at its next step, with what it had left already.
+heard, calm = [], (e.talk, e.say); e.say = lambda *a: None; e.AUTHOR, full = 12, e.AUTHOR; Q = e.put(f"{e.OUT}/nodes/base.json", json.dumps({"node": "base", "parent": None, "edits": [], "language": e.BASE}))
+def talk(msgs, tools, *a): heard.append(len(msgs)); return {"error": "gone"} if len(heard) == 2 else {"choices": [{"message": {"tool_calls": [{"id": "c", "function": {"name": "done", "arguments": "{}"} if len(heard) > 2 else {"name": "send", "arguments": json.dumps({"edits": [bare("leave_out", "def leave_out(kind):\n    return kind == '30'", ["30"])]})}}]}}]}
+e.talk = talk; R = {"log": "/nowhere", "result": "wrong", "near": 5 / 6, "bad": [c0], "got": {**z["want"], c0: 100}, "book": d, "turns": 3, "tokens": 1, "fresh": 1, "rules": {}, "plain": [0, 0]}
+assert e.author("half-a", "base", [R], "tacit", []) is None and os.path.exists(f"{e.OUT}/nodes/half-a.half") and e.author("half-a", "base", [R], "tacit", []) == "half-a" and heard[1] == heard[2] == 4 and [w["name"] for w in e.lang("half-a")["words"]] == ["leave_out"] and not os.path.exists(f"{e.OUT}/nodes/half-a.half")
+e.talk, e.say = calm; e.AUTHOR = full
 # A waypoint can be answered by a word. Without the word it is asked again, and with it, it stands alone.
 ROWS = W("ours", "import csv\ndef ours():\n    return [r['invoice'] for r in csv.DictReader(open('invoices.csv'))]", sign="ours() -> List<invoices.invoice>", always=["len(result) > 0"])
 L = e.change(e.BASE, [P("issued", gives="List<Text>", by="ours()"), ROWS], "tacit", d); assert " by ours() " in e.show(L) and e.needs(L, ["issued"]) == {"issued", "ours"} and e.leaves_with(L, "ours") == {"ours"}
@@ -123,13 +137,18 @@ class Gate(http.server.BaseHTTPRequestHandler):
         call = lambda a, **k: {"index": 0, "function": {"arguments": a, **k}}
         if not q.get("stream"): b = json.dumps({"choices": [{"message": {"tool_calls": [{"id": "c", "function": {"name": "go", "arguments": "{}"}}]}}]}).encode(); self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
         self.send_response(200); self.send_header("Content-Type", "text/event-stream; charset=utf-8"); self.end_headers()
-        for x in [{"reasoning_content": "hm"}] * 5 + [{"content": "so"}, {"tool_calls": [{**call("", name="go"), "id": "c7"}]}, {"tool_calls": [call('{"a":')]}, {"tool_calls": [call(' "\u00e9"}')]}]: time.sleep(.1); self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": x}]}).encode() + b"\n\n")
+        for x in [{"reasoning_content": "hm"}] * 5 + ([] if mode == "pings" else [{"content": "so"}, {"tool_calls": [{**call("", name="go"), "id": "c7"}]}, {"tool_calls": [call('{"a":')]}, {"tool_calls": [call(' "\u00e9"}')]}]): time.sleep(.1); self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": x}]}).encode() + b"\n\n")
         if mode == "cut" and len(asked) < 2: return
+        if mode == "pings":
+            for _ in range(12): time.sleep(.1); self.wfile.write(b": ping\n\n")
+            return
         self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":4}}\n\ndata: [DONE]\n\n')
-srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Gate); threading.Thread(target=srv.serve_forever, daemon=True).start(); os.environ.update(BASE_URL=f"http://127.0.0.1:{srv.server_port}/v1", MODEL="m"); os.environ.pop("STREAM", None); import relay
-nap = time.sleep; relay.time = type("T", (), {"sleep": staticmethod(lambda s: None), "time": staticmethod(time.time)}); q = {"messages": [{"role": "user", "content": "x"}], "tools": []}
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Gate); srv.handle_error = lambda *a: None; threading.Thread(target=srv.serve_forever, daemon=True).start(); os.environ.update(BASE_URL=f"http://127.0.0.1:{srv.server_port}/v1", MODEL="m"); os.environ.pop("STREAM", None); import relay
+nap = time.sleep; relay.time = type("T", (), {"sleep": staticmethod(lambda s: None), "time": staticmethod(time.time), "strftime": staticmethod(time.strftime), "gmtime": staticmethod(time.gmtime)}); q = {"messages": [{"role": "user", "content": "x"}], "tools": []}
 for mode, tries in (("gate", [True]), ("cut", [True, True]), ("cannot", [True, False])):
     asked = []; z = relay.ask(q); f1 = z["choices"][0]["message"]["tool_calls"][0]; assert asked == tries and f1["function"]["name"] == "go" and (mode == "cannot" or json.loads(f1["function"]["arguments"]) == {"a": "é"} and f1["id"] == "c7" and z["usage"]["prompt_tokens"] == 9), (mode, asked, z)
+# Lines that only keep a connection open do not count as an answer, and each failed try leaves one line in the log without an address or a text.
+relay.QUIET, relay.LOG, mode, asked = .4, tempfile.mktemp(), "pings", []; z = relay.ask(q, 2); log = open(relay.LOG).read(); assert z["error"].count("TimeoutError") == 2 and log.count("5 pieces came") == 2 and "127.0.0.1" not in log and "hm" not in log, (z, log); relay.QUIET, relay.LOG = 300, None
 mode, relay.STREAM, asked = "gate", False, []; z = relay.ask(q, 3); assert len(asked) == 3 and z["error"].count("0s RemoteDisconnected") == 3, z
 # A swarm whose authors never got an answer is not a verdict on Tacit.
 import report

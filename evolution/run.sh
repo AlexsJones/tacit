@@ -10,6 +10,7 @@
 # API_KEY   only if the server needs one               MAX_RUNS  stop after this many (default: no limit)
 # EXTRA     JSON added to each request, e.g. '{"chat_template_kwargs": {"enable_thinking": false}}'
 # CHOICE    auto, if the server cannot insist on a tool call        STREAM=0  if it cannot send answers in pieces
+# RETRY     how often to wait 10 minutes and carry on when the server stops answering authors (default 24)
 # ONLY      one stage: doctor ceiling plan grow exam path delta join report
 # FORCE=1   carry on even if the ceiling stage says stop (see PLAN.md)
 set -euo pipefail
@@ -24,7 +25,12 @@ echo "building Tacit"; cargo build --release --quiet
 echo "checking the experiment itself"; python3 evolution/test.py
 OUT="${OUT:-evolution/out-$SIZE}"; mkdir -p "$OUT"
 PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-python3 evolution/relay.py "$PORT" & relay=$!
+LOG="$OUT/relay.log" python3 evolution/relay.py "$PORT" & relay=$!
 trap 'kill $relay 2>/dev/null || true' EXIT
 for _ in $(seq 50); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.1; done
-MODEL_URL="http://127.0.0.1:$PORT" python3 evolution/evolve.py "$OUT" "${ONLY:-all}" 2>&1 | tee -a "$OUT/evolve.log"
+# 7 means that the authors got no answer. Wait for the server and carry on, RETRY times at most. Everything else is final.
+for n in $(seq 0 "${RETRY:-24}"); do
+  s=0; MODEL_URL="http://127.0.0.1:$PORT" python3 evolution/evolve.py "$OUT" "${ONLY:-all}" 2>&1 | tee -a "$OUT/evolve.log" || s=$?
+  [ "$s" = 7 ] && [ "$n" -lt "${RETRY:-24}" ] || exit "$s"
+  echo "trying again in ${PAUSE:-600} seconds (Ctrl-C is safe)" | tee -a "$OUT/evolve.log"; sleep "${PAUSE:-600}"
+done

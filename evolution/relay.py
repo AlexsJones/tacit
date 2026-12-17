@@ -6,16 +6,26 @@ CHOICE    "required" (default), or "auto" for servers that cannot insist on a to
 MAX_TOKENS  the least room to leave for a reply, thinking included (default 24000)
 STREAM    1 (default): answers come in pieces, so a connection is never silent while the model thinks. 0: in one piece.
           On 16 December 2026 every author call on one server was cut after about 60 seconds. A limit on silent connections would
-          do that, and pieces get past it. If the requests never reached the model, they do not help."""
+          do that, and pieces get past it. If the requests never reached the model, they do not help.
+FIRST     seconds to wait for the first piece of an answer (default 600)      QUIET  and for each one after it (default 300)
+LOG       a file that gets one line for each try that failed: when it began and ended, how much had come, and how long nothing had"""
 import http.server, json, os, random, sys, time, urllib.error, urllib.request
 BASE, MODEL, KEY = os.environ["BASE_URL"].rstrip("/"), os.environ["MODEL"], os.environ.get("API_KEY", "").strip()
 EXTRA, CHOICE, ROOM = json.loads(os.environ.get("EXTRA") or "{}"), os.environ.get("CHOICE", "required"), int(os.environ.get("MAX_TOKENS", "24000"))
 STREAM = os.environ.get("STREAM", "1") != "0"
-def gather(r):
-    """One whole reply from the pieces of a stream."""
+FIRST, QUIET, LOG = float(os.environ.get("FIRST", "600")), float(os.environ.get("QUIET", "300")), os.environ.get("LOG")
+def gather(r, seen):
+    """One whole reply from the pieces of a stream. `seen` counts them. Lines that only keep the connection open are not pieces."""
     out, calls, usage, why, done = [], {}, {}, None, False
     for line in r:
-        if not line.startswith(b"data:"): continue
+        now = time.time()
+        if not line.startswith(b"data:"):
+            if now - seen["last"] > (QUIET if seen["pieces"] else FIRST): raise TimeoutError
+            continue
+        if not seen["pieces"]:
+            try: r.fp.raw._sock.settimeout(QUIET)
+            except AttributeError: pass
+        seen["pieces"] += 1; seen["last"] = now
         s = line[5:].strip()
         if s == b"[DONE]": done = True; break
         d = json.loads(s)
@@ -33,11 +43,11 @@ def ask(q, tries=9):
     body = {"model": MODEL, "messages": q["messages"], "tools": q["tools"], "tool_choice": CHOICE, "temperature": q.get("temperature", 0.6), "max_tokens": max(q.get("max_tokens", 0), ROOM), **EXTRA}
     said, nudged, stream = [], 0, STREAM     # what went wrong, try by try, with how long each one lasted: equal times point to a time limit somewhere
     for i in range(tries):
-        began = time.time()
+        began = time.time(); seen = {"pieces": 0, "last": began}
         try:
             h = {"Content-Type": "application/json", **({"Authorization": "Bearer " + KEY} if KEY else {})}
-            r = urllib.request.urlopen(urllib.request.Request(BASE + "/chat/completions", json.dumps({**body, **({"stream": True, "stream_options": {"include_usage": True}} if stream else {})}).encode(), h), timeout=900)
-            d = gather(r) if "event-stream" in (r.headers.get("Content-Type") or "") else json.load(r)
+            r = urllib.request.urlopen(urllib.request.Request(BASE + "/chat/completions", json.dumps({**body, **({"stream": True, "stream_options": {"include_usage": True}} if stream else {})}).encode(), h), timeout=FIRST if stream else 900)
+            d = gather(r, seen) if "event-stream" in (r.headers.get("Content-Type") or "") else json.load(r)
             m = (d.get("choices") or [{}])[0].get("message") or {}
             if m.get("tool_calls") or nudged == 2: return d
             # It talked and did not act. Ask again, and say so.
@@ -48,6 +58,9 @@ def ask(q, tries=9):
             if e.code < 500 and e.code not in (408, 409, 425, 429): return {"error": text}
             said.append(f"{time.time() - began:.0f}s {text[:120]}")
         except Exception as e: said.append(f"{time.time() - began:.0f}s {type(e).__name__}" + (f" ({e})" if type(e) is ConnectionError else ""))
+        if LOG:     # no address, no name and no text: only when, how long and how much
+            t = lambda x: time.strftime("%H:%M:%S", time.gmtime(x)); now = time.time()
+            with open(LOG, "a") as f: f.write(f"{t(began)} to {t(now)}  {now - began:5.0f}s  try {i + 1}  sent {len(json.dumps(body)) // 1000} kB  {seen['pieces']} pieces came, the last one {now - seen['last']:.0f}s before the end  {said[-1].split(' ', 1)[1].split(' (the stream said')[0][:40]}\n")
         time.sleep(min(60, 2 ** i) * (0.5 + random.random()))
     return {"error": f"no answer after {tries} tries: " + "; ".join(said)}
 class H(http.server.BaseHTTPRequestHandler):

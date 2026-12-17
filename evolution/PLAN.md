@@ -69,3 +69,11 @@ All 14 authors of that run failed: the server never answered them. The report st
 - If more than half of a generation's authors get no answer, the run stops. Starting it again asks them again.
 - `doctor` runs one whole author, so this shows before the long part.
 - Answers now come in pieces, and a reply may be up to 24,000 tokens long, thinking included. It was 8,000 for a worker and 12,000 for an author. This is the same for every arm.
+
+## Added after the second smoke run on GLM and the first local run (17 December 2026)
+No language swarm had been measured yet when these were made. The marks are unchanged.
+- **A word's signature is written for its author** when the code and the example settle it, and the author is told. A local author found two house rules in 5 steps, and then lost them: all 35 of its sends were refused, 33 of them for a missing signature. The word is still held to its signature, and tried on awkward values, exactly as before.
+- **An author carries on at the step where it was** after its server went away.
+- **A run whose authors get no answer waits 10 minutes and carries on**, 24 times at most (`RETRY`, `PAUSE`). After that it stops, as before.
+- **Every try that failed is in `relay.log`**, with the time of day, how much had come and how long nothing had. It goes into the feedback.
+- An answer that stops coming is given up after 5 minutes (10 for its first piece), and asked for again. It was 15.

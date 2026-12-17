@@ -12,7 +12,7 @@ Authors       See past months with their signed-off balances, and how agents did
 The control   The same loop with the same money, where authors may only write plain notes. If notes do as well for the same cost, it is the practice that helps and not the language.
 The trails    The same loop, where every balance that agents got exactly right strengthens the trail of the parts they had. One author in four never sees trails.
 The path      Every ancestor of a winner, on the same months, rule by rule: what each change taught the swarm. The delta: what is lost when a part is taken out."""
-import ast, concurrent.futures as cf, csv, fcntl, gzip, hashlib, json, math, os, random, re, secrets, shutil, subprocess, sys, threading, time, urllib.request
+import ast, concurrent.futures as cf, csv, fcntl, gzip, hashlib, itertools, json, math, os, random, re, secrets, shutil, subprocess, sys, threading, time, urllib.request
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, f"{here}/../bench/house"); import books, perfect, solve
 if len(sys.argv) < 3: raise SystemExit(__doc__)
 OUT, DO = os.path.abspath(sys.argv[1]), sys.argv[2]; URL = os.environ.get("MODEL_URL", "http://127.0.0.1:8140"); T = f"{OUT}/tacit"
@@ -158,6 +158,34 @@ def attack(L, x, d):
         except (ValueError, IndexError): tried[k] = {"error": clip(p.stdout + p.stderr, 600)}
     return tried[k]
 RATE = ". A rate, or any other fraction, has no type of its own. Give it back as Text, or better: let the word do the whole conversion, round to the penny, and give Money"
+HINT = {"str": "Text", "int": "Int", "bool": "Bool", "Decimal": "Money", "date": "Date"}; ran = {}
+def sign(L, n, e, code, takes, example, d):
+    """The signature of a word, from what its author did say. One author had found two house rules, and lost them by sending 33 words without a signature that its code and its example had already settled."""
+    said = str(e.get("signature") or "").strip(); m = re.fullmatch(r"(?:\w+\s*(?=\())?\(?(.*?)\)?\s*->\s*(.+)", said, re.S); types = dict((a, b.strip(" )")) for a, b in re.findall(r"(\w+)\s*:\s*([^,]+)", m[1] if m else said))
+    back = (m[2] if m else str(e.get("gives") or "")).strip(); body = next(x for x in ast.parse(code).body if isinstance(x, ast.FunctionDef) and x.name == n)
+    def hint(a): a = ast.unparse(a).split(".")[-1] if a else ""; return HINT.get(a)
+    marks = {a.arg: hint(a.annotation) for a in body.args.posonlyargs + body.args.args}; back = back or hint(body.returns) or ""
+    def may(a, v):     # text that reads as money or as a date probably is. A plain number is more often a name, such as a kind
+        if types.get(a) or marks.get(a): return [types.get(a) or marks[a]]
+        return ["Money", "Text"] if re.fullmatch(r"-?\d+\.\d\d", v) else ["Date", "Text"] if re.fullmatch(r"\d{4}-\d\d-\d\d", v) else ["Text", "Int"] if re.fullmatch(r"-?\d+", v) else ["Text", "Bool"] if v in ("true", "false") else ["Text"]
+    if back and all(types.get(a) or marks.get(a) for a in takes): return [types.get(a) or marks[a] for a in takes], back
+    if len(example) != len(takes): raise ValueError(f"the word `{n}` needs an `example`: one value for each of: {', '.join(takes)}")
+    key = (code, *example, str(types), back, d)
+    if key not in ran:
+        f = f"{OUT}/tmp/{hashlib.sha256(('sign' + show(L)).encode()).hexdigest()[:16]}.tac"; put(f, show(L)); ran[key] = None, "it was not run"
+        for kinds in itertools.product(*(may(a, v) for a, v in zip(takes, example))):
+            p = tacit("call", f, "python", code + f"""
+import datetime as _d, decimal as _m
+def _is(v): return "Bool" if isinstance(v, bool) else "Int" if isinstance(v, int) else "Text" if isinstance(v, str) else "Date" if isinstance(v, _d.date) else ("Money" if v == round(v, 2) else "a rate") if isinstance(v, _m.Decimal) else "List<" + (_is(v[0]) if v else "Text") + ">" if isinstance(v, list) else "Map<" + (_is(next(iter(v.values()))) if v else "Text") + ">" if isinstance(v, dict) else type(v).__name__
+_as = {{"Money": _m.Decimal, "Int": int, "Count": int, "Date": _d.date.fromisoformat, "Bool": lambda v: v == "true"}}
+print("IT IS " + _is({n}(*[_as.get(k, str)(v) for k, v in zip({list(kinds)!r}, {list(example)!r})])))""", "--data", d); out = re.search(r"^IT IS (.+)$", p.stdout, re.M)
+            if out: ran[key] = list(kinds), out[1]; break
+            ran[key] = None, clip((p.stdout + p.stderr).strip(), 600)
+    kinds, gave = ran[key]
+    if kinds is None: raise ValueError(f"`{n}` failed on its example: {gave}")
+    if not back and "a rate" in gave: raise ValueError(f"`{n}` gives a Decimal that is not whole pennies" + RATE)
+    if not back and not re.fullmatch(r"(List<|Map<)*(Text|Int|Bool|Money|Date)>*", gave): raise ValueError(f"`{n}` gave back a {gave}. " + ("Money is a Decimal of whole pennies, such as round(Decimal(str(x)), 2)" if "float" in gave else "Give back text, a whole number, true or false, money (a Decimal), a date, a list or a dict"))
+    return kinds, back or gave
 def change(L, edits, arm, d=None, tell=None, trail=()):
     """A new version, or why not. New words are run on their examples in the first folder of `d`, and attacked in all of them. What an author should think about goes into `tell`."""
     d = [d] if isinstance(d, str) else d or [book("sample", 0)]
@@ -189,11 +217,13 @@ def change(L, edits, arm, d=None, tell=None, trail=()):
         if not NAME.match(n) or n in TAKEN: raise ValueError(f"`{n}` cannot be used as a name: lower case letters, digits and _, and not one of {sorted(TAKEN)}")
         if n in {x for k, x in parts(L) if k != op}: raise ValueError(f"`{n}` is already the name of another part")
         if op == "word":
-            code = str(e.get("code") or "").strip("\n"); x = {"name": n, "says": str(e.get("says") or "").strip(), "code": plain(n, code, {w["name"] for w in L["words"]} | {str(o.get("name")) for o in edits if isinstance(o, dict) and o.get("op") == "word"}), "example": [v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for v in e.get("example") or []], "gives": "?"}
+            code = str(e.get("code") or "").strip("\n"); x = {"name": n, "says": str(e.get("says") or e.get("because") or "").strip(), "code": plain(n, code, {w["name"] for w in L["words"]} | {str(o.get("name")) for o in edits if isinstance(o, dict) and o.get("op") == "word"}), "example": [v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for v in e.get("example") or []], "gives": "?"}
             if not x["says"] or not code.strip(): raise ValueError(f"the word `{n}` needs both `says` and `code`")
-            x["takes"] = function(n, code)
+            x["takes"] = function(n, code); x["example"] = x["example"][:1] if len(x["takes"]) == 1 and len(x["example"]) > 1 else x["example"]     # several examples: the first will do
             m = SIGN.match(str(e.get("signature") or "")); x["signature"], x["always"] = "", [str(r).strip() for r in e.get("always") or [] if str(r).strip()]
-            if not m: raise ValueError(f"the word `{n}` needs a `signature`, like `{n}({', '.join(a + ': Text' for a in x['takes'])}) -> Text`")
+            if not m:
+                kinds, back = sign(L, n, e, x["code"], x["takes"], x["example"], d[0]); s = f"{n}({', '.join(f'{a}: {k}' for a, k in zip(x['takes'], kinds))}) -> {back}"; m = SIGN.match(s)
+                if tell is not None: tell.insert(0, f"`{n}` came without a whole signature, so this one was written for it: {s}. Send the word again with your own if that is wrong.")
             if m[1] != n: raise ValueError(f"the signature of `{n}` is for `{m[1]}`")
             given_as = [(a.strip(), b.strip()) for a, b in re.findall(r"(\w+)\s*:\s*([^,]+)", m[2])]; kinds = [b for _, b in given_as]
             if len(kinds) != len(x["takes"]): raise ValueError(f"the signature of `{n}` takes ({', '.join(a for a, _ in given_as)}), and its code takes ({', '.join(x['takes'])})")
@@ -334,7 +364,7 @@ One word can do a whole part of the job, or all the arithmetic. Small words, one
 {JOB}
 {FRESH}'''}
 EDIT = {"tacit": {"type": "object", "properties": {"op": {"type": "string", "enum": ["word", "waypoint", "goal", "remove"], "description": "word or waypoint: add it, or replace the one with that name. goal: say in `by` which word works out the goal, or leave `by` empty to have agents asked. remove: take a word or waypoint out"}, "name": {"type": "string"},
-    "signature": {"type": "string", "description": "word: NAME(value: TYPE, ...) -> TYPE. Types: Text, Int, Count (1 or more), Bool, Money (a Decimal of whole pennies), Date (a datetime.date), Table (a list of rows, each a dict of text), List<TYPE>, Map<TYPE> (a dict from text to TYPE), or a column written file.column: invoices.invoice is a value as it stands in that column of invoices.csv, and as a result it must really be there"},
+    "signature": {"type": "string", "description": "word: NAME(value: TYPE, ...) -> TYPE. If you leave it out, it is written for you from the code and the example. Types: Text, Int, Count (1 or more), Bool, Money (a Decimal of whole pennies), Date (a datetime.date), Table (a list of rows, each a dict of text), List<TYPE>, Map<TYPE> (a dict from text to TYPE), or a column written file.column: invoices.invoice is a value as it stands in that column of invoices.csv, and as a result it must really be there"},
     "always": {"type": "array", "items": {"type": "string"}, "description": "word: what must be true of `result` for EVERY value it could be given, and not only for your example. Python expressions that use `result` and the values it takes, such as sum(result) == amount. A wrong rule stops a good word, and a rule that is true of any answer does nothing. Leave it out if you know of none"},
     "says": {"type": "string", "description": "word: what it does, for an agent deciding whether to use it"}, "code": {"type": "string", "description": "word: Python that defines a function with the word's own name, with any imports and helpers it needs. It returns its value"},
     "example": {"type": "array", "items": {"type": "string"}, "description": "word: values to call it with, as text, one for each it takes. Needed whenever the function takes anything. Use values that really stand in the files: then the word is also tried on every other value in the same columns. It is run, and agents are shown what it really gave back"},
@@ -424,8 +454,10 @@ def author(node, parent, runs, arm, past, trail=()):
     tools = [{"type": "function", "function": {"name": "try", "description": "Run Python in the folder of a past month, or of all of them, one after the other. The files are there by name, and so are the words of the language with everything you have sent so far (`import words`). Print every customer with a balance to have them compared with what was signed off.", "parameters": {"type": "object", "properties": {"month": {"type": "string", "enum": ["all", *at]}, "code": {"type": "string"}}, "required": ["month", "code"]}}},
              {"type": "function", "function": {"name": "send", "description": "Make one edit or several. Each one that works is kept at once. You are told what is wrong with the others, and can send those again.", "parameters": {"type": "object", "properties": {"edits": {"type": "array", "items": EDIT[arm]}}, "required": ["edits"]}}},
              {"type": "function", "function": {"name": "done", "description": "You have nothing to add. What you sent, and what was kept, is your version.", "parameters": {"type": "object", "properties": {}}}}]
-    msgs = [{"role": "system", "content": ABOUT[arm]}, {"role": "user", "content": ask}]; tokens = 0; kid = json.loads(json.dumps(L)); kept = []; shown = list(at.values()); why = "sent nothing that works"
-    for step in range(AUTHOR):
+    msgs = [{"role": "system", "content": ABOUT[arm]}, {"role": "user", "content": ask}]; tokens = 0; kid = json.loads(json.dumps(L)); kept = []; shown = list(at.values()); why = "sent nothing that works"; half = f"{OUT}/nodes/{node}.half"; first = 0
+    if os.path.exists(half): z = get(half); msgs, tokens, kid, kept, first = z["said"], z["tokens"], z["language"], z["kept"], z["step"]; say(f"author {node} carries on at step {first + 1}")
+    for step in range(first, AUTHOR):
+        if step > first: put(half, json.dumps({"step": step, "said": msgs, "tokens": tokens, "language": kid, "kept": kept}, ensure_ascii=False))     # the dearest thing to lose is an author at step 39
         last = step >= AUTHOR - SEND; left = AUTHOR - 1 - step
         try: m = talk(msgs, tools[1:] if last else tools)
         except Exception as e: m = {"error": type(e).__name__}
@@ -455,6 +487,8 @@ def author(node, parent, runs, arm, past, trail=()):
     for e in final:
         if e.get("op") == "take": e["from"] = next(x["node"] for x in trail if x["name"] == e["name"])
     kid = kid if kept else None; put(f, json.dumps({"node": node, "parent": parent, "edits": final, "language": kid, "why not": "" if kid else why, "steps": step + 1, "tokens": tokens, "saw trails": [x["name"] for x in trail]}, indent=1, ensure_ascii=False)); put(f[:-5] + ".author.json", json.dumps(msgs, indent=1, ensure_ascii=False))
+    for x in (half, f[:-5] + ".lost"):
+        if os.path.exists(x): os.remove(x)
     return node if kid else None
 
 # ---------------------------------------------------------------- generations
@@ -476,7 +510,7 @@ def evolve(tag, arm, start, gens, trail=None):
             jobs.append((f"{tag}-g{g}-{i:02}", p, runs[p], arm, [effect[x["node"]] for x in lineage(p) if x["node"] in effect], strongest(trail) if arm == "trails" else ()))
         kids = [k for k in pool(steady, jobs) if k]; gone = [j[0] for j in jobs if not os.path.exists(f"{OUT}/nodes/{j[0]}.json")]
         if len(gone) > pop / 2:     # a swarm without authors cannot learn, and its report would say that Tacit failed
-            say(f"!! STOP: {len(gone)} of {pop} authors of {tag} generation {g} never got an answer. Nothing is lost. Put the server right, run `doctor`, and start again: they are asked again."); os._exit(7)
+            say(f"!! STOP: {len(gone)} of {pop} authors of {tag} generation {g} never got an answer. Nothing is lost. When the server is right, start again: each carries on at the step where it was."); os._exit(7)
         alive = list(dict.fromkeys([start, *elite, *kids])); rs = {n: [] for n in alive}; done = 0
         for n in Z["race"]:
             got = measure(list(dict.fromkeys([start, *alive])), f"{tag}-{g}", done, done + n); done += n; [rs[k].extend(v) for k, v in got.items()]
