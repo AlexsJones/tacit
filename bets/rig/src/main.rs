@@ -1,6 +1,6 @@
 //! The rig for the bets.   rig check | rig write OUT [tacit|python] | rig judge OUT
 #[allow(dead_code)] #[path = "../../../src/rules.rs"] mod rules;
-mod key; mod books; mod set_a; mod set_b; mod set_c; mod hidden; mod find; mod paid; mod join; mod evolve; mod race; mod serve;
+mod helps; mod key; mod books; mod set_a; mod set_b; mod set_c; mod hidden; mod find; mod paid; mod join; mod evolve; mod race; mod serve;
 use serde_json::{json, Value}; use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 const HOME: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 fn read(f: &str) -> String { fs::read_to_string(format!("{HOME}/{f}")).unwrap() }
@@ -57,7 +57,7 @@ fn last(f: &Path) -> Option<(Option<String>, usize)> { let v: Value = serde_json
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.first().map(|s| s.as_str()) {
-        Some("ask") => return evolve::ask(), Some("race-doctor") => std::process::exit(!race::doctor() as i32), Some("race-check") => std::process::exit(!race::check(&a[1]) as i32), Some("race-draw") => return race::draw(&a[1]), Some("race-report") => return race::report(&a[1], &a[2]), Some("key-size") => return key::size(a.get(1).and_then(|n| n.parse().ok()).unwrap_or(20)), Some("key") => std::process::exit(!key::key(a.get(1).and_then(|n| n.parse().ok()).unwrap_or(100)) as i32),
+        Some("ask") => return evolve::ask(), Some("race-doctor") => std::process::exit(!race::doctor() as i32), Some("race-check") => std::process::exit(!race::check(&a[1]) as i32), Some("race-draw") => return race::draw(&a[1]), Some("race-report") => return race::report(&a[1], &a[2]), Some("helps-practice") => { for n in [5, 10, 20, 40] { helps::practice(n, 40) } return } Some("helps-look") => return helps::look(a[1].parse().unwrap(), 200), Some("helps-tune") => return helps::tune(a[1].parse().unwrap(), a[2].parse().unwrap()), Some("helps-simple") => return helps::simple(a[1].parse().unwrap(), a[2].parse().unwrap()), Some("helps-weigh") => return helps::weighing(a[1].parse().unwrap(), a[2].parse().unwrap()), Some("helps-ceiling") => return helps::ceiling(a[1].parse().unwrap(), a[2].parse().unwrap()), Some("key-size") => return key::size(a.get(1).and_then(|n| n.parse().ok()).unwrap_or(20)), Some("key") => std::process::exit(!key::key(a.get(1).and_then(|n| n.parse().ok()).unwrap_or(100)) as i32),
         // rig race SEED|rehearsal OUT. 7 means that the server went away: the same command carries on
         Some("race") => { let ok = race::race(&a[1], &a[2]); race::report(&a[1], &a[2]); std::process::exit(if ok { 0 } else { 7 }) } _ => {} }
     let set = std::env::var("SET").unwrap_or("a".into()); let rules: &[set_a::Rule] = match set.as_str() { "a" => &set_a::RULES, "b" => &set_b::RULES, "c" => &set_c::RULES, _ => panic!("no such set") };
@@ -70,7 +70,7 @@ fn main() {
         // Only the search, and only for the rules named: rig find-only OUT 3.24,4.18
         Some("find-only") => { let all = find::list(); let r: Vec<_> = all.into_iter().filter(|r| a[2].split(',').any(|x| x == r.id)).collect(); find::find(&r, &PathBuf::from(&a[1]), 600.0); println!("spent so far: ${:.3}", paid::spent()) }
         // rig evolve SEED OUT FROM, then rig evolve-judge OUT FROM
-        Some("evolve") => evolve::evolve(&a[1], &a[2], a[3].parse().unwrap()), Some("evolve-judge") => evolve::judge(&a[1], a[2].parse().unwrap()),
+        Some("evolve-replay") => std::process::exit(!evolve::replay(&a[1]) as i32), Some("evolve") => evolve::evolve(&a[1], &a[2], a[3].parse().unwrap()), Some("evolve-judge") => evolve::judge(&a[1], a[2].parse().unwrap()),
         Some("join-crowd") => join::crowd(),
         Some("join-check") => join::check(),
         // rig join SEED PAIRS [SKIP]

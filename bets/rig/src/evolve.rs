@@ -16,7 +16,7 @@ pub fn evolve(seed: &str, out: &str, from: u64) {
     let m = truth(from, &r); for (i, t) in m.right.iter().enumerate() { fs::write(m.dir.join(format!("{i:02}.csv")), "name,right\n".to_string() + &t.iter().map(|(k, v)| format!("{k},{v}\n")).collect::<String>()).unwrap() }
     println!("the three rules together make {} of 360 past balances wrong", changes(&m)); let t = Instant::now(); let me = std::env::current_exe().unwrap();
     std::thread::scope(|s| for a in ["evolve", "notes"] { let (out, dir, me) = (&out, &m.dir, &me); s.spawn(move || {
-        let o = Command::new(format!("{HOME}/../target/release/tacit")).args(["swarm", &format!("{HOME}/05-evolve/{a}.tacit"), "--goal", &format!("{HOME}/05-evolve/start.tacit"), "--show", &format!("{HOME}/05-evolve/show.tacit"), "--past"]).arg(dir).args(["--out", &format!("{out}/{a}"), "--minutes", "50", "--ask", &format!("{} ask", me.display())]).output().unwrap();
+        let o = Command::new(format!("{HOME}/../target/release/tacit")).args(["swarm", &format!("{HOME}/05-evolve/{a}.tacit"), "--goal", &format!("{HOME}/05-evolve/start.tacit"), "--show", &format!("{HOME}/05-evolve/show.tacit"), "--past"]).arg(dir).args(["--out", &format!("{out}/{a}"), "--minutes", "50", "--ask", &format!("{} ask", me.display())]).args(if a == "notes" { &["--unproven", "yes"][..] } else { &[] }).output().unwrap();
         fs::write(format!("{out}/{a}/lines.txt"), &o.stdout).unwrap(); println!("{a}: {:.0} seconds{}", t.elapsed().as_secs_f64(), if o.status.success() { String::new() } else { format!(", {}", String::from_utf8_lossy(&o.stderr).trim()) })
     }); });
 }
@@ -39,4 +39,11 @@ pub fn judge(out: &str, from: u64) {
         println!("   found {n} of 3. Balances right: {} of {total} with the starting program, {} with these lines. Better in {up} months, worse in {down}, p = {p:.6}\n", s.iter().sum::<usize>(), w.iter().sum::<usize>()); won.push((n, up > down && p < 0.05, w));
     }
     let (t, n) = (&won[0], &won[1]); let (up, down) = (t.2.iter().zip(&n.2).filter(|(a, b)| a > b).count(), t.2.iter().zip(&n.2).filter(|(a, b)| a < b).count()); println!("Tacit against plain notes: better in {up} months, worse in {down}, p = {:.4}\n\nBET 5: {}", sign(up, down), if t.0 >= 2 && t.1 { "PASSED" } else { "not passed" })
+}
+/// Runs a recording again without asking anyone. Does it still give the same lines?
+pub fn replay(out: &str) -> bool {
+    let out = format!("{HOME}/{out}"); let v: Value = serde_json::from_str(&fs::read_to_string(format!("{out}/rules.json")).unwrap()).unwrap(); let r: Vec<Hidden> = v["rules"].as_array().unwrap().iter().map(|i| *seen().iter().chain(pool().iter()).find(|r| Some(r.id) == i.as_str()).unwrap()).collect();
+    let m = truth(v["from"].as_u64().unwrap(), &r); for (i, t) in m.right.iter().enumerate() { fs::write(m.dir.join(format!("{i:02}.csv")), "name,right\n".to_string() + &t.iter().map(|(k, v)| format!("{k},{v}\n")).collect::<String>()).unwrap() }
+    let mut all = true; for a in ["evolve", "notes"] { let was = fs::read_to_string(format!("{out}/{a}/lines.txt")).unwrap(); let o = Command::new(format!("{HOME}/../target/release/tacit")).args(["swarm", &format!("{HOME}/05-evolve/{a}.tacit"), "--goal", &format!("{HOME}/05-evolve/start.tacit"), "--show", &format!("{HOME}/05-evolve/show.tacit"), "--past"]).arg(&m.dir).arg("--out").arg(std::env::temp_dir().join(format!("tacit-again-{}-{a}", std::process::id()))).args(["--replay", &format!("{out}/{a}/log.jsonl"), "--unproven", "yes"]).output().unwrap();
+        let same = o.stdout == was.as_bytes(); all &= same; println!("{out} {a}: {}", if same { format!("the same {} lines", was.lines().count()) } else { format!("DIFFERENT\nwas:\n{was}now:\n{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)) }) } all
 }

@@ -138,7 +138,7 @@ fn main() {
                 match v["text"].as_str() { Some(t) => Ok(rules::swarm::Said { text: t.into(), tokens: v["tokens"].as_u64().unwrap_or(0), seconds: v["seconds"].as_f64().unwrap_or(0.0) }), None => Err(v["error"].as_str().unwrap_or("there was no answer").into()) } }) } };
             // --resume yes keeps every answer, and the same command carries on where it was. Then a server that is away stops everything, and costs no worker.
             let again = o("resume").is_some(); let out = std::path::PathBuf::from(need("out")); let ask = if again { std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string())); let _ = std::fs::remove_file(out.join("log.jsonl")); rules::swarm::kept(&out.join("answers.jsonl"), ask).unwrap_or_else(|e| die(&e)) } else { ask };
-            let go = || { let mut w = rules::swarm::World::new(dir(f), file(&need("goal")), file(&need("show")), rules::past(Path::new(&need("past")))?, ask, Path::new(&need("out")), o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0)?; w.strict = again; rules::swarm::run(std::sync::Arc::new(w), &file(f)) };
+            let go = || { let mut w = rules::swarm::World::new(dir(f), file(&need("goal")), file(&need("show")), rules::past(Path::new(&need("past")))?, ask, Path::new(&need("out")), o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0)?; w.strict = again; w.unproven = o("unproven").is_some(); rules::swarm::run(std::sync::Arc::new(w), &file(f)) };
             match go() { Ok(v) => for l in v { println!("{l}") }, Err(e) => die(&e) }
         }
         "learn" => {

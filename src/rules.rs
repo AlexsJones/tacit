@@ -144,14 +144,15 @@ impl P {
         if self.eat("total") { let n = self.name("a name")?; self.want("for")?; self.want("each")?; let c = self.name("a column")?; self.want("in")?; return Ok(S::Total(n, c, self.name("a table")?)) }
         if self.eat("each") { let noun = self.name("a name for one row")?; self.want("in")?; let table = self.or()?; let when = if self.eat("where") { Some(self.or()?) } else { None }; self.want("{")?; return Ok(S::Each { noun, table, when, body: self.body(false)? }) }
         // What can only mean one thing is accepted: a rule needs no name, and no `when` if a condition stands there.
-        let named = self.is("rule"); let mut place = None; let name = if self.eat("rule") { if self.eat(":") || self.is("when") { self.n += 1; Some(format!("rule_{}", self.n)) } else { let n = self.name("a name for the rule")?; if self.eat("at") { place = Some(self.name("the name of a waypoint")?) } self.want(":")?; Some(n) } } else { None };
+        // `try` is a rule that seems to help and is not proven yet. It runs like any other.
+        let trying = self.is("try") && matches!(self.t[self.i + 1].0, T::Name(_)); let named = trying || self.is("rule"); let mut place = None; let name = if named && { self.i += 1; true } { if self.eat(":") || self.is("when") { self.n += 1; Some(format!("rule_{}", self.n)) } else { let n = self.name("a name for the rule")?; if self.eat("at") { place = Some(self.name("the name of a waypoint")?) } self.want(":")?; Some(n) } } else { None };
         let when = if self.eat("when") || self.eat("if") { let c = self.or()?; let _ = self.eat("then") || self.eat(",") || self.eat(":"); Some(c) } else { None };
         let (i, mut when) = (self.i, when);
         let then = match self.acts() { Err(e) if named && when.is_none() => { self.i = i; let c = self.or().map_err(|_| e.clone())?; let _ = self.eat("then") || self.eat(",") || self.eat(":"); when = Some(c); self.acts().map_err(|_| e)? } x => x? }; let or = if when.is_some() && self.eat("else") { self.acts()? } else { vec![] }; let r = S::Rule { name, when, then, or }; Ok(match place { Some(w) => S::At(w, Box::new(r)), None => r })
     }
     fn acts(&mut self) -> Res<Vec<A>> {
         let brace = self.eat("{"); let mut out = vec![self.act()?];
-        loop { let more = self.eat(";") || self.eat(","); if brace && self.eat("}") { return Ok(out) } if !brace && !more || !brace && matches!(self.peek(), T::End) { return Ok(out) } if !brace && (["let", "rule", "when", "each", "give", "}"].iter().any(|w| self.is(w))) { return Ok(out) } out.push(self.act()?) }
+        loop { let more = self.eat(";") || self.eat(","); if brace && self.eat("}") { return Ok(out) } if !brace && !more || !brace && matches!(self.peek(), T::End) { return Ok(out) } if !brace && (["let", "rule", "try", "when", "each", "give", "}"].iter().any(|w| self.is(w))) { return Ok(out) } out.push(self.act()?) }
     }
     fn act(&mut self) -> Res<A> {
         if self.eat("skip") { return Ok(A::Skip) }
@@ -204,11 +205,13 @@ const CALLS: [&str; 25] = ["sum", "count", "any", "all", "min", "max", "first", 
 fn place(b: &mut [(S, usize)], w: &str, r: &(S, usize), names: &mut Vec<String>) -> bool {
     let mut y = false; for (s, _) in b { match s { S::Waypoint(n, v) => { if n == w { v.push(r.clone()); y = true } else if !names.contains(n) { names.push(n.clone()) } } S::Each { body, .. } => y |= place(body, w, r, names), _ => {} } } y
 }
+/// What Tacit wrote behind a line about how it does, such as `[helps 63, hurts 4]`, is for whoever reads it. It is no part of the line.
+pub fn bare(s: &str) -> String { s.lines().map(|l| { let t = l.trim(); match l.rfind(" [helps ") { Some(i) if (t.starts_with("try ") || t.starts_with("rule ")) && t.ends_with(']') => l[..i].trim_end(), _ => l } }).collect::<Vec<_>>().join("\n") }
 /// Joins rules that other agents left behind to a program. Each has to be one whole rule on one line that says where it belongs, so nothing else can come in with it. The same line twice counts once.
 pub fn join(program: &str, lines: &[&str]) -> Res<String> {
     let mut out = program.trim_end().to_string() + "\n"; let mut had: Vec<&str> = vec![];
     for l in lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with("//")) {
-        let mut p = P { t: lex(l)?, i: 0, n: 0 }; let b = p.body(true).map_err(|e| format!("{} in: {l}", e.trim_start_matches("line 1: ")))?;
+        let mut p = P { t: lex(&bare(l))?, i: 0, n: 0 }; let b = p.body(true).map_err(|e| format!("{} in: {l}", e.trim_start_matches("line 1: ")))?;
         if !matches!(b.as_slice(), [(S::At(..), _)]) { return Err(format!("only a rule that says where it belongs can be joined, such as `rule NAME at WAYPOINT: when CONDITION ACTION`, and not: {l}")) }
         if !had.contains(&l) { had.push(l); out += l; out += "\n" }
     }
@@ -241,7 +244,7 @@ pub fn past(d: &Path) -> Res<Vec<Month>> {
     v.sort(); if v.is_empty() { Err(format!("{}: there are no past months", d.display())) } else { Ok(v) }
 }
 pub fn parse(s: &str) -> Res<Program> {
-    let mut p = P { t: lex(s)?, i: 0, n: 0 }; let (at, mut body): (Vec<_>, Vec<_>) = p.body(true)?.into_iter().partition(|(s, _)| matches!(s, S::At(..)));
+    let mut p = P { t: lex(&bare(s))?, i: 0, n: 0 }; let (at, mut body): (Vec<_>, Vec<_>) = p.body(true)?.into_iter().partition(|(s, _)| matches!(s, S::At(..)));
     for (s, l) in at { let S::At(w, r) = s else { unreachable!() }; let mut names = vec![]; if !place(&mut body, &w, &(*r, l), &mut names) { return Err(format!("line {l}: there is no waypoint `{w}`. There are: {}", if names.is_empty() { "none".into() } else { names.join(", ") })) } }
     Ok(Program { body })
 }

@@ -3,11 +3,11 @@
 use super::*;
 use std::{collections::BTreeMap, fs, io::Write, path::PathBuf, sync::Mutex, time::Instant};
 
-pub const CALLS: [&str; 14] = ["solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
+pub const CALLS: [&str; 15] = ["helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
 pub struct Said { pub text: String, pub tokens: u64, pub seconds: f64 }
 /// Who asks, and the conversation so far.
 pub type Asker = Box<dyn Fn(&str, &Value) -> Res<Said> + Send + Sync>;
-pub struct World { /** where the program and its texts are */ dir: PathBuf, goal: String, /** what a worker gets to see of one balance */ show: String, past: Vec<Month>, ask: Asker, log: Mutex<fs::File>, began: Instant, limit: f64, /** every balance: its month, whose it is, and how many pennies the starting program is off */ keys: Vec<(usize, String)>, start: Vec<i64>, right: Vec<i64>, /** what each line changes, worked out once */ does: Mutex<HashMap<String, Arc<Res<Vec<i64>>>>>, /** stop everything when nobody answers, so that it can carry on later, and no worker is lost on the way */ pub strict: bool, broken: Mutex<Option<String>> }
+pub struct World { /** where the program and its texts are */ dir: PathBuf, goal: String, /** what a worker gets to see of one balance */ show: String, past: Vec<Month>, ask: Asker, log: Mutex<fs::File>, began: Instant, limit: f64, /** every balance: its month, whose it is, and how many pennies the starting program is off */ keys: Vec<(usize, String)>, start: Vec<i64>, right: Vec<i64>, /** what each line changes, worked out once */ does: Mutex<HashMap<String, Arc<Res<Vec<i64>>>>>, /** stop everything when nobody answers, so that it can carry on later, and no worker is lost on the way */ pub strict: bool, broken: Mutex<Option<String>>, /** what `prove` has let through */ proven: Mutex<Vec<String>>, /** a person allows lines to be given that were never proven, to compare with */ pub unproven: bool }
 /// One worker, or the program itself.
 pub struct Me { world: Arc<World>, who: String, forks: usize, talk: Vec<Value>, tried: Vec<String> }
 #[derive(Clone, Copy, Debug, Default, PartialEq)] struct Score { fixed: usize, wrong: usize, spoiled: usize, fine: usize }
@@ -18,17 +18,22 @@ fn next(s: &mut u64) -> u64 { *s = s.wrapping_add(0x9E3779B97F4A7C15); let mut z
 fn texts(v: &V) -> Vec<String> { match v { V::List(l) => l.iter().filter(|x| !matches!(x, V::Nothing)).map(|x| x.show()).collect(), V::Nothing => vec![], x => vec![x.show()] } }
 fn list(v: Vec<String>) -> V { V::List(v.into_iter().map(V::Text).collect()) }
 fn record(v: Vec<(&str, V)>) -> V { let (c, r): (Vec<_>, Vec<_>) = v.into_iter().map(|(a, b)| (a.to_string(), b)).unzip(); V::Row(Arc::new(Table { own: c.len(), cols: c, rows: vec![r] }), 0) }
+/// A line as it is measured: without what Tacit wrote behind it, and whether it is proven or not makes no difference.
+fn same_line(l: &str) -> String { let l = bare(l.trim()); l.strip_prefix("try ").map(|x| format!("rule {x}")).unwrap_or(l) }
+/// The line as something to try. Only `prove` makes a `rule` of it.
+fn as_try(l: &str) -> String { let l = same_line(l); l.strip_prefix("rule ").map(|x| format!("try {x}")).unwrap_or(l) }
+fn lines_of(v: &V) -> Vec<String> { let mut o: Vec<String> = vec![]; for l in texts(v).iter().map(|l| same_line(l)) { if !o.contains(&l) { o.push(l) } } o }
 /// The lines in the last block of code of a reply.
 fn block(s: &str) -> Option<Vec<String>> { let p: Vec<&str> = s.split("```").collect(); (p.len() > 2).then(|| p[(p.len() - 1) / 2 * 2 - 1]).and_then(|b| b.split_once('\n')).map(|x| x.1.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with("//")).collect()) }
 fn one_line(s: &str) -> Res<String> {
     let v = block(s).ok_or("There is no code block in your answer. If it was cut off, it was too long: keep your thinking much shorter.")?;
-    match v.as_slice() { [l] if l.starts_with("rule ") && l.contains(" at ") => Ok(l.clone()), [_] => Err("It has to begin with `rule NAME at WAYPOINT:`.".into()), _ => Err(format!("It has to be one line, and there are {} in your code block.", v.len())) }
+    match v.as_slice() { [l] if (l.starts_with("rule ") || l.starts_with("try ")) && l.contains(" at ") => Ok(same_line(l)), [_] => Err("It has to begin with `rule NAME at WAYPOINT:`.".into()), _ => Err(format!("It has to be one line, and there are {} in your code block.", v.len())) }
 }
 impl World {
     pub fn new(dir: PathBuf, goal: String, show: String, past: Vec<Month>, ask: Asker, out: &Path, limit: f64) -> Res<World> {
         fs::create_dir_all(out).map_err(|e| e.to_string())?; let log = fs::OpenOptions::new().create(true).append(true).open(out.join("log.jsonl")).map_err(|e| e.to_string())?;
         let (mut keys, mut right) = (vec![], vec![]); for (i, m) in past.iter().enumerate() { for (k, r) in &m.1 { keys.push((i, k.clone())); right.push(pennies(r)) } }
-        let mut w = World { dir, goal, show, past, ask, log: Mutex::new(log), began: Instant::now(), limit, keys, start: vec![], right, does: Mutex::new(HashMap::new()), strict: false, broken: Mutex::new(None) }; w.start = w.balances(&[])?; Ok(w)
+        let mut w = World { dir, goal, show, past, ask, log: Mutex::new(log), began: Instant::now(), limit, keys, start: vec![], right, does: Mutex::new(HashMap::new()), strict: false, broken: Mutex::new(None), proven: Mutex::new(vec![]), unproven: false }; w.start = w.balances(&[])?; Ok(w)
     }
     fn note(&self, v: Value) { let _ = writeln!(self.log.lock().unwrap(), "{v}"); }
     fn balances(&self, lines: &[&str]) -> Res<Vec<i64>> {
@@ -51,6 +56,12 @@ impl World {
         }
         let mut b = (vec![], 0); go(&v, &off, 0, &vec![0; off.len()], &mut vec![], most, must.is_some(), &mut b); (b.0.iter().map(|i| v[*i].0.clone()).collect(), b.1)
     }
+    /// Lines that seem to help and are not proven: each written as a `try`, with how many balances it helps and how many it hurts. The ones that help most come first.
+    fn helping(&self, left: &[String], held: &[String]) -> Vec<String> {
+        let v: Vec<(String, Vec<i64>)> = self.different(left).into_iter().filter(|x| !held.contains(&x.0)).collect(); let off: Vec<i64> = self.off().iter().zip(self.sum(held)).map(|(a, b)| a - b).collect();
+        let mut o: Vec<(Help, String)> = helps(&off, &v.iter().map(|x| x.1.clone()).collect::<Vec<_>>()).into_iter().zip(&v).filter(|x| x.0.is_enough()).map(|(h, x)| (h, format!("{}   [helps {}, hurts {}]", as_try(&x.0), h.helps, h.hurts))).collect(); o.sort_by(|a, b| b.0.saves.total_cmp(&a.0.saves));
+        let o: Vec<String> = o.into_iter().map(|x| x.1).collect(); self.note(json!({"event": "helping", "left": left.len(), "held": held.len(), "try": o, "seconds": self.began.elapsed().as_secs_f64()})); o
+    }
     /// How each balance is shown: something about its month, and its rows.
     fn shown(&self, lines: &[&str]) -> Res<Vec<(String, Vec<String>)>> {
         let p = parse(&format!("{}{}", join(&self.goal, lines)?, self.show))?; let mut out = vec![];
@@ -69,7 +80,7 @@ impl World {
     fn measure(&self, me: &mut Me, held: &[String], left: &[String], reply: &str) -> Res<V> {
         let end = |line: V, done: bool, says: String, s: Score| Ok(record(vec![("line", line), ("done", V::Bool(done)), ("says", V::Text(says)), ("fixed", V::Num(s.fixed as i128 * ONE)), ("spoiled", V::Num(s.spoiled as i128 * ONE))]));
         let l = match one_line(reply) { Ok(l) => l, Err(e) => { self.note(json!({"event": "measure", "who": me.who, "line": null, "error": e})); return end(V::Nothing, false, e, Score::default()) } };
-        if me.tried.contains(&l) { return end(V::Text(l), true, "You gave the same line before.".into(), Score::default()) } me.tried.push(l.clone());
+        if me.tried.contains(&l) { return end(V::Text(as_try(&l)), true, "You gave the same line before.".into(), Score::default()) } me.tried.push(l.clone());
         let h: Vec<&str> = held.iter().map(|s| s.as_str()).collect(); let before = self.balances(&h)?; let with = [&h[..], &[l.as_str()]].concat();
         let now = match self.balances(&with) { Ok(n) => n, Err(e) => { self.note(json!({"event": "measure", "who": me.who, "line": l, "error": e})); return end(V::Nothing, false, format!("Your line does not run. The error is:\n{e}"), Score::default()) } };
         let s = self.score(&before, &now); self.note(json!({"event": "measure", "who": me.who, "line": l, "fixed": s.fixed, "wrong": s.wrong, "spoiled": s.spoiled, "fine": s.fine}));
@@ -79,7 +90,7 @@ impl World {
         let seed = hash(&format!("{}{}", me.who, me.tried.len())); let a = self.cases(&with, &now, "with your line the program", 4, seed, |i| before[i] != self.right[i] && now[i] != self.right[i] && now[i] != before[i])?; if !a.is_empty() { t += &format!("\nCHANGED BY YOUR LINE, AND STILL WRONG\n{a}") }
         let a = self.cases(&with, &now, "with your line the program", 3, seed ^ 1, |i| before[i] == self.right[i] && now[i] != self.right[i])?; if !a.is_empty() { t += &format!("\nSPOILED BY YOUR LINE\n{a}") }
         let a = self.cases(&with, &now, "with your line the program", 3, seed ^ 2, |i| now[i] == before[i] && now[i] != self.right[i])?; if !a.is_empty() { t += &format!("\nNOT CHANGED BY YOUR LINE, AND WRONG\n{a}") }
-        end(V::Text(l), s.wrong == s.fixed && s.spoiled == 0, t, s)
+        end(V::Text(as_try(&l)), s.wrong == s.fixed && s.spoiled == 0, t, s)
     }
     /// The search above looks at five lines at most, and a program can need more. This goes on from the group it found, with one more line or two at a time, and by the same measure: the whole group puts more right than before, and spoils nothing that the starting program had right.
     fn more(&self, mut g: Vec<String>, mut n: usize, left: &[String]) -> (Vec<String>, usize) {
@@ -105,6 +116,30 @@ impl World {
         let g = if s.spoiled == 0 && s.fixed == n { g } else { gather(&self.goal, &[], left, &self.past)?.0 }; self.note(json!({"event": "prove", "left": left.len(), "held": g, "fixed": s.fixed, "wrong": s.wrong, "spoiled": s.spoiled, "seconds": self.began.elapsed().as_secs_f64()})); Ok(g)
     }
 }
+/// How a line does beside the others that were left behind, when a whole balance is hardly ever right yet. What counts is what is left over once the lines have done their work: with the right lines that gets shorter to write down, because more of it is nothing at all, or the same amount again and again.
+#[derive(Clone, Copy, Debug, Default, PartialEq)] pub struct Help { /** it belongs to the set of lines with the shortest leftovers */ pub on: bool, /** how much longer they get without it */ pub saves: f64, /** how much longer they get if its amounts are 3 or 7 percent off. A line that only resembles a rule does not mind */ pub exact: f64, /** balances that are shorter to write down with it */ pub helps: usize, /** and longer */ pub hurts: usize }
+impl Help { /** Set on practice companies, see bets/08-helps. It is not proof. */ pub fn is_enough(&self) -> bool { self.on && self.exact > 3.0 && self.saves >= 0.4 * (self.helps + self.hurts) as f64 } }
+/// What it takes to write down one amount that is left over, in bits.
+fn bits(e: i64) -> f64 { if e == 0 { 1.0 } else { 3.0 + (1.0 + e.abs() as f64).log2() } }
+fn length(left: &[i64]) -> f64 { let mut v = left.to_vec(); v.sort_unstable(); let n = v.len() as f64; let (mut i, mut t) = (0, 0.0); while i < v.len() { let mut j = i; while j < v.len() && v[j] == v[i] { j += 1 } let (m, a) = ((j - i) as f64, bits(v[i])); t += (m * a).min(a + m * (n / m).log2()); i = j } t }
+/// `off` is what each balance is off by, and `does` what each line changes, all in pennies.
+pub fn helps(off: &[i64], does: &[Vec<i64>]) -> Vec<Help> {
+    const LINE: f64 = 3.0; let p = does.len(); let mut best: (f64, Vec<bool>, Vec<i64>) = (f64::MAX, vec![], vec![]); let mut seed = 99; let turn = |left: &[i64], j: usize, on: bool| -> Vec<i64> { left.iter().zip(&does[j]).map(|(a, b)| if on { a + b } else { a - b }).collect() };
+    for s in 0..4 {
+        let mut on: Vec<bool> = (0..p).map(|_| match s { 0 => false, 1 => true, _ => next(&mut seed) % 2 == 0 }).collect(); let mut left = off.to_vec(); for j in (0..p).filter(|j| on[*j]) { left = turn(&left, j, false) } let mut now = length(&left) + LINE * on.iter().filter(|x| **x).count() as f64;
+        // One line or two at a time are put in or taken out, as long as that makes it shorter. With very many lines, one at a time.
+        loop {
+            let n = LINE * on.iter().filter(|x| **x).count() as f64; let price = |j: usize| if on[j] { -LINE } else { LINE }; let mut top: (f64, Vec<usize>) = (now - 1e-6, vec![]);
+            for j in 0..p { let a = turn(&left, j, on[j]); let x = length(&a) + n + price(j); if x < top.0 { top = (x, vec![j]) } if p <= 80 { for k in j + 1..p { let y = length(&turn(&a, k, on[k])) + n + price(j) + price(k); if y < top.0 { top = (y, vec![j, k]) } } } }
+            if top.1.is_empty() { break } for j in top.1 { left = turn(&left, j, on[j]); on[j] = !on[j] } now = top.0
+        }
+        if now < best.0 { best = (now, on, left) }
+    }
+    let (_, on, left) = best; let now = length(&left); let each = |v: &[i64]| -> Vec<f64> { let mut t: HashMap<i64, f64> = HashMap::new(); for e in v { *t.entry(*e).or_default() += 1.0 } v.iter().map(|e| { let (a, m) = (bits(*e), t[e]); a.min(a / m + (v.len() as f64 / m).log2()) }).collect() }; let with = each(&left);
+    let part = |x: i64, f: i64| { let y = x * f; (y.abs() + 50) / 100 * y.signum() };
+    (0..p).map(|j| { if !on[j] { return Help::default() } let without = turn(&left, j, true); let mut h = Help { on: true, saves: length(&without) - now, ..Help::default() }; h.exact = [93, 97, 103, 107].iter().map(|f| length(&without.iter().zip(&does[j]).map(|(a, b)| a - part(*b, *f)).collect::<Vec<_>>())).sum::<f64>() / 4.0 - now;
+        for (k, (a, b)) in with.iter().zip(each(&without)).enumerate() { if does[j][k] != 0 { h.helps += (b > a + 0.5) as usize; h.hurts += (*a > b + 0.5) as usize } } h }).collect()
+}
 /// Where the `}}` is that belongs to a `{{` just before this. There can be others in between.
 fn close(s: &str) -> Option<usize> { let (mut i, mut deep) = (0, 0); while i < s.len() { let x = s.get(i..).unwrap_or(""); if x.starts_with("{{") { deep += 1; i += 2 } else if x.starts_with("}}") { if deep == 0 { return Some(i) } deep -= 1; i += 2 } else { i += 1 } } None }
 /// Puts values into a text, wherever it says {{...}}.
@@ -121,14 +156,14 @@ pub fn call(r: &mut Run, f: &str, v: Vec<V>) -> Res<V> {
             let q = at(0)?.show(); let me = r.me.as_mut().unwrap(); if w.began.elapsed().as_secs_f64() > w.limit { return Err("out of time".into()) } me.talk.push(json!({"role": "user", "content": q}));
             let a = (w.ask)(&me.who, &json!(me.talk)); let n = me.talk.len(); match a { Ok(a) => { w.note(json!({"event": "ask", "who": me.who, "n": n, "asked": q, "said": a.text, "tokens": a.tokens, "seconds": a.seconds})); me.talk.push(json!({"role": "assistant", "content": if a.text.trim().is_empty() { "(nothing)" } else { &a.text }})); V::Text(a.text) } Err(e) => { w.note(json!({"event": "ask", "who": me.who, "n": n, "error": e})); if w.strict { *w.broken.lock().unwrap() = Some(e.clone()) } return Err(e) } }
         }
-        "measure" => { let (h, l, s) = (texts(at(0)?), texts(at(1)?), at(2)?.show()); w.measure(r.me.as_mut().unwrap(), &h, &l, &s)? }
+        "measure" => { let (h, l, s) = (lines_of(at(0)?), lines_of(at(1)?), at(2)?.show()); w.measure(r.me.as_mut().unwrap(), &h, &l, &s)? }
         "runs" => { let l = block(&at(0)?.show()).unwrap_or_default(); let h: Vec<&str> = l.iter().map(|s| s.as_str()).collect(); let e = if l.is_empty() { Some("There is no code block with rules in your answer.".to_string()) } else { w.balances(&h).err() }; record(vec![("lines", list(l)), ("done", V::Bool(e.is_none())), ("says", V::Text(e.unwrap_or_default()))]) }
-        "prove" => list(w.prove(&texts(at(0)?))?), "program" => { let h = texts(at(0)?); V::Text(join(&w.goal, &h.iter().map(|s| s.as_str()).collect::<Vec<_>>())?) }
+        "prove" => { let p = w.prove(&lines_of(at(0)?))?; w.proven.lock().unwrap().extend(p.iter().cloned()); list(p) } "helping" => { let h = match v.get(1) { Some(h) => lines_of(h), None => vec![] }; list(w.helping(&lines_of(at(0)?), &h)) } "program" => { let h = texts(at(0)?); V::Text(join(&w.goal, &h.iter().map(|s| s.as_str()).collect::<Vec<_>>())?) }
         // Are all past balances right with these lines?
         "solved" => { let h = texts(at(0)?); V::Bool(w.balances(&h.iter().map(|s| s.as_str()).collect::<Vec<_>>())? == w.right) }
         "wrong" | "fine" => { let h = texts(at(0)?); let h: Vec<&str> = h.iter().map(|s| s.as_str()).collect(); let now = w.balances(&h)?; V::Text(w.cases(&h, &now, "the program", num(1)?, hash(&format!("{}{f}", r.me.as_ref().unwrap().who)), |i| (now[i] == w.right[i]) == (f == "fine"))?) }
         // What others left behind that is not held: the ones that put the most right, with what they do on their own.
-        "aside" => { let (h, l) = (texts(at(0)?), texts(at(1)?)); let mut v: Vec<(Score, String)> = vec![]; for x in l.iter().filter(|x| !h.contains(x)) { if let Ok(d) = &*w.does(x) { let s = w.score(&w.start, &w.start.iter().zip(d).map(|(a, b)| a + b).collect::<Vec<_>>()); if s.fixed > s.spoiled { v.push((s, x.clone())) } } } v.sort_by_key(|x| x.0.spoiled as i64 - x.0.fixed as i64); V::Text(v.iter().take(num(2)?).map(|(s, x)| format!("- `{x}` puts right {}, spoils {}\n", s.fixed, s.spoiled)).collect()) }
+        "aside" => { let (h, l) = (lines_of(at(0)?), lines_of(at(1)?)); let mut v: Vec<(Score, String)> = vec![]; for x in l.iter().filter(|x| !h.contains(x)) { if let Ok(d) = &*w.does(x) { let s = w.score(&w.start, &w.start.iter().zip(d).map(|(a, b)| a + b).collect::<Vec<_>>()); if s.fixed > s.spoiled { v.push((s, x.clone())) } } } v.sort_by_key(|x| x.0.spoiled as i64 - x.0.fixed as i64); V::Text(v.iter().take(num(2)?).map(|(s, x)| format!("- `{}` puts right {}, spoils {}\n", as_try(x), s.fixed, s.spoiled)).collect()) }
         "after" => { let (s, m) = (at(0)?.show(), at(1)?.show()); s.rsplit_once(&m).map_or(V::Nothing, |x| V::Text(x.1.trim().into())) }
         _ => return Err(format!("there is no `{f}`")),
     })
@@ -164,7 +199,7 @@ fn go(r: &mut Run, b: &[(W, usize)], left: &mut Vec<V>, out: &mut Option<V>) -> 
 /// Runs a program, and says what it gives.
 pub fn run(world: Arc<World>, program: &str) -> Res<Vec<String>> {
     let b = read(&mut P { t: lex(program)?, i: 0, n: 0 }, true)?; let mut r = blank(HashMap::new(), Me { world: world.clone(), who: String::new(), forks: 0, talk: vec![], tried: vec![] }); let mut out = None; go(&mut r, &b, &mut vec![], &mut out)?;
-    let v = texts(&out.ok_or("nothing was given back. End with `give` and a name")?); world.note(json!({"event": "give", "lines": v, "seconds": world.began.elapsed().as_secs_f64()})); Ok(v)
+    let v = texts(&out.ok_or("nothing was given back. End with `give` and a name")?); if !world.unproven { if let Some(l) = v.iter().find(|l| !world.proven.lock().unwrap().contains(l)) { return Err(format!("only lines that `prove` let through can be given, and this one is not proven: {l}")) } } world.note(json!({"event": "give", "lines": v, "seconds": world.began.elapsed().as_secs_f64()})); Ok(v)
 }
 /// What a recording says was answered, to run the same thing again without asking anyone.
 pub fn recorded(log: &str) -> Asker {
@@ -221,6 +256,29 @@ mod tests {
         // C is wrong at the start. With x alone it is right by accident, because z is behind it too. So y spoils it, and still the program is right more often with both.
         let (w, _) = books(Box::new(|_, _| Err("no".into())), &[("A", "20,1", "25.00"), ("B", "3,2", "-2.00"), ("C", "30,2", "35.00"), ("D", "4,1", "4.00"), ("E", "5,2", "0.00")]); let mut me = Me { world: w.clone(), who: "t".into(), forks: 0, talk: vec![], tried: vec![] };
         let V::Row(t, _) = w.measure(&mut me, &[X.into()], &[], &say(Y).unwrap().text).unwrap() else { panic!() }; let a = t.rows[0][2].show(); assert!(a.contains("puts right 4 of the 4") && a.contains("spoils 2 of the 6") && a.contains("It earns its place all the same"), "{a}"); assert_eq!(w.prove(&[X.into(), Y.into()]).unwrap(), [X, Y]);
+    }
+    #[test] fn a_try_runs_like_a_rule_and_its_evidence_is_no_part_of_it() {
+        let t = "try x at row: when n > 10 w += 5   [helps 63, hurts 4]"; assert_eq!(same_line(t), X); assert_eq!(same_line(&format!("{X} [helps 999, hurts 0]")), X); assert_eq!(as_try(X), "try x at row: when n > 10 w += 5"); assert_eq!(same_line("rule y at row: when kind in [10, 20] w += 5"), "rule y at row: when kind in [10, 20] w += 5");
+        let (w, _) = world(Box::new(|_, _| Err("no".into()))); assert_eq!(w.balances(&[t]).unwrap(), w.balances(&[X]).unwrap()); assert!(join(GOAL, &[t]).unwrap().contains("[helps 63, hurts 4]")); assert!(join(GOAL, &["try x at row: give 5"]).is_err());
+        assert_eq!(one_line("a\n```tacit\ntry x at row: when n > 10 w += 5 [helps 9, hurts 0]\n```").unwrap(), X);
+    }
+    #[test] fn only_proven_lines_can_be_given() {
+        let go = |p: &str| run(world(Box::new(|_, _| say(X))).0, p); let e = |p: &str| go(p).unwrap_err();
+        assert!(e(&format!("give ['{X}']")).contains("is not proven: rule x")); assert!(e(&format!("give ['{}']", as_try(X))).contains("is not proven: try x")); assert!(e("let left = []\nfork 1 into left { leave measure([], [], ask(\"q\")).line }\ngive left").contains("is not proven: try x"));
+        // what an agent leaves is a try, and comes out of the proof as a rule
+        assert_eq!(go(&format!("give prove(['{}   [helps 1, hurts 0]', '{Y}'])", as_try(X))).unwrap(), [X, Y]);
+    }
+    /// Twelve rules at once, and each of sixty people has many of them, so hardly any balance is ever right until nearly all are found.
+    #[test] fn right_lines_show_before_anything_can_be_proven() {
+        let mut r = 5u64; let n = 300; let rules: Vec<Vec<i64>> = (0..12).map(|k| (0..n).map(|_| { let (a, b) = (next(&mut r) % 100, next(&mut r) % 90_000); if a < 45 { if k % 2 == 0 { 100 * (k as i64 + 3) } else { (b as i64 + 500) * (k as i64 + 1) / 100 } } else { 0 } }).collect()).collect();
+        let off: Vec<i64> = (0..n).map(|i| rules.iter().map(|d| d[i]).sum()).collect(); let wrong: Vec<Vec<i64>> = (0..6).map(|k| (0..n).map(|_| if next(&mut r) % 100 < 45 { 100 * (k as i64 + 2) } else { 0 }).collect()).collect();
+        let lines: Vec<Vec<i64>> = rules[..8].iter().chain(&wrong).cloned().collect(); let h = helps(&off, &lines); let on: Vec<bool> = h.iter().map(|x| x.is_enough()).collect(); assert!(on[..8].iter().filter(|x| **x).count() >= 7, "{h:?}"); assert!(on[8..].iter().all(|x| !x), "{h:?}"); assert!(h[..8].iter().filter(|x| x.is_enough()).all(|x| x.helps > x.hurts));
+        assert!(off.iter().zip(&rules[0]).filter(|(a, b)| a == b).count() < 10); assert_eq!(helps(&off, &[]), vec![]); assert_eq!(helps(&[0; 5], &[vec![1; 5]])[0].on, false);
+    }
+    #[test] fn helping_writes_tries_with_what_they_do() {
+        let names: Vec<String> = (0..40).map(|k| format!("P{k}")).collect(); let rows: Vec<(String, String)> = (0..40).map(|k| (format!("{},{}", 20 + k * 3, k % 2 + 1), format!("{}.{:02}", 20 + k * 3 + if k % 2 == 0 { 7 } else { 0 } + (k * 13) % 9, (k * 37) % 100))).collect(); let all: Vec<_> = names.iter().zip(&rows).map(|(n, r)| (n.as_str(), r.0.as_str(), r.1.as_str())).collect();
+        let (w, d) = books(Box::new(|_, _| Err("no".into())), &all); let o = w.helping(&["rule z at row: when n > 1000 w += 5".into(), X.into()], &[]); assert!(o.iter().all(|l| l.starts_with("try ") && l.contains("[helps ")), "{o:?}"); assert!(fs::read_to_string(d.join("out/log.jsonl")).unwrap().contains("\"event\":\"helping\""));
+        let p = "let left = ['rule x at row: when n > 10 w += 5']\nlet held = prove(left)\nlet now = helping(left, held)\ngive held"; assert_eq!(run(world(Box::new(|_, _| say(X))).0, p).unwrap(), Vec::<String>::new());
     }
     #[test] fn only_a_swarm_can_ask() { let d = world(Box::new(|_, _| Err("no".into()))).1; let e = |l: &str| Run::new(&d.join("00"), &json!({})).unwrap().run(&parse(&join(GOAL, &[l]).unwrap()).unwrap()).unwrap_err(); assert!(e("rule x at row: w += ask(\"how much?\")").contains("there is no `ask` here")); assert!(e("rule x at row: w += text(\"01.csv\")").contains("there is no `text` here")); }
 }
