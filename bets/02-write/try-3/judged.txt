@@ -1,0 +1,44 @@
+tacit  3.13  after 3: wrong on 27 of 60 books, first on 00, Gable Homes: 1.08 and not 0.00
+tacit  2.36  after 2: right
+tacit  3.19  after 1: right
+tacit  1.6   after 3: wrong on 55 of 60 books, first on 00, Ash & Co: 12411.42 and not 12118.05
+tacit  3.2   after 1: right
+tacit  3.22  after 1: right
+tacit  3.17  after 1: right
+tacit  4.12  after 1: right
+tacit  4.29  after 1: right
+tacit  3.16  after 1: right
+tacit  4.33  after 2: right
+tacit  3.28  after 1: right
+tacit  3.39  after 1: right
+tacit  3.35  after 1: right
+tacit  2.19  after 1: right
+tacit  2.12  after 1: right
+tacit  3.7   after 1: right
+tacit  4.10  after 1: right
+tacit  3.21  after 1: right
+tacit  4.35  after 1: right
+tacit: 18 of 20 right, of which 16 at the first try, 2 at the second, 0 at the third
+
+python 3.13  after 3: right
+python 2.36  after 1: right
+python 3.19  after 1: right
+python 1.6   after 3: right
+python 3.2   after 1: right
+python 3.22  after 1: right
+python 3.17  after 1: right
+python 4.12  after 1: right
+python 4.29  after 2: right
+python 3.16  after 1: right
+python 4.33  after 1: right
+python 3.28  after 1: right
+python 3.39  after 3: right
+python 3.35  after 1: right
+python 2.19  after 1: right
+python 2.12  after 1: right
+python 3.7   after 1: right
+python 4.10  after 1: right
+python 3.21  after 1: right
+python 4.35  after 3: wrong on 45 of 60 books, first on 00, Cedar Foods: 2694.33 and not 2719.33
+python: 19 of 20 right, of which 15 at the first try, 1 at the second, 3 at the third
+

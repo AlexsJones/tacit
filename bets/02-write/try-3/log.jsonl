@@ -1,0 +1,55 @@
+{"arm":"tacit","rule":"3.13","try":1,"tokens":285,"seconds":12.720367994,"practice":"Your program does not run. The error is:\nline 14: `left` is a total for each name. Say which one, such as left[customer], at (Birch Ltd)"}
+{"arm":"tacit","rule":"2.36","try":1,"tokens":316,"seconds":14.099432104,"practice":"Your program runs, but it is wrong in 44 of 60 practice months. One of them, with the month end 2025-06-30:"}
+{"arm":"python","rule":"2.36","try":1,"tokens":551,"seconds":22.791486476,"practice":"right"}
+{"arm":"python","rule":"3.13","try":1,"tokens":596,"seconds":25.304414362,"practice":"Your program does not run. The error is:\nAttributeError: 'int' object has no attribute 'quantize'"}
+{"arm":"tacit","rule":"2.36","try":2,"tokens":319,"seconds":12.946629693,"practice":"right"}
+{"arm":"tacit","rule":"3.19","try":1,"tokens":339,"seconds":13.960736295,"practice":"right"}
+{"arm":"python","rule":"3.19","try":1,"tokens":493,"seconds":18.751136321,"practice":"right"}
+{"arm":"python","rule":"3.13","try":2,"tokens":672,"seconds":25.93716668,"practice":"Your program runs, but it is wrong in 59 of 60 practice months. One of them, with the month end 2025-06-30:"}
+{"arm":"tacit","rule":"1.6","try":1,"tokens":387,"seconds":15.877288492,"practice":"Your program runs, but it is wrong in 30 of 60 practice months. One of them, with the month end 2025-06-30:"}
+{"arm":"python","rule":"3.13","try":3,"tokens":532,"seconds":20.966330684,"practice":"right"}
+{"arm":"python","rule":"1.6","try":1,"tokens":672,"seconds":26.975552876,"practice":"Your program runs, but it is wrong in 35 of 60 practice months. One of them, with the month end 2025-06-30:"}
+{"arm":"tacit","rule":"3.2","try":1,"tokens":248,"seconds":10.027383883,"practice":"right"}
+{"arm":"tacit","rule":"1.6","try":2,"tokens":771,"seconds":29.67184543,"practice":"Your program runs, but it is wrong in 41 of 60 practice months. One of them, with the month end 2025-06-30:"}
+{"arm":"python","rule":"3.2","try":1,"tokens":480,"seconds":18.999461639,"practice":"right"}
+{"arm":"tacit","rule":"1.6","try":3,"tokens":726,"seconds":28.659790753,"practice":"Your program runs, but it is wrong in 56 of 60 practice months. One of them, with the month end 2025-06-30:"}
+{"arm":"tacit","rule":"3.22","try":1,"tokens":260,"seconds":10.771540644,"practice":"right"}
+{"arm":"python","rule":"3.22","try":1,"tokens":445,"seconds":17.501535961,"practice":"right"}
+{"arm":"tacit","rule":"3.13","try":2,"tokens":3000,"seconds":118.300098929,"practice":"Your program does not run. The error is:\nline 15: `left` is a total for each name. Say which one, such as left[customer], at (Birch Ltd)"}
+{"arm":"python","rule":"1.6","try":2,"tokens":1510,"seconds":59.681730274,"practice":"Your program runs, but it is wrong in 10 of 60 practice months. One of them, with the month end 2024-01-31:"}
+{"arm":"tacit","rule":"3.13","try":3,"tokens":276,"seconds":11.088411795,"practice":"Your program runs, but it is wrong in 12 of 60 practice months. One of them, with the month end 2025-06-30:"}
+{"arm":"python","rule":"3.17","try":1,"tokens":528,"seconds":21.387615911,"practice":"right"}
+{"arm":"tacit","rule":"4.12","try":1,"tokens":290,"seconds":11.810588465,"practice":"right"}
+{"arm":"tacit","rule":"4.29","try":1,"tokens":293,"seconds":11.361396953,"practice":"right"}
+{"arm":"python","rule":"4.12","try":1,"tokens":447,"seconds":18.055661167,"practice":"right"}
+{"arm":"tacit","rule":"3.16","try":1,"tokens":260,"seconds":10.201489409,"practice":"right"}
+{"arm":"python","rule":"4.29","try":1,"tokens":481,"seconds":19.382636301,"practice":"Your program runs, but it is wrong in 4 of 60 practice months. One of them, with the month end 2025-06-30:"}
+{"arm":"python","rule":"3.16","try":1,"tokens":445,"seconds":17.493687508,"practice":"right"}
+{"arm":"tacit","rule":"3.17","try":1,"tokens":2304,"seconds":91.004845231,"practice":"right"}
+{"arm":"tacit","rule":"4.33","try":1,"tokens":268,"seconds":11.105791502,"practice":"Your program does not run. The error is:\nline 6: expected a name for the rule here, and found `skip`"}
+{"arm":"python","rule":"4.29","try":2,"tokens":593,"seconds":23.868129121,"practice":"right"}
+{"arm":"tacit","rule":"3.28","try":1,"tokens":283,"seconds":11.023131161,"practice":"right"}
+{"arm":"python","rule":"4.33","try":1,"tokens":465,"seconds":19.112175057,"practice":"right"}
+{"arm":"tacit","rule":"4.33","try":2,"tokens":385,"seconds":16.223984643,"practice":"right"}
+{"arm":"tacit","rule":"3.39","try":1,"tokens":377,"seconds":14.994736328,"practice":"right"}
+{"arm":"python","rule":"3.28","try":1,"tokens":451,"seconds":18.819244059,"practice":"right"}
+{"arm":"python","rule":"3.39","try":1,"tokens":475,"seconds":19.112719353,"practice":"Your program runs, but it is wrong in 7 of 60 practice months. One of them, with the month end 2024-02-29:"}
+{"arm":"python","rule":"1.6","try":3,"tokens":2959,"seconds":118.473196146,"practice":"right"}
+{"arm":"tacit","rule":"3.35","try":1,"tokens":351,"seconds":15.177010802,"practice":"right"}
+{"arm":"python","rule":"3.35","try":1,"tokens":433,"seconds":18.119569245,"practice":"right"}
+{"arm":"tacit","rule":"2.12","try":1,"tokens":216,"seconds":8.452926439,"practice":"right"}
+{"arm":"tacit","rule":"2.19","try":1,"tokens":385,"seconds":16.264531697,"practice":"right"}
+{"arm":"python","rule":"2.19","try":1,"tokens":480,"seconds":19.570411836,"practice":"right"}
+{"arm":"tacit","rule":"3.7","try":1,"tokens":254,"seconds":10.245125983,"practice":"right"}
+{"arm":"python","rule":"2.12","try":1,"tokens":432,"seconds":17.714200688,"practice":"right"}
+{"arm":"tacit","rule":"4.10","try":1,"tokens":223,"seconds":9.146803963,"practice":"right"}
+{"arm":"python","rule":"3.39","try":2,"tokens":1159,"seconds":47.424488528,"practice":"Your program runs, but it is wrong in 6 of 60 practice months. One of them, with the month end 2025-02-28:"}
+{"arm":"python","rule":"3.7","try":1,"tokens":440,"seconds":18.421918603,"practice":"right"}
+{"arm":"tacit","rule":"3.21","try":1,"tokens":229,"seconds":9.824897577,"practice":"right"}
+{"arm":"python","rule":"4.10","try":1,"tokens":418,"seconds":17.659134075,"practice":"right"}
+{"arm":"tacit","rule":"4.35","try":1,"tokens":233,"seconds":9.487855881,"practice":"right"}
+{"arm":"python","rule":"3.21","try":1,"tokens":405,"seconds":16.160777996,"practice":"right"}
+{"arm":"python","rule":"3.39","try":3,"tokens":589,"seconds":21.694364505,"practice":"right"}
+{"arm":"python","rule":"4.35","try":1,"tokens":439,"seconds":13.188853398,"practice":"Your program runs, but it is wrong in 50 of 60 practice months. One of them, with the month end 2025-06-30:"}
+{"arm":"python","rule":"4.35","try":2,"tokens":606,"seconds":13.304840543,"practice":"Your program runs, but it is wrong in 60 of 60 practice months. One of them, with the month end 2025-06-30:"}
+{"arm":"python","rule":"4.35","try":3,"tokens":592,"seconds":13.141496746,"practice":"Your program runs, but it is wrong in 50 of 60 practice months. One of them, with the month end 2025-06-30:"}
