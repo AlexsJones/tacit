@@ -119,7 +119,7 @@ enum A { Skip, Set(String, Option<E>, &'static str, E) }
 #[derive(Clone, Debug)]
 enum S { Let(String, E), Rule { name: Option<String>, when: Option<E>, then: Vec<A>, or: Vec<A> }, Total(String, String, String), Each { noun: String, table: E, when: Option<E>, body: Vec<(S, usize)> }, Give(E) }
 pub struct Program { body: Vec<(S, usize)> }
-struct P { t: Vec<(T, usize)>, i: usize }
+struct P { t: Vec<(T, usize)>, i: usize, n: usize }
 const WORDS: [&str; 18] = ["let", "rule", "when", "then", "else", "if", "skip", "each", "in", "where", "and", "or", "not", "of", "total", "give", "for", "is"];
 impl P {
     fn peek(&self) -> &T { &self.t[self.i].0 }
@@ -139,9 +139,11 @@ impl P {
         if self.eat("give") { return Ok(S::Give(self.expr()?)) }
         if self.eat("total") { let n = self.name("a name")?; self.want("for")?; self.want("each")?; let c = self.name("a column")?; self.want("in")?; return Ok(S::Total(n, c, self.name("a table")?)) }
         if self.eat("each") { let noun = self.name("a name for one row")?; self.want("in")?; let table = self.or()?; let when = if self.eat("where") { Some(self.or()?) } else { None }; self.want("{")?; return Ok(S::Each { noun, table, when, body: self.body(false)? }) }
-        let name = if self.eat("rule") { let n = self.name("a name for the rule")?; self.want(":")?; Some(n) } else { None };
+        // What can only mean one thing is accepted: a rule needs no name, and no `when` if a condition stands there.
+        let named = self.is("rule"); let name = if self.eat("rule") { if self.eat(":") || self.is("when") { self.n += 1; Some(format!("rule_{}", self.n)) } else { let n = self.name("a name for the rule")?; self.want(":")?; Some(n) } } else { None };
         let when = if self.eat("when") || self.eat("if") { let c = self.or()?; let _ = self.eat("then") || self.eat(",") || self.eat(":"); Some(c) } else { None };
-        let then = self.acts()?; let or = if when.is_some() && self.eat("else") { self.acts()? } else { vec![] }; Ok(S::Rule { name, when, then, or })
+        let (i, mut when) = (self.i, when);
+        let then = match self.acts() { Err(e) if named && when.is_none() => { self.i = i; let c = self.or().map_err(|_| e.clone())?; let _ = self.eat("then") || self.eat(",") || self.eat(":"); when = Some(c); self.acts().map_err(|_| e)? } x => x? }; let or = if when.is_some() && self.eat("else") { self.acts()? } else { vec![] }; Ok(S::Rule { name, when, then, or })
     }
     fn acts(&mut self) -> Res<Vec<A>> {
         let brace = self.eat("{"); let mut out = vec![self.act()?];
@@ -194,7 +196,7 @@ impl P {
     }
 }
 const CALLS: [&str; 25] = ["sum", "count", "any", "all", "min", "max", "first", "last", "average", "round", "floor", "ceil", "abs", "date_in", "first_of_month", "last_of_month", "add_months", "day", "month", "year", "weekday", "contains", "starts_with", "ends_with", "lower"];
-pub fn parse(s: &str) -> Res<Program> { let mut p = P { t: lex(s)?, i: 0 }; Ok(Program { body: p.body(true)? }) }
+pub fn parse(s: &str) -> Res<Program> { let mut p = P { t: lex(s)?, i: 0, n: 0 }; Ok(Program { body: p.body(true)? }) }
 
 // ---------------------------------------------------------------- running
 struct Scope { vars: HashMap<String, V>, row: Option<(Rc<Table>, usize)>, noun: String, /** the row that a `where` is looking at: its columns are written with the table's name */ filter: bool }
@@ -224,6 +226,10 @@ fn bin(op: &str, a: &V, b: &V) -> Res<V> {
             ("+", V::Text(a), V::Text(b)) => V::Text(format!("{a}{b}")),
             _ => return Err(format!("`{op}` cannot be used on {} ({}) and {} ({})", a.show(), a.kind(), b.show(), b.kind())) },
     })
+}
+/// The tables an expression names columns of.
+fn speaks(e: &E, out: &mut Vec<String>) {
+    match e { E::Dot(b, _) => if let E::Name(n) = &**b { out.push(n.clone()) } else { speaks(b, out) }, E::Bin(_, a, b) | E::Share(a, b) | E::At(a, b) => { speaks(a, out); speaks(b, out) } E::Not(a) | E::Neg(a) => speaks(a, out), E::List(l) | E::Call(_, l) => l.iter().for_each(|x| speaks(x, out)), E::If(a, b, c) => { speaks(a, out); speaks(b, out); speaks(c, out) } _ => {} }
 }
 impl Run {
     pub fn new(dir: &Path, given: &Value) -> Res<Run> {
@@ -268,6 +274,13 @@ impl Run {
             }
             E::Where(b, c) => {
                 // `rates.pounds where ...` filters the rows first, and takes the column after that.
+                // `bank.date > date where bank.invoice == invoice`: worked out for each row of the one table it speaks of.
+                if !matches!(&**b, E::Name(_) | E::Dot(..) | E::Where(..)) {
+                    let mut about = vec![]; speaks(b, &mut about); about.retain(|n| !self.scopes.iter().any(|s| s.noun == *n && s.row.is_some()) && matches!(self.find(n), Ok(V::Rows(..)))); about.sort(); about.dedup();
+                    let [n] = about.as_slice() else { return Err("`where` goes after a table, such as bank where bank.invoice == invoice".into()) }; let V::Rows(t, r) = self.find(n)? else { unreachable!() }; let mut out = vec![];
+                    for i in r { self.scopes.push(Scope { vars: HashMap::new(), row: Some((t.clone(), i)), noun: n.clone(), filter: true }); let y = match self.truth(c) { Ok(true) => self.eval(b).map(Some), Ok(false) => Ok(None), Err(e) => Err(e) }; self.scopes.pop(); if let Some(v) = y? { out.push(v) } }
+                    return Ok(V::List(out))
+                }
                 let (from, col) = match &**b { E::Dot(t, c) => (&**t, Some(c.clone())), x => (x, None) }; let noun = if let E::Name(n) = from { n.clone() } else { String::new() };
                 let V::Rows(t, r) = self.eval(from)? else { return Err("`where` goes after a table, such as bank where bank.invoice == invoice".into()) }; let mut keep = vec![];
                 for i in r { self.scopes.push(Scope { vars: HashMap::new(), row: Some((t.clone(), i)), noun: noun.clone(), filter: true }); let y = self.truth(c); self.scopes.pop(); if y? { keep.push(i) } }
@@ -278,7 +291,15 @@ impl Run {
                 if let V::List(x) = x { let V::List(y) = self.eval(b)? else { let y = self.truth(b)?; return Ok(V::List(x.iter().map(|x| V::Bool(if or { same(x, &V::Bool(true)) || y } else { same(x, &V::Bool(true)) && y })).collect())) }; if x.len() != y.len() { return Err("`and` was given a different number of values on each side".into()) } return Ok(V::List(x.iter().zip(&y).map(|(x, y)| { let (x, y) = (same(x, &V::Bool(true)), same(y, &V::Bool(true))); V::Bool(if or { x || y } else { x && y }) }).collect())) }
                 let x = self.truth(a)?; if x == or { V::Bool(or) } else { V::Bool(self.truth(b)?) }
             }
-            E::Bin(op, a, b) => { let (a, b) = (self.eval(a)?, self.eval(b)?); bin(op, &a, &b)? }
+            // In a `where`, `customer == customer` is that row's customer and this one's. It would always be true otherwise.
+            E::Bin(op @ ("==" | "!="), a, b) if matches!((&**a, &**b), (E::Name(x), E::Name(y)) if x == y) && self.scopes.last().is_some_and(|s| s.filter) => {
+                let E::Name(n) = &**a else { unreachable!() }; let s = self.scopes.pop().unwrap(); let outer = self.find(n); let inner = s.row.as_ref().and_then(|(t, i)| Run::cell(t, *i, n)); self.scopes.push(s); bin(op, &inner.ok_or(format!("there is no column `{n}` here"))?, &outer?)?
+            }
+            E::Bin(op, a, b) => {
+                let (x, mut y) = (self.eval(a)?, self.eval(b)?);
+                if let (true, V::Rows(t, r)) = (op.ends_with("in"), &y) { let c = match &**a { E::Dot(_, c) | E::Name(c) => c.clone(), _ => String::new() }; let k = t.cols.iter().position(|x| *x == c).ok_or(format!("`in` looks in several values, and this is a table. Name one of its columns: {}", t.cols.join(", ")))?; y = V::List(r.iter().map(|i| t.rows[*i][k].clone()).collect()) }
+                bin(op, &x, &y)?
+            }
             E::Not(a) => V::Bool(!self.truth(a)?), E::Neg(a) => V::Num(-self.num(a)?),
             E::Share(p, x) => { let (p, x) = (self.num(p)?, self.num(x)?); V::Num(places(times(p, x)? / 100, 2)) }
             E::If(c, a, b) => if self.truth(c)? { self.eval(a)? } else { self.eval(b)? },
@@ -391,8 +412,13 @@ give owed
         let t = [("a.csv", "name,n,day\nx,1,2026-01-01\ny,2,2026-01-05\nx,3.50,2026-01-09\n\"z, \"\"q\"\"\",,2026-02-01\n")];
         for (e, w) in [("sum(a.n)", "6.50"), ("sum(a.n where a.name == \"x\")", "4.50"), ("count(a where a.day < 2026-01-06)", "2"), ("any(a.n > 3)", "true"), ("count(a.n > 1)", "2"), ("last(a.name)", "z, \"q\""), ("max(a.day)", "2026-02-01"), ("last(a.n where a.name == \"w\") == none", "true"), ("sum(a.n * 2)", "13"), ("count(a where n > 1 and name == \"x\")", "1")] { assert_eq!(say(&format!("give {e}"), &t).unwrap(), json!(w), "{e}") }
     }
+    #[test] fn what_can_only_mean_one_thing_is_accepted() {
+        let t = [("c.csv", "who\nA\nB\n"), ("i.csv", "who,n,v\nA,1,10\nA,2,20\nB,3,30\n"), ("p.csv", "n,d\n1,5\n3,7\n")]; let go = |s: &str| say(&format!("total o for each who in c\neach w in c {{ {s} }}\ngive o"), &t).map(|v| format!("{} {}", v["A"].as_str().unwrap(), v["B"].as_str().unwrap()));
+        for (s, w) in [("rule: when who == \"A\" o[who] += 1", "1.00 0.00"), ("rule when who == \"A\" o[who] += 1", "1.00 0.00"), ("rule r: who == \"B\" and 1 < 2   o[who] += 1", "0.00 1.00"), ("o[who] += sum(i.v where who == who)", "30.00 30.00"), ("o[who] += sum(i.v where i.who == who)", "30.00 30.00"), ("o[who] += count(i where who == who and v > 10)", "1.00 1.00"),
+            ("o[who] += count(p where p.n in (i where i.who == who))", "1.00 1.00"), ("rule: when any(p.d > 6 where p.n in (i where i.who == who).n) o[who] += 1", "0.00 1.00"), ("o[who] += sum(i.v * 2 where i.who == who)", "60.00 60.00")] { assert_eq!(go(s).unwrap(), w, "{s}") }
+    }
     #[test] fn mistakes_are_explained() {
         let t = [("a.csv", "name,n\nGBP,1\n")];
-        for (p, w) in [("give GBP", "write \"GBP\""), ("each r in a { left += 1 }", "there is no `left`"), ("each r in a { rule x when n == 1 skip }", "expected `:`"), ("give a.m", "no column `m`"), ("give foo(1)", "there is no `foo(...)`"), ("let x = 1", "End with `give`"), ("give if a.n == 1 then 1 else 2", "Say any(...)"), ("each r in a { let x = n / 0 }", "line 1: something was divided by zero, at (GBP, 1)")] { let e = say(p, &t).unwrap_err(); assert!(e.contains(w), "{p}: {e}") }
+        for (p, w) in [("give GBP", "write \"GBP\""), ("each r in a { left += 1 }", "there is no `left`"), ("each r in a { rule x when n == 1 skip }", "expected `:`"), ("let y = 1\nrule z: y >= ", "comes `=`"), ("give 1 in a", "Name one of its columns"), ("give a.m", "no column `m`"), ("give foo(1)", "there is no `foo(...)`"), ("let x = 1", "End with `give`"), ("give if a.n == 1 then 1 else 2", "Say any(...)"), ("each r in a { let x = n / 0 }", "line 1: something was divided by zero, at (GBP, 1)")] { let e = say(p, &t).unwrap_err(); assert!(e.contains(w), "{p}: {e}") }
     }
 }

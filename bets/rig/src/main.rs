@@ -1,6 +1,6 @@
 //! The rig for the bets.   rig check | rig write OUT [tacit|python] | rig judge OUT
 #[allow(dead_code)] #[path = "../../../src/rules.rs"] mod rules;
-mod books; mod set_a;
+mod books; mod set_a; mod set_b;
 use serde_json::{json, Value}; use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 const HOME: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 fn read(f: &str) -> String { fs::read_to_string(format!("{HOME}/{f}")).unwrap() }
@@ -33,13 +33,13 @@ fn ask(arm: &str, says: &str) -> String {
     if arm == "tacit" { format!("{}\n\nTHE PROGRAM NOW, which works out what each customer owes at the month end\n```tacit\n{}```\n{files}\n\n{job}", read("02-write/RULES.md"), read("02-write/base.tacit")) }
     else { format!("THE PROGRAM NOW, which works out what each customer owes at the month end\n```python\n{}```\n{files}\n\n{job} It must still define `close()`, use only the standard library, and not run anything by itself.", read("02-write/base.py")) }
 }
-fn gold(r: &set_a::Rule) -> String { read("02-write/base.tacit").replace("    owed[customer] += left", &format!("    {}\n    owed[customer] += left", r.tacit.0)).replace("give owed", &format!("{}\ngive owed", r.tacit.1)) }
+fn gold(r: &set_a::Rule) -> String { read("02-write/base.tacit").replace("    owed[customer] += left", &format!("    {}\n    owed[customer] += left", r.tacit.0)).replace("give owed", &format!("{}\ngive owed", r.tacit.1)).replace("total owed for each customer in customers", "total owed for each customer in customers\ntotal n for each customer in customers\ntotal spent for each customer in customers\ntotal extra for each customer in customers") }
 fn judge(arm: &str, code: &str, r: &set_a::Rule, d: &Path, b: &[books::Book]) -> (usize, String) {
     let out: Result<Vec<Value>, String> = if arm == "tacit" { (0..b.len()).map(|i| tacit(code, &d.join(format!("{i:02}")))).collect() } else { python(code, d) };
     match out { Err(e) => (0, format!("did not run: {e}")), Ok(v) => { let y: Vec<bool> = v.iter().zip(b).map(|(v, b)| got(v) == Some(want(b, &(r.right)(b)))).collect(); let n = y.iter().filter(|y| **y).count(); (n, if n == b.len() { "right".into() } else { let i = y.iter().position(|y| !y).unwrap(); let (g, w) = (got(&v[i]).unwrap_or_default(), want(&b[i], &(r.right)(&b[i]))); let c = w.iter().find(|(k, x)| g.get(*k) != Some(x)).map(|(k, x)| format!("{k}: {} and not {x}", g.get(k).cloned().unwrap_or("nothing".into()))).unwrap_or_default(); format!("wrong on {} of {} books, first on {i:02}, {c}", b.len() - n, b.len()) }) } }
 }
 fn main() {
-    let a: Vec<String> = std::env::args().skip(1).collect(); let (d, b) = shelf(); let rules = &set_a::RULES;
+    let a: Vec<String> = std::env::args().skip(1).collect(); let (d, b) = shelf(); let rules: &[set_a::Rule] = if std::env::var("SET").as_deref() == Ok("b") { &set_b::RULES } else { &set_a::RULES };
     match a.first().map(|s| s.as_str()) {
         Some("check") => {
             let base = read("02-write/base.tacit"); let py = python(&read("02-write/base.py"), &d).unwrap();
