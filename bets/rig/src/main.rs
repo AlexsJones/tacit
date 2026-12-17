@@ -60,12 +60,12 @@ fn main() {
     match a.first().map(|s| s.as_str()) {
         Some("find-check") => find::check(),
         Some("find-brief") => println!("{}", find::brief(&find::months(300, &hidden::FIRST[a[1].parse::<usize>().unwrap()]))),
-        Some("find") => { let out = PathBuf::from(&a[1]); let r = if find::second() { &hidden::SECOND } else { &hidden::FIRST }; find::find(r, &out, 1200.0); find::fresh(r, &out, 600.0); find::decide(r, &out) }
+        Some("find") => { let out = PathBuf::from(&a[1]); let r = &find::list(); find::find(r, &out, 1200.0); find::fresh(r, &out, 600.0); find::decide(r, &out); if paid::on() { println!("spent so far: ${:.3}", paid::spent()) } }
         Some("find-rehearse") => { let out = PathBuf::from(&a[1]); find::find(&hidden::REHEARSAL, &out, 180.0); find::fresh(&hidden::REHEARSAL, &out, 60.0); find::decide(&hidden::REHEARSAL, &out) }
         // Only the search, and only for the rules named: rig find-only OUT 3.24,4.18
-        Some("find-only") => { let all = if find::second() { hidden::SECOND } else { hidden::FIRST }; let r: Vec<_> = all.into_iter().filter(|r| a[2].split(',').any(|x| x == r.id)).collect(); find::find(&r, &PathBuf::from(&a[1]), 600.0); println!("spent so far: ${:.3}", paid::spent()) }
+        Some("find-only") => { let all = find::list(); let r: Vec<_> = all.into_iter().filter(|r| a[2].split(',').any(|x| x == r.id)).collect(); find::find(&r, &PathBuf::from(&a[1]), 600.0); println!("spent so far: ${:.3}", paid::spent()) }
         Some("spent") => println!("${:.4}", paid::spent()),
-        Some("find-decide") => find::decide(if find::second() { &hidden::SECOND } else { &hidden::FIRST }, &PathBuf::from(&a[1])),
+        Some("find-decide") => find::decide(&find::list(), &PathBuf::from(&a[1])),
         Some("check") => {
             let base = read("02-write/base.tacit"); let py = python(&read("02-write/base.py"), &d).unwrap();
             let same = (0..b.len()).filter(|i| { let w = Some(want(&b[*i], &b[*i].plain())); got(&tacit(&base, &d.join(format!("{i:02}"))).unwrap()) == w && got(&py[*i]) == w }).count(); println!("the two starting programs agree with the right answers on {same} of {} books", b.len());

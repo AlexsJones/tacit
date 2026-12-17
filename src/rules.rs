@@ -252,7 +252,7 @@ fn bin(op: &str, a: &V, b: &V) -> Res<V> {
     if ["+", "-", "*", "/"].contains(&op) && (matches!((a, b), (V::Nothing, V::Nothing | V::Num(_) | V::Date(_))) || matches!((a, b), (V::Num(_) | V::Date(_), V::Nothing))) { return Ok(V::Nothing) }
     let each = |x: &V, y: &V| bin(op, x, y);
     match (a, b) {
-        (V::List(x), V::List(y)) => { if x.len() != y.len() { return Err(format!("`{op}` was given {} values on one side and {} on the other", x.len(), y.len())) } return Ok(V::List(x.iter().zip(y).map(|(x, y)| each(x, y)).collect::<Res<_>>()?)) }
+        (V::List(x), V::List(y)) => { if x.len() != y.len() { return Err(format!("`{op}` was given {} values on one side and {} on the other", x.len(), y.len())) } return Ok(V::List(x.iter().zip(y).map(|(x, y)| /* two empty cells are not alike, they are both unknown */ if op.ends_with('=') && matches!((x, y), (V::Nothing, V::Nothing)) { Ok(V::Bool(false)) } else { each(x, y) }).collect::<Res<_>>()?)) }
         (V::List(x), _) => return Ok(V::List(x.iter().map(|x| each(x, b)).collect::<Res<_>>()?)), (_, V::List(y)) => return Ok(V::List(y.iter().map(|y| each(a, y)).collect::<Res<_>>()?)), _ => {} }
     Ok(match op {
         "==" => V::Bool(same(a, b)), "!=" => V::Bool(!same(a, b)),
@@ -345,7 +345,13 @@ impl Run {
         })
     }
     fn call(&mut self, f: &str, a: &[E]) -> Res<V> {
-        let v: Vec<V> = a.iter().map(|x| self.eval(x)).collect::<Res<_>>()?; let need = |n: usize| if v.len() == n { Ok(()) } else { Err(format!("`{f}` takes {n} value(s), and was given {}", v.len())) };
+        let v: Vec<V> = a.iter().map(|x| self.eval(x)).collect::<Res<_>>()?; self.give(f, v)
+    }
+    fn give(&self, f: &str, v: Vec<V>) -> Res<V> {
+        // `month(mine.date)` is the month of each, as `mine.date > month_end` is an answer for each. An empty one stays empty.
+        if ["round", "floor", "ceil", "abs", "first_of_month", "last_of_month", "add_months", "day", "month", "year", "weekday", "contains", "starts_with", "ends_with", "lower"].contains(&f) {
+            if let Some(V::List(l)) = v.first() { return Ok(V::List(l.iter().map(|x| self.give(f, std::iter::once(x.clone()).chain(v[1..].iter().cloned()).collect())).collect::<Res<_>>()?)) } if let Some(V::Nothing) = v.first() { return Ok(V::Nothing) } }
+        let need = |n: usize| if v.len() == n { Ok(()) } else { Err(format!("`{f}` takes {n} value(s), and was given {}", v.len())) };
         let many = || -> Vec<V> { match v.as_slice() { [V::List(l)] => l.iter().filter(|x| !matches!(x, V::Nothing)).cloned().collect(), [V::Rows(t, r)] => r.iter().map(|i| V::Row(t.clone(), *i)).collect(), x => x.iter().filter(|x| !matches!(x, V::Nothing)).cloned().collect() } };
         let n = |v: &V| match v { V::Num(n) => Ok(*n), v => Err(format!("`{f}` needs a number, and {} is {}", v.show(), v.kind())) }; let date = |v: &V| match v { V::Date(d) => Ok(*d), v => Err(format!("`{f}` needs a date, and {} is {}", v.show(), v.kind())) };
         let text = |v: &V| v.show().to_lowercase(); let yes = |v: &V| match v { V::Bool(b) => Ok(*b), v => Err(format!("`{f}` needs something true or false for each, and {} is {}", v.show(), v.kind())) };
@@ -503,6 +509,10 @@ give owed
         std::fs::write(d.join("01.csv"), "who,right\nA,60\nB,55.00\n").unwrap(); std::fs::write(d.join("02.csv"), "who,right\nA,135\nB,55\n").unwrap(); let m = past(&d).unwrap(); let go = |h: &[&str], l: &str| prove(PLACES, h, l, &m);
         let good = "rule y at person: when b == 60 and who == \"B\" or b > 60 b -= 5"; let p = go(&[], good).unwrap(); assert_eq!(p, Proof { fixed: 3, wrong: 3, spoiled: 0, fine: 1 }); assert!(p.earned());
         assert!(!go(&[], "rule y at person: when b >= 60 b -= 5").unwrap().earned(), "puts three right and spoils one"); assert!(!go(&[], "rule y at person: when b > 999 b = 0").unwrap().earned(), "does nothing"); assert!(!go(&[good], "rule z at person: when b < 56 b = 0").unwrap().earned(), "spoils what the other line put right"); assert!(go(&[], "let x = 1").is_err());
+    }
+    #[test] fn functions_work_on_each_of_several_values() {
+        let t = [("c.csv", "who\nA\nB\n"), ("i.csv", "who,d,v\nA,2026-02-03,1.256\nA,2026-03-31,2\nB,2026-03-01,3\nB,,4\n")]; let go = |s: &str| say(&format!("total o for each who in c\neach w in c {{ let mine = i where i.who == who\n {s} }}\ngive o"), &t).map(|v| format!("{} {}", v["A"].as_str().unwrap(), v["B"].as_str().unwrap()));
+        for (s, w) in [("when any(month(mine.d) == 2) o[who] = 1", "1.00 0.00"), ("when any(mine.d == last_of_month(mine.d)) o[who] = 1", "1.00 0.00"), ("o[who] = count(mine where month(d) == 3)", "1.00 1.00"), ("o[who] = sum(round(mine.v))", "3.26 7.00"), ("when any(weekday(mine.d) == \"Sunday\") o[who] = 1", "0.00 1.00"), ("o[who] = max(day(mine.d))", "31.00 1.00")] { assert_eq!(go(s).unwrap(), w, "{s}") }
     }
     #[test] fn mistakes_are_explained() {
         let t = [("a.csv", "name,n\nGBP,1\n")];

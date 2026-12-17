@@ -45,3 +45,14 @@ Even with a perfect handover the second try would have had 2 of 5, so the findin
 Whether the model or the way we show the evidence is the limit. One small local model, one agent for each rule.
 
 `judged-1.txt` was made by the rig of commit 8440956, when fresh agents still typed out whole programs. Later rigs read their answers as lines, and cannot judge that run again.
+
+# Bet 3 again, under the new goal: proof first, and DeepSeek V4
+## A check that does not count: was the model the limit?
+DeepSeek V4 Pro got the four rules that the local model had missed, with the same brief and 12 tries. **It missed all four too** (`check/`, 2 minutes, $0.18). Twice it was right and Tacit was in its way: a rule about an invoice could not see the customer's other invoices (9 of 12 tries refused), and a right rule was a penny out on three balances, so it was given up.
+
+**Changed in Tacit:** `mine` at every waypoint, with everything worked out; `money` is always kept to the penny; functions work on each of several values; and a line is taken in only if it puts something right on past months and spoils nothing (`tacit learn`).
+
+**Rehearsal on the same four rules** (`rehearsal/`, does not count): two found exactly, two in part with nothing spoiled.
+
+## The bet, set before the run
+Five new rules, the next in the drawn order: 3.15, 3.34, 3.25, 1.11, 4.16. The same test and the same pass mark: for 4 of 5, 80% of affected balances right with the line, and under 20% without. Fresh agents may still propose lines of their own, and each is measured on past months first. 30 minutes of model time.

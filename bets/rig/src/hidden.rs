@@ -22,6 +22,17 @@ pub const SECOND: [Hidden; 5] = [
     Hidden { id: "4.23", says: "A payment of less than £10 is ignored.", right: |b| b.each(|i| b.left(i) + b.paid(i).iter().filter(|p| p.1 < 1000).map(|p| p.1).sum::<i64>()), line: "rule r at invoice: left += sum(payments.amount where payments.amount < 10)" },
     Hidden { id: "4.18", says: "An invoice of kind 50 dated on the last day of a month gets 15% off its amount in pounds.", right: |b| b.each(|i| { let (y, m, d) = civil(i.day); b.left(i) - if i.kind == 50 && d == long(y, m) { share(b.pounds(i), 1500) } else { 0 } }), line: "rule r at invoice: when kind == 50 and date == last_of_month(date) left -= 15% of full" },
 ];
+/// The third round, under the goal of 17 December 2026 that asks for proof first and allows DeepSeek. The next ones in the drawn order.
+pub const THIRD: [Hidden; 5] = [
+    Hidden { id: "3.15", says: "If a customer has any invoice dated in February, 2% of their balance is taken off it.",
+        right: |b| b.then(|w, x| if of(b, w).any(|i| civil(i.day).1 == 2) { x - share(x, 200) } else { x }), line: "rule r at customer: when any(month(mine.date) == 2) balance -= 2% of balance" },
+    Hidden { id: "3.34", says: "If any invoice of a customer is of the same kind as the one before it (their last one on an earlier day), £20 is taken off their balance, once.",
+        right: |b| b.then(|w, x| { let v: Vec<_> = of(b, w).collect(); if v.iter().any(|i| v.iter().filter(|j| j.day < i.day).last().is_some_and(|j| j.kind == i.kind)) { x - 2000 } else { x } }),
+        line: "rule r at customer: when any(mine where mine.kind == last(invoices.kind where invoices.customer == customer and invoices.date < mine.date)) balance -= 20" },
+    Hidden { id: "3.25", says: "£20 is taken off every invoice of kind 10 dated in a year that can be divided by 5.", right: |b| b.each(|i| b.left(i) - if i.kind == 10 && civil(i.day).0 % 5 == 0 { 2000 } else { 0 }), line: "rule r at invoice: when kind == 10 and year(date) in [2020, 2025, 2030] left -= 20" },
+    Hidden { id: "1.11", says: "An invoice dated on the last day of a month has 0.75% of its amount in pounds added.", right: |b| b.each(|i| { let (y, m, d) = civil(i.day); b.left(i) + if d == long(y, m) { share(b.pounds(i), 75) } else { 0 } }), line: "rule r at invoice: when date == last_of_month(date) left += 0.75% of full" },
+    Hidden { id: "4.16", says: "£8 is added to every invoice in USD.", right: |b| b.each(|i| b.left(i) + if i.cur == "USD" { 800 } else { 0 }), line: "rule r at invoice: when currency == \"USD\" left += 8" },
+];
 /// Two old rules from bet 2, for a rehearsal of the plumbing only.
 pub const REHEARSAL: [Hidden; 2] = [
     Hidden { id: "1.2", says: "An invoice of kind 10 gets 5% off its amount in pounds.", right: |b| b.each(|i| b.left(i) - if i.kind == 10 { share(b.pounds(i), 500) } else { 0 }), line: "rule r at invoice: when kind == 10 left -= 5% of full" },

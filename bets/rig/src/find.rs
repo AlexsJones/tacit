@@ -1,9 +1,10 @@
 //! Bet 3: an agent sees only past months and finds one rule nobody told it. Then fresh agents do new months, with its line and without it.
-use crate::{block, books, got, hidden::{Hidden, FIRST, SECOND}, model, read, rules, shelf, tacit, want};
+use crate::{block, books, got, hidden::{Hidden, FIRST, SECOND, THIRD}, model, read, rules, shelf, tacit, want};
 use serde_json::{json, Value}; use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 const TRIES: usize = 12; const FRESH: usize = 4;
-/// The past months and the new ones. Each try has its own.
-fn past() -> u64 { if second() { 500 } else { 300 } } fn new() -> u64 { if second() { 600 } else { 400 } } pub fn second() -> bool { std::env::var("TRY").as_deref() == Ok("2") }
+/// The past months and the new ones. Each round has its own, and its own rules.
+pub fn round() -> u64 { std::env::var("TRY").ok().and_then(|t| t.parse().ok()).unwrap_or(1) } fn past() -> u64 { 100 + 200 * round() } fn new() -> u64 { past() + 100 }
+pub fn list() -> [Hidden; 5] { [FIRST, SECOND, THIRD][round() as usize - 1] }
 type Say = BTreeMap<String, String>;
 /// FORM=2 is Tacit after the check with DeepSeek: a rule about an invoice sees the customer's other invoices, money is kept to the penny, and a line has to earn its place.
 fn form() -> bool { std::env::var("FORM").as_deref() == Ok("2") } fn start() -> String { read(if form() { "03-find/start-2.tacit" } else { "03-find/start.tacit" }) } fn page() -> String { read(if form() { "03-find/RULES-2.md" } else { "03-find/RULES.md" }) } fn names() -> &'static str { if form() { NAMES_2 } else { NAMES } }
@@ -95,5 +96,5 @@ pub fn decide(list: &[Hidden], out: &Path) {
 }
 /// Are the rules and their right answers sound? Nothing here asks a model.
 pub fn check() {
-    for from in [past(), new()] { for r in if second() { &SECOND } else { &FIRST } { let m = months(from, r); let a = score(&run(&start(), &m).unwrap(), &m, |_| true); let b = score(&run(&with(r.line), &m).unwrap(), &m, |_| true); println!("months from {from}  {:5} changes {:3} of {} balances. The program alone: {} right, {} still right. With one line by hand: {} right, {} still right", r.id, a.wrong, a.wrong + a.fine, a.fixed, a.kept, b.fixed, b.kept) } }
+    for from in [past(), new()] { for r in &list() { let m = months(from, r); let a = score(&run(&start(), &m).unwrap(), &m, |_| true); let b = score(&run(&with(r.line), &m).unwrap(), &m, |_| true); println!("months from {from}  {:5} changes {:3} of {} balances. The program alone: {} right, {} still right. With one line by hand: {} right, {} still right", r.id, a.wrong, a.wrong + a.fine, a.fixed, a.kept, b.fixed, b.kept) } }
 }
