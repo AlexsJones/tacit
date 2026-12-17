@@ -1,0 +1,4 @@
+rule settled at customer: when any(mine.left <= 0) balance -= 25
+rule kind20_single_discount at invoice: when kind == 20 and currency != "GBP" and paid == 0 and count(mine) == 1 left -= 3% of left
+rule large_invoice_levy at invoice: when left > 5000 left -= 4% of (left - 5000)
+rule kind20_paid_discount at invoice: when kind == 20 and paid > 0 and left == 0 and full < 2000 left -= 3% of full

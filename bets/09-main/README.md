@@ -35,3 +35,29 @@ Two companies with old rules, one swarm on each side. $0.9 in all, 4 minutes. Op
 Before that, Haiku was tried alone on the rehearsal company of bet 5: the Tacit side got 98 of 120, and plain notes 38. With DeepSeek and bigger models the two were always the same. It is one company and shows nothing yet, but it says where to look in bet 3: **with small workers Tacit may matter much more.**
 
 Nothing was changed after the rehearsal. **The commit with this text is the frozen code, and its id draws the companies.**
+
+## FAILED at the first try (commit e95cf9d, 8 minutes, $1.95)
+Three new companies, two swarms on each side for each of them. Balances right on new months, of 120 each time:
+
+| Company | Right at the start | Main agent's program | By hand |
+|---|---|---|---|
+| 1 (2.19, 1.19, 2.14) | 22 | 62, 63 | 62, 79 |
+| 2 (2.30, 1.36, 2.18) | 21 | 103, 102 | 120, 107 |
+| 3 (1.10, 4.10, 1.41) | 12 | 47, 51 | 50, 32 |
+| **All, of 720** | 110 | **428** | **450** |
+
+**What we learnt**
+- **The main agent can do the job.** All six programs ran at the first try, and they are sensible: other angles for other workers, repairs of lines that are nearly right. They got 95% of what the one written by hand got, with a quarter fewer tokens. The pass mark was "at least as many", so it is a fail. The difference is smaller than what two runs of the same program differ by.
+- **Both sides stall in the same way.** A worker finds a piece of a rule ("kind 50 and over 5,000 pounds"). It spoils nothing, so it is proven. The balances behind the whole rule are then explained, and nobody looks for it any more. Such pieces are right on the past months and wrong on new ones.
+- **The workers never saw the best evidence.** On company 3 there are 64 balances that are off by exactly 2%, and 15 by exactly 30 pounds. Those are two of its three rules. A worker got a random handful of wrong balances and had to notice that by itself.
+
+**What it does not show.** With two runs each, 428 against 450 does not show that the one written by hand is better either.
+
+**A slip of mine:** the rig was rebuilt while the run was going on. The part that passes questions on was the same, no question failed, and Tacit itself was not touched.
+
+## The second try: one change
+**The language gets words for what is left over.** `clues(HELD, N)` lists the amounts and percentages that are left over again and again, and `behind(HELD, CLUE, N)` shows the balances behind one of them. The main agent reads about them on the page with the words, and decides for itself whether to use them. The program written by hand stays as it is.
+
+Both sides also run on a better core, so this makes no difference between them: `prove` also starts its search from the lines that seem to help, and `measure` tells a worker when a line leaves less to explain.
+
+The pass mark stays: at least as many balances right as the one written by hand, over three new companies with two swarms each.

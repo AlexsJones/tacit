@@ -1,0 +1,5 @@
+rule first_of_month_fee at invoice: when paid == 0 and day(date) == 1 left += 1.5% of left
+rule unpaid_surcharge at invoice: when sum(mine.paid) == 0 left += 2% of left
+rule unpaid_first_of_month_discount at invoice: when paid == 0 and day(date) == 1 left -= 2% of full
+rule large_kind50_fee at invoice: when kind == 50 and full > 5000 left += 30
+rule large_fee_not_50 at invoice: when full > 5000 and kind != 50 left += 30

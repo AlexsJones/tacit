@@ -1,0 +1,1 @@
+Payments: paid late or early, paid in parts, paid too much, or not paid at all. Count the days between the invoice and its payments, and between the invoice and the month end. Look for a fee, a discount or a small remainder that is dropped.

@@ -1,0 +1,1 @@
+Dates, and what is left over: how old an invoice is at the month end, which month or part of the month it is from, old invoices against new ones, and several invoices of one customer that belong together. Give special attention to the wrong balances that the more obvious ideas do not explain, and to those where the difference goes the other way than in most.

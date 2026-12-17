@@ -300,7 +300,7 @@ impl Run {
         for s in self.scopes.iter().rev().filter(|s| s.filter) { if let Some(v) = s.row.as_ref().and_then(|(t, i)| Run::cell(t, *i, n)) { return Ok(v) } }
         for s in self.scopes.iter().rev() { if s.noun == n { if let Some((t, i)) = &s.row { return Ok(V::Row(t.clone(), *i)) } } }
         if let Some(t) = self.tables.get(n) { return Ok(Run::whole(t)) }
-        match n { "true" => return Ok(V::Bool(true)), "false" => return Ok(V::Bool(false)), "none" => return Ok(V::Nothing), _ => {} }
+        match n { "true" => return Ok(V::Bool(true)), "false" => return Ok(V::Bool(false)), "none" | "nothing" => return Ok(V::Nothing), _ => {} }
         if let Some(t) = self.totals.iter().find(|t| t.0 == n) { return Err(format!("`{n}` is a total for each {0}. Say which one, such as {n}[{0}]", t.2)) }
         let mut know: Vec<String> = self.scopes.iter().flat_map(|s| s.vars.keys().cloned().chain(s.row.iter().flat_map(|(t, _)| t.cols.clone()))).chain(self.tables.keys().cloned()).collect(); know.sort(); know.dedup();
         Err(format!("there is no `{n}` here. {}There are: {}", if n.chars().all(|c| c.is_uppercase()) { format!("If it is text, write \"{n}\". ") } else { String::new() }, know.join(", ")))

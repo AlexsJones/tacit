@@ -1,0 +1,23 @@
+let found = []
+let held = []
+repeat 12 {
+    stop when runs_left() < 1 or solved(held)
+    let others = if count(found) == 0 then "None yet." else aside(held, found, 6)
+    fork 4 into found {
+        let look = text("ONE.md")
+        look = if worker == 2 then text("PAID.md") else look
+        look = if worker == 3 then text("CUSTOMER.md") else look
+        look = if worker == 4 then text("DATES.md") else look
+        let answer = ask(text("FIND.md"))
+        let result = measure(held, found, answer)
+        leave result.line
+        repeat 2 {
+            stop when result.done or (result.spoiled == 0 and result.fixed >= 8)
+            answer = ask(text("AGAIN.md"))
+            result = measure(held, found, answer)
+            leave result.line
+        }
+    }
+    held = prove(found)
+}
+give held

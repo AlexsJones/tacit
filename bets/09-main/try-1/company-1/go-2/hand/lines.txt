@@ -1,0 +1,3 @@
+rule settled_fee at customer: when any(mine.paid > 0 and mine.left <= 0) balance -= 25.00
+rule kind20_late_cut at invoice: when kind == 20 and day(date) >= 18 left -= 3% of full
+rule kind20_mid_cut at invoice: when kind == 20 and day(date) >= 16 and day(date) < 18 left -= 3% of full

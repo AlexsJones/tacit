@@ -1,0 +1,21 @@
+// left: every line any worker came up with. held: the proven ones.
+let left = []
+let held = []
+
+repeat 12 {
+    stop when runs_left() == 0 or solved(held)
+    fork 6 into left {
+        let answer = ask(text("FIND.md"))
+        let result = measure(held, left, answer)
+        leave result.line
+        repeat 1 {
+            stop when result.done
+            answer = ask(text("AGAIN.md"))
+            result = measure(held, left, answer)
+            leave result.line
+        }
+    }
+    held = prove(left)
+}
+
+give held

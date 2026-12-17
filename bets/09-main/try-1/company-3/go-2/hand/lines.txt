@@ -1,0 +1,5 @@
+rule unpaid_small_customer at customer: when sum(mine.paid) == 0 and count(mine) <= 2  balance += 2% of balance
+rule big_fifty_fee at invoice: when kind == 50 and full > 5000 left += 30
+rule late_kind40_charge at invoice: when kind == 40 and count(payments) > 0 and min(payments.date) - date >= 30 and paid <= full left += 2% of full
+rule first_of_month_discount at invoice: when day(date) == 1 left -= 0.5% of full
+rule big_unpaid_kind10_fee at invoice: when kind == 10 and paid == 0 and full > 5000 left += 30

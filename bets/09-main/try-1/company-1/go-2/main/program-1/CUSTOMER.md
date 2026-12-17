@@ -1,0 +1,1 @@
+The customer as a whole: the sum of all that is left, how many invoices there are, how many are open, a balance below zero, a very small or very large balance, all invoices of the customer together. Such a rule often belongs at the customer waypoint.

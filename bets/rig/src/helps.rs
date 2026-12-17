@@ -4,9 +4,10 @@ pub struct Mix { /** what each of the past balances is off by */ pub off: Vec<i6
 pub fn all() -> Vec<Hidden> { let mut v: Vec<Hidden> = vec![]; for r in pool().into_iter().chain(seen()) { if !["1.9", "4.12", "1.31"].contains(&r.id) && !v.iter().any(|x| x.id == r.id) { v.push(r) } } v }
 fn change(r: &Hidden, b: &[Book]) -> Vec<i64> { b.iter().flat_map(|b| (r.right)(b).into_iter().zip(b.plain()).map(|(a, p)| a - p).collect::<Vec<_>>()).collect() }
 /// A company with `n` rules at once. Half of them have been found. As many wrong lines are mixed in: those that bring the balances closest in all when they are added alone. Or near misses instead: rules that nobody has found, with every amount a quarter too high or too low.
-pub fn mix(seed: u64, from: u64, n: usize, near: bool) -> Mix {
+pub fn mix(seed: u64, from: u64, n: usize, near: bool) -> Mix { mixed(seed, from, n, near, n.div_ceil(2)) }
+pub fn mixed(seed: u64, from: u64, n: usize, near: bool, found: usize) -> Mix {
     let b: Vec<Book> = (from..from + 60).map(books::make).collect(); let mut r = books::Rng(seed); let mut p = all(); for i in (1..p.len()).rev() { p.swap(i, r.to(0, i as i64) as usize) }
-    let d: Vec<Vec<i64>> = p.iter().map(|x| change(x, &b)).collect(); let on: Vec<usize> = (0..p.len()).filter(|i| d[*i].iter().filter(|x| **x != 0).count() >= 15).collect(); let (on, rest) = on.split_at(n); let off: Vec<i64> = (0..360).map(|k| on.iter().map(|i| d[*i][k]).sum()).collect(); let found = n.div_ceil(2);
+    let d: Vec<Vec<i64>> = p.iter().map(|x| change(x, &b)).collect(); let on: Vec<usize> = (0..p.len()).filter(|i| d[*i].iter().filter(|x| **x != 0).count() >= 15).collect(); let (on, rest) = on.split_at(n); let off: Vec<i64> = (0..360).map(|k| on.iter().map(|i| d[*i][k]).sum()).collect();
     let mut v: Vec<(u8, &'static str, Vec<i64>)> = on[..found].iter().map(|i| (1, p[*i].id, d[*i].clone())).collect();
     if near { for i in &on[found..] { let up = r.p(50); v.push((2, p[*i].id, d[*i].iter().map(|x| books::div(x * if up { 5 } else { 3 }, 4)).collect())) } }
     else { let far = |i: usize| -> i64 { off.iter().zip(&d[i]).map(|(o, x)| (o - x).abs()).sum() }; let mut w: Vec<usize> = rest.to_vec(); w.sort_by_key(|i| far(*i)); for i in &w[..found.min(w.len())] { v.push((0, p[*i].id, d[*i].clone())) } }
@@ -138,12 +139,28 @@ pub fn weights(n: usize, companies: u64) {
 
 /// The bet itself, and what is reported beside it. `seed` is the id of the commit that froze the code; it draws the companies, whose books were never used before.
 pub fn judge(seed: &str, companies: u64) {
-    use crate::rules::swarm::{held, helps}; let s = u64::from_str_radix(&seed[..8], 16).unwrap(); let kept = |v: &[(u8, bool, bool)], k: u8, f: fn(&(u8, bool, bool)) -> bool| { let of: Vec<_> = v.iter().filter(|x| x.0 == k).collect(); (of.iter().filter(|x| f(x)).count(), of.len()) };
+    use crate::rules::swarm::helps; let s = u64::from_str_radix(&seed[..8], 16).unwrap(); let kept = |v: &[(u8, bool, bool)], k: u8, f: fn(&(u8, bool, bool)) -> bool| { let of: Vec<_> = v.iter().filter(|x| x.0 == k).collect(); (of.iter().filter(|x| f(x)).count(), of.len()) };
     for (near, n) in [(false, 20), (false, 5), (false, 10), (false, 40), (true, 20)] {
         let next = std::sync::atomic::AtomicU64::new(0); let out = std::sync::Mutex::new(vec![]); std::thread::scope(|t| for _ in 0..24 { t.spawn(|| loop { let k = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst); if k >= companies { break }
-            let m = mix(s.wrapping_mul(1_000_003) + k * 17 + n as u64 + near as u64 * 7, 200_000_000 + (s % 1_000_000) * 2_000_000 + n as u64 * 20_000 + near as u64 * 1_000_000 + k * 60, n, near); let (h, p) = (helps(&m.off, &m.does), if n <= 20 { held(&m.off, &m.does) } else { vec![false; m.does.len()] }); let v: Vec<(u8, bool, bool)> = m.kind.iter().zip(h).zip(p).map(|((k, h), p)| (*k, h.is_enough(), p)).collect(); out.lock().unwrap().push(v) }); });
+            let m = mix(s.wrapping_mul(1_000_003) + k * 17 + n as u64 + near as u64 * 7, 200_000_000 + (s % 1_000_000) * 2_000_000 + n as u64 * 20_000 + near as u64 * 1_000_000 + k * 60, n, near); let (h, p) = (helps(&m.off, &m.does), vec![false; m.does.len()]); let v: Vec<(u8, bool, bool)> = m.kind.iter().zip(h).zip(p).map(|((k, h), p)| (*k, h.is_enough(), p)).collect(); out.lock().unwrap().push(v) }); });
         let v = out.into_inner().unwrap(); let c = v.len(); let v: Vec<_> = v.into_iter().flatten().collect(); let show = |x: (usize, usize)| if x.1 == 0 { "-".to_string() } else { format!("{} of {} ({:.1}%)", x.0, x.1, 100.0 * x.0 as f64 / x.1 as f64) };
-        println!("{n:2} rules, {c} companies{}: try keeps {} right, {} {}. The proof alone keeps {} right, {}", if near { ", near misses" } else { "" }, show(kept(&v, 1, |x| x.1)), show(kept(&v, if near { 2 } else { 0 }, |x| x.1)), if near { "near misses" } else { "wrong" }, if n <= 20 { show(kept(&v, 1, |x| x.2)) } else { "not run".into() }, if n <= 20 { show(kept(&v, if near { 2 } else { 0 }, |x| x.2)) } else { "-".into() });
+        println!("{n:2} rules, {c} companies{}: try keeps {} right, {} {}", if near { ", near misses" } else { "" }, show(kept(&v, 1, |x| x.1)), show(kept(&v, if near { 2 } else { 0 }, |x| x.1)), if near { "near misses" } else { "wrong" });
         if n == 20 && !near { let ((a, b), (x, y)) = (kept(&v, 1, |x| x.1), kept(&v, 0, |x| x.1)); println!("{}", if a * 100 >= 80 * b && x * 100 <= 5 * y { "PASS" } else { "FAIL" }) }
     }
+}
+/// With this part of the rules found, how many balances are right? How many are at least closer than at the start?
+pub fn found(companies: u64) {
+    for n in [5usize, 10, 20, 40] { print!("{n:2} rules: "); for part in [0, 25, 50, 75, 90, 100] { let (mut right, mut all, mut off0, mut off1) = (0, 0, 0i64, 0i64); for c in 0..companies { let b: Vec<Book> = (9_000_000 + 100 * c..9_000_060 + 100 * c).map(books::make).collect(); let mut r = books::Rng(7_000 + c); let mut p = all_rules(); for i in (1..p.len()).rev() { p.swap(i, r.to(0, i as i64) as usize) }
+        let d: Vec<Vec<i64>> = p.iter().map(|x| change(x, &b)).filter(|d| d.iter().filter(|x| **x != 0).count() >= 15).take(n).collect(); let k = (d.len() * part).div_ceil(100).min(d.len()); for i in 0..360 { let left: i64 = d[k..].iter().map(|d| d[i]).sum(); let start: i64 = d.iter().map(|d| d[i]).sum(); all += 1; right += (left == 0) as usize; off0 += start.abs(); off1 += left.abs() } }
+        print!("  {part:3}% found: {:3.0}% right, {:3.0}% of the money", 100.0 * right as f64 / all as f64, 100.0 * (1.0 - off1 as f64 / off0.max(1) as f64)) } println!() }
+}
+fn all_rules() -> Vec<Hidden> { all() }
+
+/// From a standing start: out of 20 rules at once only a few right lines are there, among many wrong ones. Does the measure see them? And over rounds, if each round brings some more?
+pub fn early(companies: u64) {
+    use crate::rules::swarm::helps; for (n, found, wrong) in [(20usize, 1usize, 20usize), (20, 2, 20), (20, 4, 20), (20, 6, 30), (20, 10, 30), (20, 15, 30), (20, 20, 30), (10, 1, 20), (10, 3, 20), (10, 5, 30), (10, 10, 30)] {
+        let next = std::sync::atomic::AtomicU64::new(0); let out = std::sync::Mutex::new(vec![]); std::thread::scope(|t| for _ in 0..16 { t.spawn(|| loop { let k = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst); if k >= companies { break }
+            let m = mixed(13_000_000 + k * 17 + n as u64, 14_000_000 + n as u64 * 10_000 + k * 60, n, false, n); let mut r = books::Rng(k); let b: Vec<Book> = (14_000_000 + n as u64 * 10_000 + k * 60..14_000_060 + n as u64 * 10_000 + k * 60).map(books::make).collect(); let here: Vec<&str> = (0..m.id.len()).filter(|i| m.kind[*i] == 1).map(|i| m.id[i]).collect(); let right: Vec<Vec<i64>> = (0..m.id.len()).filter(|i| m.kind[*i] == 1).map(|i| m.does[i].clone()).take(found).collect(); let mut w: Vec<Vec<i64>> = all().iter().filter(|x| !here.contains(&x.id)).map(|x| change(x, &b)).filter(|d| d.iter().any(|x| *x != 0)).collect(); for i in (1..w.len()).rev() { w.swap(i, r.to(0, i as i64) as usize) } w.truncate(wrong);
+            let does: Vec<Vec<i64>> = right.iter().chain(&w).cloned().collect(); let h = helps(&m.off, &does); out.lock().unwrap().push((h[..found].iter().filter(|x| x.is_enough()).count(), h[found..].iter().filter(|x| x.is_enough()).count(), w.len())) }); });
+        let v = out.into_inner().unwrap(); let (a, b, c) = v.iter().fold((0, 0, 0), |t, x| (t.0 + x.0, t.1 + x.1, t.2 + x.2)); println!("{n} rules, {found:2} of them there and {wrong} wrong lines: sees {:3.0}% of the right ones, lets in {:3.1}% of the wrong ones", 100.0 * a as f64 / (found as u64 * companies) as f64, 100.0 * b as f64 / c as f64) }
 }

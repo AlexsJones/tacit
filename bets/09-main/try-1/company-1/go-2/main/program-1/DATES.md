@@ -1,0 +1,1 @@
+Time: how old an open invoice is at the month end, whether it is from this month or an earlier one, and what happens once it is older than some number of days. Look at old open invoices first, and compare them with young ones.

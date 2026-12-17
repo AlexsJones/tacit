@@ -1,0 +1,4 @@
+rule two_pct at customer: when all(mine.paid == 0) balance += 2% of balance
+rule big_invoice_charge at invoice: when full > 5000 and left > 0  left += 30.00
+rule first_day_discount at invoice: when day(date) == 1  left -= 0.5% of full
+rule big_settled_thirty at customer: when any(mine.full > 9000 and mine.left == 0) balance += 30.00

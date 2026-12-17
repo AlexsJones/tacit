@@ -1,0 +1,4 @@
+rule foreign_fee at invoice: when currency != "GBP"  left += 0.75% of full
+rule late_charge at invoice: when any(payments.date >= date + 60 days) left += 1% of left
+rule late_charge at invoice: when count(payments) == 1 and any(payments.date >= date + 30 days) and left > 0 left += 1% of left
+rule large_kind20_fee at invoice: when kind == 20 and full > 5000 left -= 7% of full - 210

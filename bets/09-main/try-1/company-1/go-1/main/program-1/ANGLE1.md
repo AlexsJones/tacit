@@ -1,0 +1,1 @@
+Single invoices: their kind, their currency and their amount. Take wrong balances with only one or two invoices. Is there a kind, a currency or a size of invoice that is always off by the same rate or the same sum?
