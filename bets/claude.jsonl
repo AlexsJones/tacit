@@ -1451,3 +1451,9 @@
 {"model":"claude-haiku-5-5","used":["claude-haiku-5-5"],"turns":1,"wrote":3897,"dollars":0.0034267,"bet":"1b"}
 {"model":"claude-haiku-5-5","used":["claude-haiku-5-5"],"turns":1,"wrote":5117,"dollars":0.0040079,"bet":"1b"}
 {"model":"claude-haiku-5-5","used":["claude-haiku-5-5"],"turns":1,"wrote":3082,"dollars":0.0020266,"bet":"10"}
+{"model":"claude-haiku-5-5","used":["claude-haiku-5-5"],"turns":1,"wrote":999,"dollars":0.0017455,"bet":"10"}
+{"model":"claude-haiku-5-5","used":["claude-haiku-5-5"],"turns":1,"wrote":1345,"dollars":0.0015651,"bet":"10"}
+{"model":"claude-haiku-5-5","used":["claude-haiku-5-5"],"turns":1,"wrote":1376,"dollars":0.001934,"bet":"10"}
+{"model":"claude-haiku-5-5","used":["claude-haiku-5-5"],"turns":1,"wrote":1718,"dollars":0.0018122,"bet":"10"}
+{"model":"claude-haiku-5-5","used":["claude-haiku-5-5"],"turns":1,"wrote":1880,"dollars":0.0018326,"bet":"10"}
+{"model":"claude-haiku-5-5","used":["claude-haiku-5-5"],"turns":1,"wrote":2146,"dollars":0.0020261999999999997,"bet":"10"}

@@ -19,3 +19,12 @@ Bet 1 is closed. This is groundwork for bet 3, on the weakness that bet 1 showed
 **What we learnt:** the work splits cleanly. In all 12 that were completed, the list held the fact that mattered, and Tacit found the limits by itself: "121 to 180 days", "10,000 to 20,000", "March, June, September or November". In all 6 that were missed, no fact on the list could say it: payments in the same month, earlier invoices of the same kind, days from invoice to payment, the Friday the 13th. Tacit can find a condition. It cannot find a fact that nobody has named.
 
 **What it does not show:** I gave the right amounts. And one list for all rules is not how a swarm would do it.
+
+## The second try: one change
+**Workers name more facts after they have seen the places.** For each rule two Haiku workers see the line with its amount, places where it happened and where it did not, and the facts that are already on the list. Each names up to 15 more. Tacit then looks for the condition with the old list and the new facts together. The search itself stays exactly as it was.
+
+- New cases: rules from before bet 1 that are not among the 18, so that no unused rule is spent. Of those 22, three do not fit the test (2.3 has no condition, 2.38 and 4.23 are not one amount on an invoice or a balance). 18 of the other 19 are drawn with the frozen commit's id, into six new companies of three rules.
+- The right amounts are given again, written by me before the draw.
+- **Pass, as before:** at least 9 of 18 whole rules, and at least half of those that look at a customer's other invoices (here 3.12, 3.26, 3.11, 3.24, 3.15, 3.34, 3.10, 3.30 and 1.25, as far as they are drawn).
+- Reported beside it, and not deciding: how many are completed with the old list alone.
+- Limits: one hour, and $0.20. If it fails again, this idea stops.
