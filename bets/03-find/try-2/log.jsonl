@@ -1,0 +1,81 @@
+{"rule":"4.30","try":1,"tokens":266,"seconds":28.648040226,"line":"rule surcharge at invoice: when kind == 10 left += 12.00","fixed":62,"wrong":88,"spoiled":70,"ran":true}
+{"rule":"4.23","try":1,"tokens":390,"seconds":35.379764614,"line":"rule fix at invoice: when left < 0 owed[customer] += paid","fixed":2,"wrong":58,"spoiled":85,"ran":true}
+{"rule":"4.30","try":2,"tokens":1600,"seconds":65.080817349,"line":"rule surcharge at customer: when any(mine.kind == 10 and mine.currency != \"GBP\") balance += 12.00","fixed":79,"wrong":88,"spoiled":0,"ran":true}
+{"rule":"4.30","try":3,"tokens":381,"seconds":15.680346615,"line":"rule surcharge at invoice: when kind == 10 and currency != \"GBP\" left += 12.00","fixed":88,"wrong":88,"spoiled":0,"ran":true}
+{"rule":"4.18","try":1,"tokens":462,"seconds":22.100891241,"line":"rule no_credit at invoice: when kind == 50 and left > 0 skip","fixed":0,"wrong":27,"spoiled":184,"ran":true}
+{"rule":"3.11","try":1,"tokens":3000,"seconds":143.41545236299999,"line":"(Your answer was cut off, because it was too long, and there was no line in it yet. Keep your thinking much shorter.)","fixed":0,"wrong":0,"spoiled":0,"ran":false}
+{"rule":"3.24","try":1,"tokens":3000,"seconds":143.859404106,"line":"(Your answer was cut off, because it was too long, and there was no line in it yet. Keep your thinking much shorter.)","fixed":0,"wrong":0,"spoiled":0,"ran":false}
+{"rule":"3.11","try":2,"tokens":236,"seconds":9.455994897,"line":"rule kind_penalty at customer: when any(mine.kind == 10) and any(mine.kind == 50) balance -= 40.00","fixed":104,"wrong":104,"spoiled":0,"ran":true}
+{"rule":"4.18","try":2,"tokens":584,"seconds":23.602212948000002,"line":"rule skip_smallest_credit at invoice: when kind == 50 and left > 0 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date <= month_end and invoices.left > 0) > 1 and left == min(invoices.left where invoices.customer == customer and invoices.kind == 50 and invoices.date <= month_end and invoices.left > 0) skip","fixed":0,"wrong":0,"spoiled":0,"ran":false}
+{"rule":"4.23","try":2,"tokens":3000,"seconds":123.26559531,"line":"(Your answer was cut off, because it was too long, and there was no line in it yet. Keep your thinking much shorter.)","fixed":0,"wrong":0,"spoiled":0,"ran":false}
+{"rule":"4.18","try":3,"tokens":790,"seconds":26.396955786,"line":"rule first_credit_only at invoice: when kind == 50 and any(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date < date) skip","fixed":0,"wrong":27,"spoiled":79,"ran":true}
+{"rule":"4.18","try":4,"tokens":305,"seconds":12.038359659,"line":"rule first_credit_only at invoice: when kind == 50 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date < date) > 0 skip","fixed":0,"wrong":27,"spoiled":79,"ran":true}
+{"rule":"4.18","try":5,"tokens":190,"seconds":8.800876548,"line":"rule skip_large_usd at invoice: when kind == 50 and currency == \"USD\" and amount > 2000 skip","fixed":0,"wrong":27,"spoiled":24,"ran":true}
+{"rule":"4.18","try":6,"tokens":314,"seconds":12.435917069,"line":"rule skip_smallest_credit at invoice: when kind == 50 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date <= month_end and amount * (if currency == \"GBP\" then 1 else last(rates.pounds where rates.currency == currency and rates.date <= date)) > 0) > 1 and amount * (if currency == \"GBP\" then 1 else last(rates.pounds where rates.currency == currency and rates.date <= date)) == min(invoices.full where invoices.customer == customer and invoices.kind == 50 and invoices.date <= month_end and invoices.full > 0) skip","fixed":0,"wrong":0,"spoiled":0,"ran":false}
+{"rule":"4.23","try":3,"tokens":1560,"seconds":57.887294981,"line":"rule fix at invoice: when left == 0.00 and paid > 0 and kind in [30, 40, 50] owed[customer] += paid","fixed":8,"wrong":58,"spoiled":88,"ran":true}
+{"rule":"3.24","try":2,"tokens":2121,"seconds":79.751198748,"line":"rule admin_fee at invoice: when kind in [30, 40, 50] and left > 0 left -= round(full * 0.005)","fixed":25,"wrong":195,"spoiled":126,"ran":true}
+{"rule":"4.18","try":7,"tokens":362,"seconds":16.010961245,"line":"rule skip_later_credits at invoice: when kind == 50 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date <= month_end) > 1 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date < date) > 0 skip","fixed":0,"wrong":27,"spoiled":79,"ran":true}
+{"rule":"4.18","try":8,"tokens":483,"seconds":18.639528378,"line":"rule skip_first_credit at invoice: when kind == 50 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date < date) == 0 skip","fixed":0,"wrong":27,"spoiled":180,"ran":true}
+{"rule":"4.18","try":9,"tokens":366,"seconds":14.150894589,"line":"rule skip_subsequent_credits at invoice: when kind == 50 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date <= month_end) > 1 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date < date) > 0 skip","fixed":0,"wrong":27,"spoiled":79,"ran":true}
+{"rule":"4.18","try":10,"tokens":363,"seconds":14.712393138,"line":"rule skip_subsequent_credits at invoice: when kind == 50 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date <= month_end) > 1 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date < date) > 0 skip","fixed":0,"wrong":27,"spoiled":79,"ran":true}
+{"rule":"3.24","try":3,"tokens":1515,"seconds":61.36237748,"line":"rule admin_fee at invoice: when kind in [30, 40, 50] and paid == 0 left -= round(full * 0.005)","fixed":23,"wrong":195,"spoiled":106,"ran":true}
+{"rule":"4.18","try":11,"tokens":445,"seconds":18.754712201,"line":"rule skip_subsequent_credits at invoice: when kind == 50 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date <= month_end) > 1 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date < date) > 0 skip","fixed":0,"wrong":27,"spoiled":79,"ran":true}
+{"rule":"4.18","try":12,"tokens":363,"seconds":14.749924094,"line":"rule skip_subsequent_credits at invoice: when kind == 50 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date <= month_end) > 1 and count(invoices where invoices.customer == customer and invoices.kind == 50 and invoices.date < date) > 0 skip","fixed":0,"wrong":27,"spoiled":79,"ran":true}
+{"rule":"3.24","try":4,"tokens":1151,"seconds":40.372757583,"line":"rule admin_fee at invoice: when kind in [10, 20] and paid == 0 and full > 1000 left -= round(full * 0.005)","fixed":26,"wrong":195,"spoiled":41,"ran":true}
+{"rule":"4.23","try":4,"tokens":3000,"seconds":115.310970631,"line":"(Your answer was cut off, because it was too long, and there was no line in it yet. Keep your thinking much shorter.)","fixed":0,"wrong":0,"spoiled":0,"ran":false}
+{"rule":"3.24","try":5,"tokens":468,"seconds":15.474105227,"line":"rule admin_fee at invoice: when month_end - date < 90 left -= round(full * 0.005)","fixed":22,"wrong":195,"spoiled":134,"ran":true}
+{"rule":"4.23","try":5,"tokens":667,"seconds":20.944577799,"line":"rule fix at invoice: when kind in [20, 30] and paid > 0 and left >= 0 owed[customer] += paid","fixed":10,"wrong":58,"spoiled":68,"ran":true}
+{"rule":"3.24","try":6,"tokens":372,"seconds":14.514735068,"line":"rule admin_fee at invoice: when left > 0 and round(full) != full left -= round(full * 0.005)","fixed":0,"wrong":195,"spoiled":0,"ran":true}
+{"rule":"3.24","try":7,"tokens":496,"seconds":15.203039879,"line":"rule admin_fee at invoice: left -= round(full * 0.005)","fixed":15,"wrong":195,"spoiled":161,"ran":true}
+{"rule":"4.23","try":6,"tokens":1365,"seconds":44.04833858,"line":"rule fix at invoice: when kind in [40, 50] and left == 0.00 and paid > 0 and date >= add_months(month_start, -1) owed[customer] += paid","fixed":3,"wrong":58,"spoiled":30,"ran":true}
+{"rule":"3.24","try":8,"tokens":2136,"seconds":65.231823109,"line":"rule admin_fee at invoice: when left > 2400 left -= round(full * 0.005)","fixed":90,"wrong":195,"spoiled":29,"ran":true}
+{"rule":"4.23","try":7,"tokens":1346,"seconds":43.082048796,"line":"rule fix at invoice: when paid > 0 and left <= 0 and date < month_start owed[customer] += paid","fixed":9,"wrong":58,"spoiled":125,"ran":true}
+{"rule":"3.24","try":9,"tokens":3000,"seconds":90.531666471,"line":"(Your answer was cut off, because it was too long, and there was no line in it yet. Keep your thinking much shorter.)","fixed":0,"wrong":0,"spoiled":0,"ran":false}
+{"rule":"4.23","try":8,"tokens":3000,"seconds":88.602017784,"line":"rule fix at invoice: when left < 0 and kind in [30, 50] owed[customer] += paid","fixed":0,"wrong":58,"spoiled":51,"ran":true}
+{"rule":"3.24","try":10,"tokens":276,"seconds":10.759373337,"line":"rule admin_fee at invoice: when paid > 0 left -= round(full * 0.005)","fixed":19,"wrong":195,"spoiled":99,"ran":true}
+{"rule":"3.24","try":11,"tokens":288,"seconds":10.273083781,"line":"rule admin_fee at invoice: when full > 3000 left -= round(full * 0.005)","fixed":137,"wrong":195,"spoiled":0,"ran":true}
+{"rule":"3.24","try":12,"tokens":347,"seconds":11.480107486,"line":"rule admin_fee at invoice: when full > 3000 and month_end - date < 30 left -= round(full * 0.005)","fixed":84,"wrong":195,"spoiled":0,"ran":true}
+{"rule":"4.23","try":9,"tokens":2662,"seconds":70.030849817,"line":"rule fix at invoice: when left == 0.00 and paid > 0 left = paid","fixed":8,"wrong":58,"spoiled":128,"ran":true}
+{"rule":"4.23","try":10,"tokens":2069,"seconds":48.60611324,"line":"rule fix at invoice: when paid > 0 and left >= 0 and kind != 50 left = paid","fixed":6,"wrong":58,"spoiled":126,"ran":true}
+{"rule":"4.23","try":11,"tokens":389,"seconds":10.566936743,"line":"rule fix at invoice: when paid > 0 and left >= 0 left = paid - left","fixed":8,"wrong":58,"spoiled":164,"ran":true}
+{"rule":"4.23","try":12,"tokens":2458,"seconds":57.149158051,"line":"rule fix at invoice: when kind in [10, 20, 30, 40] and paid > 0 and count(payments) == 1 left = full","fixed":14,"wrong":58,"spoiled":137,"ran":true}
+{"rule":"3.11","fresh":1,"with":true,"tokens":64,"seconds":7.167836193}
+{"rule":"3.11","fresh":0,"with":true,"tokens":82,"seconds":8.298513435}
+{"rule":"3.11","fresh":3,"with":true,"tokens":101,"seconds":9.44030907}
+{"rule":"3.11","fresh":0,"with":false,"tokens":118,"seconds":5.639377749}
+{"rule":"3.11","fresh":2,"with":false,"tokens":98,"seconds":4.032192088}
+{"rule":"3.11","fresh":1,"with":false,"tokens":126,"seconds":6.013316791}
+{"rule":"3.11","fresh":2,"with":true,"tokens":254,"seconds":16.358392393}
+{"rule":"3.24","fresh":0,"with":true,"tokens":92,"seconds":4.792717462}
+{"rule":"3.11","fresh":3,"with":false,"tokens":110,"seconds":5.458585901}
+{"rule":"3.24","fresh":1,"with":true,"tokens":133,"seconds":5.866248797}
+{"rule":"3.24","fresh":0,"with":false,"tokens":115,"seconds":4.697899814}
+{"rule":"3.24","fresh":3,"with":true,"tokens":142,"seconds":5.735537977}
+{"rule":"3.24","fresh":1,"with":false,"tokens":94,"seconds":4.433920946}
+{"rule":"3.24","fresh":2,"with":true,"tokens":189,"seconds":8.829398706}
+{"rule":"3.24","fresh":2,"with":false,"tokens":128,"seconds":6.001926134}
+{"rule":"3.24","fresh":3,"with":false,"tokens":129,"seconds":6.502306412}
+{"rule":"4.30","fresh":1,"with":true,"tokens":144,"seconds":6.5794035}
+{"rule":"4.30","fresh":0,"with":true,"tokens":163,"seconds":8.202761797}
+{"rule":"4.30","fresh":2,"with":true,"tokens":126,"seconds":6.443163474}
+{"rule":"4.30","fresh":0,"with":false,"tokens":101,"seconds":5.009547115}
+{"rule":"4.30","fresh":3,"with":true,"tokens":126,"seconds":6.451035572}
+{"rule":"4.30","fresh":1,"with":false,"tokens":109,"seconds":5.357160505}
+{"rule":"4.30","fresh":2,"with":false,"tokens":91,"seconds":4.324308889}
+{"rule":"4.23","fresh":0,"with":true,"tokens":67,"seconds":3.014297485}
+{"rule":"4.23","fresh":1,"with":true,"tokens":88,"seconds":3.292741461}
+{"rule":"4.23","fresh":3,"with":true,"tokens":111,"seconds":4.023188197}
+{"rule":"4.23","fresh":0,"with":false,"tokens":78,"seconds":2.892568032}
+{"rule":"4.30","fresh":3,"with":false,"tokens":221,"seconds":8.708567746}
+{"rule":"4.23","fresh":2,"with":true,"tokens":157,"seconds":5.923403149}
+{"rule":"4.23","fresh":1,"with":false,"tokens":96,"seconds":3.674581945}
+{"rule":"4.23","fresh":3,"with":false,"tokens":76,"seconds":2.8795176}
+{"rule":"4.23","fresh":2,"with":false,"tokens":134,"seconds":5.06350197}
+{"rule":"4.18","fresh":0,"with":true,"tokens":131,"seconds":4.896018751}
+{"rule":"4.18","fresh":0,"with":false,"tokens":62,"seconds":2.30843585}
+{"rule":"4.18","fresh":1,"with":true,"tokens":143,"seconds":5.424455219}
+{"rule":"4.18","fresh":3,"with":true,"tokens":151,"seconds":5.624869069}
+{"rule":"4.18","fresh":1,"with":false,"tokens":72,"seconds":2.744192447}
+{"rule":"4.18","fresh":2,"with":true,"tokens":232,"seconds":8.445579163}
+{"rule":"4.18","fresh":3,"with":false,"tokens":123,"seconds":3.68460702}
+{"rule":"4.18","fresh":2,"with":false,"tokens":214,"seconds":6.405514054}

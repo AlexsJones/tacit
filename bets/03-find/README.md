@@ -23,3 +23,23 @@ Anything about several rules at once, or about agents building on each other's l
 This makes the language carry what was learnt, and not the agent. It also makes the fresh agents' part smaller: they can still spoil a result by adding something wrong, but they can no longer lose the line.
 
 **New rules:** the next ones in the drawn order, 3.24, 3.11, 4.30, 4.23, 4.18. Rule 3.29 came first, and changes only 6 to 11 of 360 balances. Fewer than 15 means the next of its kind takes its place, as settled before drawing (`../02-write/chosen.md`). Rule 1.40 comes before 4.23 and is left out: it depends on the exchange rate at the month end, which the finder is not shown, so nobody could find it.
+
+## Second try: failed, 1 of 5 (12 minutes 56 seconds). Stopped here
+| The rule nobody told them | Found? | Tries | New months, with the line | The line alone, untouched |
+|---|---|---|---|---|
+| £12 on every invoice of kind 10 not in GBP | **exactly** | 3 | 80% | 100% |
+| £40 off if there is a kind 10 and a kind 50 | **exactly** | 2 | 41% | 100% |
+| 0.5% of the largest invoice off, if over £3,000 | nearly: every invoice over £3,000 | 12 | 37% | 63% |
+| A payment under £10 is ignored | no | 12 | 0% | 0% |
+| 15% off kind 50 dated on the last day of a month | no | 12 | 0% | 0% |
+
+Without a line: 0% for all five. The last column is hindsight, worked out afterwards with no model, and **does not count**. The same sum for the first try gives 4 of 5.
+
+### Why it failed
+1. **The change did not mend the handover. It moved the problem.** No line was lost any more. But 7 of the 12 fresh agents that were given a line added one of their own, with nothing to support it, such as "leave out every invoice of kind 10". Part of the fault is our wording, which asked them whether anything had to be added. Nothing in Tacit asked for proof before it took a line in.
+2. **Finding is not reliable enough.** Over both tries 6 of 10 rules were found exactly. Agents that missed had settled on one idea: the "last day of the month" agent saw that it was about kind 50, never looked at the dates, and spent its last six tries on nearly the same line. The "under £10" agent never looked at the size of the payments.
+
+Even with a perfect handover the second try would have had 2 of 5, so the finding alone would have failed it.
+
+### What it does not show
+Whether the model or the way we show the evidence is the limit. One small local model, one agent for each rule.
