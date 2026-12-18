@@ -1,0 +1,16 @@
+== 14-tangled/try-2 (DRAW=6), WITH the change
+   192 candidates from 14-tangled/try-2, 16 of them an amount of this company's rules
+   company 1, proven lines only: 2 of 20 whole, 6 lines held, 2 of them with a wrong amount, 10 of 120 right on new months (6 at the start), 4 rounds, 79 s
+   company 1, with helping lines: 2 of 20 whole, 13 lines held, 7 of them with a wrong amount, 12 of 120 right on new months (6 at the start), 9 rounds, 148 s
+== 14-tangled/try-2 (DRAW=6), BEFORE the change
+   192 candidates from 14-tangled/try-2, 16 of them an amount of this company's rules
+   company 1, proven lines only: 2 of 20 whole, 3 lines held, 0 of them with a wrong amount, 9 of 120 right on new months (6 at the start), 2 rounds, 47 s
+   company 1, with helping lines: 2 of 20 whole, 3 lines held, 0 of them with a wrong amount, 9 of 120 right on new months (6 at the start), 2 rounds, 45 s
+== 14-tangled/try-1 (DRAW=5), WITH the change
+   81 candidates from 14-tangled/try-1, 3 of them an amount of this company's rules
+   company 1, proven lines only: 0 of 20 whole, 4 lines held, 4 of them with a wrong amount, 2 of 120 right on new months (0 at the start), 3 rounds, 34 s
+   company 1, with helping lines: 0 of 20 whole, 4 lines held, 4 of them with a wrong amount, 2 of 120 right on new months (0 at the start), 3 rounds, 34 s
+== 14-tangled/try-1 (DRAW=5), BEFORE the change
+   81 candidates from 14-tangled/try-1, 3 of them an amount of this company's rules
+   company 1, proven lines only: 0 of 20 whole, 3 lines held, 3 of them with a wrong amount, 1 of 120 right on new months (0 at the start), 3 rounds, 33 s
+   company 1, with helping lines: 0 of 20 whole, 3 lines held, 3 of them with a wrong amount, 1 of 120 right on new months (0 at the start), 3 rounds, 33 s

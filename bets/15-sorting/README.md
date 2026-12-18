@@ -85,3 +85,12 @@ Two of the six companies went from 0 rules to 5, two stayed, two lost one. So th
 - What still holds it down: after a first reading of 165 candidates only about 16 are read in 4 balances or more. Most right amounts are not among them, so there is nothing to make the wrong ones up from.
 
 **What it does not show:** a swarm. Workers name their candidates over six rounds and could be shown what Tacit dropped and why. That needs a model.
+
+**One more look afterwards: the candidates of the real swarm, on its own company** (`FROM=14-tangled/try-2 TOGETHER=yes DRAW=6 rig many 20 1`, no model). Tacit gets exactly what the Haiku workers of `14-tangled` named, and all 318 facts.
+
+| | Candidates | Right among them | Whole of 20, before / with the change | Right on new months of 120, before / with |
+|---|---|---|---|---|
+| Second try of `14-tangled` | 192 | 16 | 2 / 2 | 9 / 12 (6 at the start) |
+| First try | 81 | 3 | 0 / 0 | 1 / 2 (0 at the start) |
+
+On the swarm's own company the change makes next to no difference. The workers fitted their candidates to this company's balances, so far more of them stand for sums of its rules than in the random draws of the test above. And facts are not what was missing in that swarm: with every fact given, Tacit still makes 2 rules of the 16 right amounts.
