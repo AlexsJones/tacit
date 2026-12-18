@@ -53,3 +53,35 @@ If it fails, this bet has failed twice and stops here.
 
 The change does what it says: over the three companies it dropped 10 amounts and every one was a wrong one, such as `balance += 25` where a rule of -25 and one of +50 fire together. But it finds no more rules. After a first reading only about 16 of 165 candidates are read in 4 balances or more, and most right amounts are not among them, so there is little for a wrong amount to be made up from. `5% of balance` stayed in two companies for that reason. The second try is run as it is, and is expected to fail.
 
+
+## FAILED at the second try (commit b7cad0a, `result-2.txt`): 2.2 of 20, where 5 were needed
+| Six new companies (`DRAW=8`), 20 rules, 16 right amounts and 150 wrong ones from real workers | Whole on average | Right on new months, of 720 (7 at the start) |
+|---|---|---|
+| Proven lines only | 2.2 | 51 |
+| With helping lines | 2.2 | 60 |
+
+About 12 minutes for the run, $0, no model. **This bet has failed twice, and it stops here.**
+
+**A look afterwards, not a test:** the version before the change on the same six companies (`before-the-change-on-the-same-companies.txt`).
+
+| | Whole on average | Right on new months, of 720 |
+|---|---|---|
+| Before the change | 0.8 / 0.7 | 23 / 21 |
+| With the change | 2.2 / 2.2 | 51 / 60 |
+
+Two of the six companies went from 0 rules to 5, two stayed, two lost one. So the change helps, and it is far from enough.
+
+**The two tests that passed before, on the practice companies** (`DRAW=9`, three companies, whole of 20, proven only / with helping lines):
+
+| | Before the change | With the change |
+|---|---|---|
+| Right amounts only (`12-many`) | 6.7 / 9.7 | 7.0 / 8.7 |
+| 20 right and 20 wrong (`13-wrong-amounts`) | 4.3 / 6.7 | 8.3 / 9.3 |
+
+**What we learnt**
+- **Tacit cannot yet sort what real workers name at 20 rules.** With the right amounts given it finds about 10 of 20 rules. With what workers name, where one candidate in ten is right, it finds about 2.
+- Dropping amounts that others can stand in for is worth keeping. It about doubles what is found as soon as wrong amounts are among the candidates.
+- **Its cost: it also drops real rules.** Where three real rules have amounts like -15%, -10% and -5% of the same thing, the pennies alone cannot say whether the first is a rule or the other two firing together, and Tacit takes the smaller reading away. That happened to 4 real amounts on the three practice companies, and with right amounts only it costs one rule of 20 with helping lines (9.7 to 8.7). Only the conditions could tell these apart: does the condition of the -10% rule also hold where the -15% was read? That is not built.
+- What still holds it down: after a first reading of 165 candidates only about 16 are read in 4 balances or more. Most right amounts are not among them, so there is nothing to make the wrong ones up from.
+
+**What it does not show:** a swarm. Workers name their candidates over six rounds and could be shown what Tacit dropped and why. That needs a model.

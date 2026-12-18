@@ -1,0 +1,16 @@
+20 rules at once, 318 facts
+168 wrong amounts to draw from, 150 for each company
+   company 6, proven lines only: 0 of 20 whole, 5 lines held, 3 of them with a wrong amount, 2 of 120 right on new months (0 at the start), 4 rounds, 205 s
+   company 4, proven lines only: 0 of 20 whole, 4 lines held, 2 of them with a wrong amount, 10 of 120 right on new months (3 at the start), 4 rounds, 208 s
+   company 2, proven lines only: 2 of 20 whole, 7 lines held, 3 of them with a wrong amount, 1 of 120 right on new months (0 at the start), 5 rounds, 225 s
+   company 5, proven lines only: 1 of 20 whole, 9 lines held, 3 of them with a wrong amount, 7 of 120 right on new months (0 at the start), 6 rounds, 239 s
+   company 6, with helping lines: 0 of 20 whole, 5 lines held, 3 of them with a wrong amount, 2 of 120 right on new months (0 at the start), 4 rounds, 153 s
+   company 4, with helping lines: 0 of 20 whole, 4 lines held, 2 of them with a wrong amount, 10 of 120 right on new months (3 at the start), 5 rounds, 218 s
+   company 2, with helping lines: 1 of 20 whole, 7 lines held, 3 of them with a wrong amount, 1 of 120 right on new months (0 at the start), 5 rounds, 216 s
+   company 1, proven lines only: 5 of 20 whole, 17 lines held, 7 of them with a wrong amount, 13 of 120 right on new months (2 at the start), 10 rounds, 454 s
+   company 5, with helping lines: 1 of 20 whole, 9 lines held, 3 of them with a wrong amount, 7 of 120 right on new months (0 at the start), 6 rounds, 232 s
+   company 3, proven lines only: 5 of 20 whole, 25 lines held, 14 of them with a wrong amount, 18 of 120 right on new months (2 at the start), 10 rounds, 495 s
+   company 1, with helping lines: 7 of 20 whole, 20 lines held, 6 of them with a wrong amount, 17 of 120 right on new months (2 at the start), 10 rounds, 217 s
+   company 3, with helping lines: 4 of 20 whole, 21 lines held, 12 of them with a wrong amount, 23 of 120 right on new months (2 at the start), 10 rounds, 252 s
+20 rules, proven lines only: 2.2 whole on average, 51 of 720 balances right, 7 at the start
+20 rules, with helping lines: 2.2 whole on average, 60 of 720 balances right, 7 at the start
