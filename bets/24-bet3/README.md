@@ -32,3 +32,24 @@ What ran is kept with the results: the commit, every setting, and the pages the 
 **Tried out on this machine** with a script in the place of the model, on four used companies with 3 and 5 rules for some customers: both sides run to the end, a swarm that is done is not run twice, and the verdict is printed. With two companies it rightly says that a lead in both is not enough (p = 0.25).
 
 That dry run already shows the warning at work. On the two companies with 5 rules, Tacit alone got 211 of 240 balances right with no worker asked, and the stand-in workers brought 10 more. Small companies with rules for some customers are mostly solved by reading the pennies. Whether workers add much where it is harder (20 rules, and rules for all customers) is what a run with a model has to show.
+
+## A look before the rig: Tacit alone at 20 and 40 rules (2026-12-18, no model, `look-alone.txt`)
+The program `seen` with no worker asked, on the two practice companies of each size. Balances right on new months, of 120, and how many were right at the start:
+
+| | 20 rules | 40 rules (all 37) |
+|---|---|---|
+| Rules for 3 of 12 customers | 61 (38 at the start) and 47 (20) | 16 (11) and 6 (3) |
+| Rules for all customers | 6 (1) and 4 (2) | 0 (0) and 0 (0) |
+
+Tacit's own reading takes under two minutes for a company, so time on the rig goes to the model.
+
+**What it means for bet 3.**
+- **With 40 rules Tacit alone gets nearly nothing, in both kinds of company.** Whether workers lift it there is not known. The rehearsal has to show it, so it should have a run with 40 rules too.
+- If both sides get nearly nothing with 40 rules, those five companies add no difference either way. Then the pass mark can only be met if Tacit is ahead in all five companies with 20 rules: with five pairs that count, one lost pair puts p at 0.06 or above. The mark stays as the goal has it. This is only what it asks for.
+- With rules for all customers and 20 rules, Tacit alone gets 4 to 6 of 120. That is the reason for the switch.
+
+**The rehearsal on a server with a ceiling, in the order that matters** (each is 6 swarms and at most 216 questions; a command run again skips what is done):
+
+    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 SPARSE=3 SIZES=20 SIDES="plain code seen" ./bets/17-rehearsal/run.sh
+    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 SPARSE=3 SIZES=40 SIDES="plain code seen" ./bets/17-rehearsal/run.sh
+    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 SIZES=20 SIDES="plain code seen" ./bets/17-rehearsal/run.sh
