@@ -1,0 +1,32 @@
+# Bet 3, ready to run: does Tacit help more as the work grows?
+**It has not been run.** Nothing here is a result. This is the script and the way it will be decided, set down before any company of it exists.
+
+    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 ./bets/24-bet3/run.sh
+
+**What it tests,** in the words of the goal: companies with 5, 10, 20 and 40 hidden rules, on the GLM rig. The same main agent, sub-agents and budget on both sides. One has Tacit. The other has none of it, and may use notes, code and the same past months as it likes.
+
+**Pass mark, from the goal and not to be changed:** over ten companies with 20 or 40 rules, Tacit gets more balances right on new months (p < 0.05).
+
+**How it is decided** (`rig verdict`): each company is one pair, the same company with Tacit and without it. If Tacit made no difference, each pair's difference could as well have had the other sign. So it counts how many of the 1,024 ways to set the ten signs give a lead at least as large as the one seen. That share is p. It gives **no verdict** while any result is missing or void.
+
+**What it runs:** five new companies of each size (`DRAWS` 31 to 35, never used), two swarms on each with the same 36 runs. That is 40 swarms and at most 1,440 questions. The companies with 5 and 10 rules are reported, to show how it goes as the work grows. "40 rules" is all 37 that there are.
+- **With Tacit:** the program `seen` of the rehearsal. Tacit names the amounts that the pennies show before any worker is asked, workers name the rest and the facts, and only what is proven is held.
+- **Without Tacit:** a Python swarm with notes, where the best program is kept. A worker has up to three turns and can have its own Python run on the past months and their right balances. Every turn is one of the 36 runs.
+
+What ran is kept with the results: the commit, every setting, and the pages the workers saw. It refuses to start from changes that are not committed.
+
+**Time limit:** one day on the rig. If it is not done by then, we report what is done, and there is no verdict.
+
+**Before it runs,** the rehearsal (`17-rehearsal`) has to show that neither side gets nearly everything or nearly nothing right. It has not been run with a model either.
+
+**Three things are for Alex to decide.** Each is a switch, and the default is the goal as it is written.
+1. **Who wrote the Tacit program.** `seen` was written by hand. The goal says the main agent writes it, and the main agent's own programs failed bet 1 twice (750 balances against 808 by hand).
+2. **`SPARSE=3`: every rule in force for 3 of the 12 customers only.** As the goal has the companies, 20 rules put 6 rules behind every wrong balance, and no swarm on either side has got more than a few balances right there. Then bet 3 can only fail, and it would say little. With the switch, 20 rules put 2 rules behind a wrong balance.
+3. **Which side without Tacit:** `PLAIN=code` (default) or `PLAIN=plain`. The rehearsal should show which is stronger, and the stronger one should be used.
+
+**What a pass would not show**
+- That it holds beyond this kind of work: bookkeeping rules that add and take off pennies. That is bet 5.
+- That the language evolved by itself. The words that carry Tacit here (`amounts_seen`, `conditions`, `prove`) are in its core, written by hand. An agent did not invent them.
+- **A warning that belongs here.** With rules for some customers, Tacit gets about 45% of the balances right with no model at all (`23-each-place`). So Tacit could pass bet 3 there even if its workers added nothing. Then the pass would show that a tool that reads the pennies beats workers who write Python, and not that Tacit helps a swarm. To tell the two apart, the run also has to report what Tacit gets alone, with no worker, on the same companies. `SEEN=40 rig many` gives that today for free, and the script should print it next to the verdict before bet 3 is run.
+
+**Tried out on this machine** with a script in the place of the model, on four used companies: both sides run to the end, a swarm that is done is not run twice, and the verdict is printed. With two companies it rightly says that a lead in both is not enough (p = 0.25).
