@@ -18,3 +18,20 @@ In `14-tangled` Haiku workers named 16 of the 20 right amounts among 192 candida
 | Two amounts that do the same everywhere are one (`+= 8` and `+= 8.00`): **frozen** | 1.3 / 1.7 |
 
 6 to 9 of about 165 candidates were the same amount written twice. What Tacit believes after its first reading shows the larger trouble: a wrong amount can stand for a sum of right ones. `balance += 5% of balance` ranked first in one company with a third of all balances, because a 2% rule and a 3% rule both fire on unpaid invoices, and with one unpaid invoice the pennies are the same. Nothing in one balance tells them apart. The first try is run as it is, and is expected to fail.
+
+## FAILED at the first try (commit 9acda5b, `result-1.txt`): 1.2 of 20, where 5 were needed
+| Six new companies, 20 rules, 16 right amounts and 150 wrong ones from real workers | Whole on average | Right on new months, of 720 (5 at the start) |
+|---|---|---|
+| Proven lines only | 1.2 | 28 |
+| With helping lines | 1.2 | 32 |
+
+About 28 minutes from the test set down to the result, $0, no model. It was expected to fail: practice had given 1.3 and 1.7.
+
+**What we learnt**
+- **Tacit cannot yet sort what real workers name.** With one right candidate in ten it finds about one rule of 20, the same as the real swarm of `14-tangled` did.
+- The same amount written twice was a small part of it (6 to 9 of 165 candidates). It is mended.
+- **The larger part: a wrong amount can stand for a sum of right ones.** `5% of balance` looks right wherever a 2% rule and a 3% rule fire together on one unpaid invoice, and Tacit prefers one cause to two. Balance by balance, nothing tells them apart. Only all balances together can: the 2% and the 3% are needed elsewhere anyway, and then the 5% is not needed at all.
+
+**What it does not show:** that it cannot be done. No way of dropping amounts that are not needed was tried.
+
+**The second try is not run yet.** The one change would be: after reading, drop every amount that the others can stand in for, and read again. It is not built.

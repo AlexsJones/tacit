@@ -1,8 +1,8 @@
 //! Bet 1 of the goal of 17 December 2026: the main agent writes the swarm's program. Does that do as well as the one written by hand? The same workers, the same past months, the same number of runs.
 use crate::{books, evolve::{changes, pool, seen}, find::{run, Months}, hidden::Hidden, join::truth, rules, HOME}; use serde_json::{json, Value}; use std::{collections::BTreeMap, fs, path::Path, process::Command, sync::atomic::{AtomicUsize, Ordering}, time::Instant};
-const RULES: usize = 3; const RUNS: &str = "36"; const MONTHS: usize = 20; pub const SIDES: [&str; 2] = ["main", "hand"]; const LAST: [&str; 3] = ["1.9", "4.12", "1.31"];
+const RULES: usize = 3; pub const RUNS: &str = "36"; pub const MONTHS: usize = 20; pub const SIDES: [&str; 2] = ["main", "hand"]; const LAST: [&str; 3] = ["1.9", "4.12", "1.31"];
 fn env(k: &str, or: &str) -> String { std::env::var(k).ok().filter(|s| !s.is_empty()).unwrap_or(or.into()) }
-fn by_id(id: &str) -> Hidden { *seen().iter().chain(pool().iter()).find(|r| r.id == id).unwrap() }
+pub fn by_id(id: &str) -> Hidden { *seen().iter().chain(pool().iter()).find(|r| r.id == id).unwrap() }
 /// The first try and the rules it used up. Later tries draw from the others.
 const FIRST: &str = "e95cf9d9b7b8e7cc1d0dea59b15075af95df68a0"; const HAD: [&str; 9] = ["2.19", "1.19", "2.14", "2.30", "1.36", "2.18", "1.10", "4.10", "1.41"];
 struct Firm { past: u64, new: u64, rules: Vec<Hidden> }
@@ -11,7 +11,9 @@ fn firms(seed: &str, count: u64) -> Vec<Firm> {
     let real = seed != "rehearsal"; let s = if real { u64::from_str_radix(&seed[..8], 16).unwrap() } else { env("DRAW", "1").parse().unwrap() }; let mut all: Vec<Hidden> = vec![]; for r in if real { pool() } else { seen() } { if !LAST.contains(&r.id) && !(real && seed != FIRST && HAD.contains(&r.id)) && !all.iter().any(|x| x.id == r.id) { all.push(r) } } let from = if real { 20_000 } else { 30_000 } + 1000 * (s % 1000);
     let mut used: Vec<&str> = vec![]; (0..count).map(|n| { let past = from + 200 * n; let mut p = all.clone(); let mut r = books::Rng(s.wrapping_mul(1000) + n); for i in (1..p.len()).rev() { p.swap(i, r.to(0, i as i64) as usize) } let rules: Vec<Hidden> = p.into_iter().filter(|r| !used.contains(&r.id) && changes(&truth(past, &[*r])) >= 15).take(RULES).collect(); used.extend(rules.iter().map(|r| r.id)); Firm { past, new: past + 100, rules } }).collect()
 }
-fn months(past: u64, r: &[Hidden]) -> Months { let m = truth(past, r); for (i, t) in m.right.iter().enumerate() { fs::write(m.dir.join(format!("{i:02}.csv")), "name,right\n".to_string() + &t.iter().map(|(k, v)| format!("{k},{v}\n")).collect::<String>()).unwrap() } m }
+/// N of the used-up rules, and where the books of that company begin. `rig tangled` and `rig plain` get the same company from the same numbers.
+pub fn company(n: usize, draw: u64) -> (Vec<Hidden>, u64) { let mut p: Vec<(&str, &str)> = AMOUNTS.iter().map(|a| (a.1, a.2)).chain(OLD).collect(); let mut r = books::Rng(7_000 * draw + 100 * n as u64); for i in (1..p.len()).rev() { p.swap(i, r.to(0, i as i64) as usize) } p.truncate(n); (p.iter().map(|x| by_id(x.0)).collect(), 2_000_000 + 100_000 * draw + 10_000 * n as u64 / 10) }
+pub fn months(past: u64, r: &[Hidden]) -> Months { let m = truth(past, r); for (i, t) in m.right.iter().enumerate() { fs::write(m.dir.join(format!("{i:02}.csv")), "name,right\n".to_string() + &t.iter().map(|(k, v)| format!("{k},{v}\n")).collect::<String>()).unwrap() } m }
 /// What the main agent gets to read, for a person to look at. Nobody is asked.
 pub fn brief() { let f = &firms("rehearsal", 1)[0]; let m = months(f.past, &f.rules); let o = Command::new(format!("{HOME}/../target/release/tacit")).args(["lead", &format!("{HOME}/09-main/BRIEF.md"), "--goal", &format!("{HOME}/06-race/start.tacit"), "--show", &format!("{HOME}/06-race/show.tacit"), "--texts", &format!("{HOME}/09-main/texts"), "--runs", RUNS, "--past"]).arg(&m.dir).args(["--ask", &format!("{} lead-show", std::env::current_exe().unwrap().display()), "--out"]).arg(std::env::temp_dir().join("tacit-brief")).output().unwrap(); println!("{}", String::from_utf8_lossy(&o.stderr)); }
 /// Runs what is not done yet. `OUT/company-N/go-K/SIDE` holds everything of one swarm.
