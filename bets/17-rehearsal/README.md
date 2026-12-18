@@ -9,7 +9,7 @@ Bet 3 of the goal asks whether a swarm with Tacit gets more balances right than 
 - `tacit-one`: the Tacit program of `11-whole`. A worker names the one amount it believes in.
 - `tacit-many`: the Tacit program of `14-tangled`. A worker names many candidate amounts.
 
-No side is told how many rules there are. At the end it prints one table: balances right on 20 new months, of 120, for each company and side.
+No side is told how many rules there are. At the end it prints two tables for each company and side: balances right on 20 new months, of 120, and how much of the wrong money is put right there, in percent. The second is only reported. With 20 rules a wrong balance has 6 rules behind it (`19-crowd`), so hardly any balance is right to the penny on either side, and the money still shows who is nearer.
 
 **What we know before it runs** (Haiku 5.5 at low effort, on this machine)
 - 3 rules: `tacit-one` got 60 and 100 of 120 on two companies. `plain` got 39 on the first of them, which is where it started. `plain-code` has never run with a model.

@@ -35,4 +35,10 @@ for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do
   get() { sed -n 's/^Balances right on new months: \([0-9]*\) of [0-9]* (\([0-9]*\) at the start).*/\1 \2/p' "$OUT/n$n-d$d-$1.txt" 2>/dev/null | tail -1; }
   p=($(get plain)); c=($(get plain-code)); a=($(get tacit-one)); b=($(get tacit-many)); printf '%-6s %-8s %-6s %-8s %-11s %-10s %-10s\n' "$n" "$d" "${p[1]:-${a[1]:-?}}" "${p[0]:-none}" "${c[0]:-none}" "${a[0]:-none}" "${b[0]:-none}"
 done; done | tee "$OUT/table.txt"
+# With many rules hardly any balance is right to the penny on either side. So the wrong money that each side puts right is shown as well: 100 is all of it, 0 is none, less than 0 is worse than the start.
+echo; echo "Wrong money put right on new months, in percent"; printf '%-6s %-8s %-8s %-11s %-10s %-10s\n' rules company plain plain-code tacit-one tacit-many
+for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do
+  get() { sed -n 's/^Wrong money put right on new months: \(-\{0,1\}[0-9]*\)%.*/\1/p' "$OUT/n$n-d$d-$1.txt" 2>/dev/null | tail -1; }
+  printf '%-6s %-8s %-8s %-11s %-10s %-10s\n' "$n" "$d" "$(get plain || true)" "$(get plain-code || true)" "$(get tacit-one || true)" "$(get tacit-many || true)"
+done; done | sed 's/  *$//' | tee "$OUT/money.txt"
 echo; echo "\"none\" means that side did not finish: see its file in $OUT. To send it back:  git add $OUT && git commit -m \"Rehearsal for bet 3\" && git push"

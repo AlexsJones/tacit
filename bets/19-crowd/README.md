@@ -17,6 +17,6 @@ No model, no pass mark, two seconds (`rig crowd 6`, six companies of each size, 
 **What follows for bet 3, which is Alex's to decide.** As it is written, its companies with 40 rules will most likely end near nothing on both sides, whatever Tacit is worth. Three ways out, none of them chosen here:
 1. Keep it as it is, and expect the result to come from the companies with 20 rules.
 2. Make the work larger without tangling it more: more rules that each touch few balances, as in real books. Then 40 rules are 40 things to find, and a balance has two or three behind it.
-3. Keep the companies, and report beside the balances how much of the wrong money each side puts right.
+3. Keep the companies, and report beside the balances how much of the wrong money each side puts right. The rehearsal (`17-rehearsal`) now prints this number, as a report only.
 
 **What it does not show:** anything about a model or a swarm. It counts rules that change a balance when they are alone, on the 37 used-up rules.
