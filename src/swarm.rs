@@ -3,7 +3,7 @@
 use super::*;
 use std::{collections::BTreeMap, fs, io::Write, path::PathBuf, sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Mutex}, time::Instant};
 
-pub const CALLS: [&str; 24] = ["still_missing", "conditions", "where_it_happened", "measure_each", "clues", "behind", "simplest", "plain", "runs_left", "helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
+pub const CALLS: [&str; 25] = ["amounts_seen", "still_missing", "conditions", "where_it_happened", "measure_each", "clues", "behind", "simplest", "plain", "runs_left", "helping", "solved", "cash", "fill", "text", "ask", "measure", "runs", "prove", "wrong", "fine", "aside", "after", "each_line", "program"];
 pub struct Said { pub text: String, pub tokens: u64, pub seconds: f64 }
 /// Who asks, and the conversation so far.
 pub type Asker = Box<dyn Fn(&str, &Value) -> Res<Said> + Send + Sync>;
@@ -166,6 +166,24 @@ impl World {
     /// The different amounts in a list of lines, one line for each, whatever their conditions are.
     fn amounts(&self, lines: &[String]) -> Vec<String> { let mut had: Vec<(String, String)> = vec![]; let mut out = vec![]; for l in lines { if let Ok(a) = action(l) { if !had.contains(&a) { let name = same_line(l).split_whitespace().nth(1).unwrap_or("x").to_string(); out.push(format!("rule {name} at {}: {}", a.0, a.1)); had.push(a) } } } out }
     /// Amounts that are still missing somewhere with the held lines in place: the ones that happen in the most places first.
+    /// The amounts that single balances show, each with the number of balances. Where one rule alone is behind a wrong balance, the pennies left over are that rule's amount: a flat sum, or a share of one of the bases in steps of 0.25%. An amount is named when it is the whole leftover in 3 balances or more. It is left out when another one explains every balance it explains. Most balances first. Nothing is guessed, and no model is asked. A place is where an amount can go (`at invoice: left`), and a base is what it can be a share of (`full`).
+    pub fn amounts_seen(&self, held: &[String], places: &[String], bases: &[String], n: usize) -> Res<Vec<(String, usize)>> {
+        let left = minus(&self.off(), &self.sum(held)); const SEEN: usize = 3; let pounds = |d: i64| { let d = d.abs(); if d % 100 == 0 { format!("{}", d / 100) } else { format!("{}.{:02}", d / 100, d % 100) } }; let mut lines: Vec<String> = vec![];
+        let places: Vec<(String, String)> = places.iter().filter_map(|p| { let p = p.trim().strip_prefix("at ").unwrap_or(p.trim()); p.split_once(':').map(|(a, b)| (a.trim().to_string(), b.trim().to_string())) }).filter(|p| !p.0.is_empty() && !p.1.is_empty()).collect(); if places.is_empty() { return Err("`amounts_seen` needs places where an amount can go, such as `at invoice: left`".into()) }
+        // flat sums. The same sum twice in one balance says that it belongs where a balance has several places.
+        let several: Vec<bool> = places.iter().map(|(at, what)| { let probe = format!("rule p at {at}: {what} += 1"); self.seen_rows(&format!("* {probe}"), || everywhere(&self.goal, &probe)).is_ok_and(|r| r.iter().any(|v| v.len() > 1)) }).collect();
+        let mut flat: BTreeMap<i64, usize> = BTreeMap::new(); for d in left.iter().filter(|d| **d != 0) { *flat.entry(*d).or_default() += 1 }
+        for (d, k) in &flat { if *k >= SEEN { let twice = flat.get(&(2 * d)).is_some_and(|x| *x >= 2); let (at, what) = places.iter().zip(&several).find(|x| *x.1 == twice).map_or(&places[0], |x| x.0); lines.push(format!("at {at}: {what} {} {}", if *d > 0 { "+=" } else { "-=" }, pounds(*d))) } }
+        // shares of a base. What the base is in each place comes from the program itself, as an amount of 100% of it.
+        let mut shares: Vec<(usize, String)> = vec![]; for (at, what) in &places { for b in bases { let b = b.trim(); if b.is_empty() { continue } let of = if b.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') { b.to_string() } else { format!("({b})") }; let probe = format!("rule p at {at}: {what} += 100% of {of}"); let Ok(rows) = self.seen_rows(&format!("* {probe}"), || everywhere(&self.goal, &probe)) else { continue };
+            let mut tally: BTreeMap<i64, Vec<usize>> = BTreeMap::new(); for (k, v) in rows.iter().enumerate() { let d = left[k]; if d == 0 { continue } for r in v.iter().filter(|r| r.2 != 0) { let q = (d as f64 * 10000.0 / r.2 as f64 / 25.0).round() as i64 * 25; if q == 0 || q.abs() > 10000 || (r.2 as f64 * q as f64 / 10000.0 - d as f64).abs() > 1.0 { continue } let t = tally.entry(q).or_default(); if t.last() != Some(&k) { t.push(k) } } }
+            for (q, ks) in tally { if ks.len() >= SEEN { let h = q.abs(); let pc = if h % 100 == 0 { format!("{}", h / 100) } else { format!("{}", h as f64 / 100.0) }; shares.push((ks.len(), format!("at {at}: {what} {} {pc}% of {of}", if q > 0 { "+=" } else { "-=" }))) } } } }
+        shares.sort_by(|a, b| b.0.cmp(&a.0)); lines.extend(shares.into_iter().take(4 * n.max(10)).map(|x| x.1));
+        // To the penny, by the program: in which balances is this amount the whole leftover?
+        let mut seen: Vec<(String, Vec<usize>)> = vec![]; for l in lines { let line = format!("rule x {l}"); let Ok(rows) = self.seen_rows(&format!("* {line}"), || everywhere(&self.goal, &line)) else { continue }; let ks: Vec<usize> = rows.iter().enumerate().filter(|(k, v)| left[*k] != 0 && v.iter().any(|r| r.2 == left[*k])).map(|x| x.0).collect(); if ks.len() >= SEEN { seen.push((l, ks)) } }
+        seen.sort_by(|a, b| b.1.len().cmp(&a.1.len())); let mut out: Vec<(String, Vec<usize>)> = vec![]; for (l, ks) in seen { if !out.iter().any(|o| ks.iter().all(|k| o.1.contains(k))) { out.push((l, ks)) } }
+        Ok(out.into_iter().take(n).enumerate().map(|(i, (l, ks))| (format!("rule a{} {l}", i + 1), ks.len())).collect())
+    }
     fn still_missing(&self, held: &[String], lines: &[String]) -> Vec<String> {
         let Ok(all) = self.together(held, lines) else { return vec![] }; let mut v: Vec<(usize, String)> = all.iter().filter_map(|(l, m)| { let n = m.iter().filter(|x| x.yes && !x.hit).count(); (n >= 4).then_some((n, l.clone())) }).collect(); v.sort_by_key(|x| std::cmp::Reverse(x.0)); v.into_iter().map(|x| as_try(&x.1)).collect()
     }
@@ -390,6 +408,8 @@ pub fn call(r: &mut Run, f: &str, v: Vec<V>) -> Res<V> {
         // One line, or a list of them: then all the amounts are read together, and it gives up to N for each.
         "conditions" => { let h = lines_of(at(0)?); let l = w.amounts(&lines_of(at(1)?)); let f = facts_in(at(2)?); w.note(json!({"event": "facts", "n": f.len()})); let n = num(3)?; let got = if l.len() == 1 { w.conditions(&h, &l[0], &f, n).unwrap_or_default() } else { w.conditions_together(&h, &l, &f, n)? }; w.note(json!({"event": "conditions", "lines": l, "got": got})); list(got) }
         "still_missing" => { let (h, l) = (lines_of(at(0)?), lines_of(at(1)?)); list(w.still_missing(&h, &l)) }
+        // amounts_seen(HELD, PLACES, BASES, N): the amounts that single balances show, as lines with no condition. A place is where an amount can go, such as `at invoice: left`. A base is what it can be a share of, such as `full`.
+        "amounts_seen" => { let (h, p, b) = (lines_of(at(0)?), facts_in(at(1)?), facts_in(at(2)?)); let got = w.amounts_seen(&h, &p, &b, num(3)?)?; w.note(json!({"event": "amounts seen", "held": h.len(), "places": p, "bases": b, "lines": got.iter().map(|x| json!([x.0, x.1])).collect::<Vec<_>>()})); list(got.into_iter().map(|x| x.0).collect()) }
         "measure_each" => { let (h, l, s) = (lines_of(at(0)?), lines_of(at(1)?), at(2)?.show()); w.measure_each(r.me.as_mut().unwrap(), &h, &l, &s)? }
         "runs" => { let l = block(&at(0)?.show()).unwrap_or_default(); let h: Vec<&str> = l.iter().map(|s| s.as_str()).collect(); let e = if l.is_empty() { Some("There is no code block with rules in your answer.".to_string()) } else { w.balances(&h).err() }; record(vec![("lines", list(l)), ("done", V::Bool(e.is_none())), ("says", V::Text(e.unwrap_or_default()))]) }
         "prove" => { let p = w.prove(&lines_of(at(0)?))?; w.proven.lock().unwrap().extend(p.iter().cloned()); *w.last.lock().unwrap() = p.clone(); list(p) } "helping" => { let h = match v.get(1) { Some(h) => lines_of(h), None => vec![] }; list(w.helping(&lines_of(at(0)?), &h)) } "program" => { let h = texts(at(0)?); V::Text(join(&w.goal, &h.iter().map(|s| s.as_str()).collect::<Vec<_>>())?) }
@@ -605,6 +625,15 @@ mod tests {
         assert!(w.conditions(&[], "rule x at row: w += 6", &f(&["n"]), 2).unwrap().is_empty()); assert_eq!(action("rule x at row: when n > 3 and kind == 2 w += 3% of n").unwrap(), ("row".to_string(), "w += 3% of n".to_string())); assert_eq!(facts_in(&V::List(vec![V::Text("a\nb".into()), V::List(vec![V::Text("so\n```\nb\nc\n```".into())])])), ["a", "b", "c"]);
     }
     /// Kind 2 gets 5, and everything from 100 on gets 3% as well. So 5 is hardly ever missing alone, and the two have to be read together.
+    /// Where one rule alone is behind a balance, Tacit names its amount from the pennies: first the share that every balance has, and with that held, the flat sum that is left in a third of them.
+    #[test] fn amounts_are_seen_in_the_pennies() {
+        let rows: Vec<(String, String, String)> = (1..=60).map(|k| { let n = 90 + k * 10; let kind = k % 3 + 1; let up = n * 3 + if kind == 2 { 500 } else { 0 }; (format!("P{k}"), format!("{n},{kind}"), format!("{}.{:02}", n + up / 100, up % 100)) }).collect(); let all: Vec<_> = rows.iter().map(|r| (r.0.as_str(), r.1.as_str(), r.2.as_str())).collect(); let (w, d) = books(Box::new(|_, _| Err("no".into())), &all);
+        let (places, bases) = (vec!["at row: w".to_string()], vec!["n".to_string(), "kind".to_string()]);
+        assert_eq!(w.amounts_seen(&[], &places, &bases, 10).unwrap(), vec![("rule a1 at row: w += 3% of n".to_string(), 80)], "the test books hold every row in two months");
+        assert_eq!(w.amounts_seen(&["rule share at row: w += 3% of n".to_string()], &places, &bases, 10).unwrap(), vec![("rule a1 at row: w += 5".to_string(), 40)]);
+        assert!(w.amounts_seen(&[], &[], &bases, 10).is_err());
+        let l = run(w.clone(), "let seen = amounts_seen([], [\"at row: w\"], [\"n\"], 10)\ngive prove(conditions([], seen, [\"n\", \"kind\"], 3))").unwrap(); assert_eq!(l.len(), 1, "{l:?}"); drop(d);
+    }
     #[test] fn tangled_amounts_are_read_together() {
         let rows: Vec<(String, String, String)> = (1..=60).map(|k| { let n = 90 + k * 10; let kind = k % 3 + 1; let up = n * 3 + if kind == 2 { 500 } else { 0 }; (format!("P{k}"), format!("{n},{kind}"), format!("{}.{:02}", n + up / 100, up % 100)) }).collect(); let all: Vec<_> = rows.iter().map(|r| (r.0.as_str(), r.1.as_str(), r.2.as_str())).collect(); let (w, d) = books(Box::new(|_, _| Err("no".into())), &all);
         let five = "try five at row: w += 5"; assert!(w.marks(&[], five).unwrap().iter().all(|m| !m.yes)); let both = w.together(&[], &[five.into(), "try share at row: w += 3% of n".into()]).unwrap(); let n = |i: usize| both[i].1.iter().filter(|m| m.yes).count(); assert!(n(0) >= 15 && n(1) >= 50, "{} {}", n(0), n(1)); let twice = w.together(&[], &[five.into(), "try five_again at row: w += 5.00".into(), "try share at row: w += 3% of n".into()]).unwrap(); let n = |i: usize| twice[i].1.iter().filter(|m| m.yes).count(); assert!(n(0) >= 15 && n(1) == 0 && n(2) >= 50, "the same amount written twice: {} {} {}", n(0), n(1), n(2)); drop(d);
