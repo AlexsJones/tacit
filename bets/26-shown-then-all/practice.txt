@@ -1,0 +1,23 @@
+PRACTICE, not counted: three companies (DRAW=9), 20 rules for 3 of 12 customers, a list of 16 right and 176 wrong amounts
+== shown
+20 rules at once, 319 facts
+   company 2, proven lines only: 7 of 20 whole, 18 lines held, 3 of them with a wrong amount, 49 of 120 right on new months (27 at the start), 6 rounds, 370 s
+   company 3, proven lines only: 8 of 20 whole, 24 lines held, 11 of them with a wrong amount, 53 of 120 right on new months (33 at the start), 7 rounds, 445 s
+   company 1, proven lines only: 11 of 20 whole, 26 lines held, 7 of them with a wrong amount, 75 of 120 right on new months (38 at the start), 8 rounds, 459 s
+NAMING: on average 11.0 of the 20 rules have their amount among 17.3 named
+20 rules, proven lines only: 8.7 whole on average, 177 of 360 balances right, 98 at the start
+== all
+20 rules at once, 319 facts
+   company 1, proven lines only: 5 of 20 whole, 16 lines held, 3 of them with a wrong amount, 62 of 120 right on new months (38 at the start), 4 rounds, 484 s
+   company 3, proven lines only: 10 of 20 whole, 17 lines held, 3 of them with a wrong amount, 61 of 120 right on new months (33 at the start), 5 rounds, 486 s
+   company 2, proven lines only: 4 of 20 whole, 19 lines held, 5 of them with a wrong amount, 37 of 120 right on new months (27 at the start), 8 rounds, 635 s
+NAMING: on average 9.3 of the 20 rules have their amount among 15.7 named
+20 rules, proven lines only: 6.3 whole on average, 160 of 360 balances right, 98 at the start
+== both: what shows first, then everything
+20 rules at once, 319 facts
+   company 1, proven lines only: 9 of 20 whole, 23 lines held, 4 of them with a wrong amount, 78 of 120 right on new months (38 at the start), 5 rounds, 691 s
+   company 2, proven lines only: 7 of 20 whole, 21 lines held, 6 of them with a wrong amount, 56 of 120 right on new months (27 at the start), 5 rounds, 765 s
+   company 3, proven lines only: 9 of 20 whole, 24 lines held, 7 of them with a wrong amount, 57 of 120 right on new months (33 at the start), 5 rounds, 767 s
+NAMING: on average 11.0 of the 20 rules have their amount among 17.3 named
+20 rules, proven lines only: 8.3 whole on average, 191 of 360 balances right, 98 at the start
+Fri 18 Dec 09:18:54 GMT 2026

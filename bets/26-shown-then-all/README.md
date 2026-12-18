@@ -11,3 +11,12 @@
 **If it passes,** the program `seen` reads twice, and its page tells the truth again. **If it fails,** the program stays as it is, and the page is changed to say that sums and plain shares are not taken from workers.
 
 **What a pass would not show:** how it goes with a real swarm's list. The rehearsal on the GLM rig records what its workers name, and those lists can be read here each way, with no model.
+
+## Practice (not counted, `practice.txt`): three companies, `DRAW=9`
+| | Whole rules, of 60 | Balances right on new months, of 360 (98 at the start) |
+|---|---|---|
+| Only what shows | 26 | 177 |
+| All together | 19 | 160 |
+| Reading twice | 25 | 191 |
+
+Nothing was changed after practice. Reading twice takes about twice as long: 12 minutes for a company here, where the others took 8.
