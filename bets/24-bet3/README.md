@@ -54,6 +54,6 @@ Tacit's own reading takes under two minutes for a company, so time on the rig go
 
 With 40 rules, if there is room for it on the server (6 swarms, at most 216 questions):
 
-    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 EFFORT=... SPARSE=3 SIZES=40 DRAWS="23 24" SIDES="plain code seen" OUT=bets/17-rehearsal/out-2 ./bets/17-rehearsal/run.sh
+    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 EFFORT=... SPARSE=3 SIZES=40 DRAWS="23 24" SIDES="plain code seen" OUT=bets/17-rehearsal/out-2-40 ./bets/17-rehearsal/run.sh
 
 **Bet 3 runs at the effort that the rehearsal ran at:** `EFFORT=...` before the command at the top. The script now checks first that it runs from a commit. Until 18 December that check took its own folder of results for a change that is not committed, and the script would not have started.
