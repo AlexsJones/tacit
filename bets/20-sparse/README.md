@@ -35,3 +35,9 @@ Three companies of each size, right amounts given, no model, about 10 minutes, $
 - No line with a wrong amount was held in any of the six companies.
 
 **What it does not show:** a swarm, a model, or Tacit against no Tacit. The amounts were given. A worker would have to think of the customer by itself, and no worker has been asked.
+
+## A second look, set down before it was run: is it the number of examples?
+At 37 rules the mark was missed, and the guess was that a rule for 3 customers has too few examples in 60 past months. **One change:** a second switch, off unless asked for (`CUSTOMERS=12`), puts all 12 customers into every month's books where 6 were. A rule then has twice the examples, and the tangle is the same (3.1 rules behind a wrong balance).
+- Three companies with 37 rules (`SPARSE=3 CUSTOMERS=12 TOGETHER=yes DRAW=91 rig many 37 3`), right amounts given, no model.
+- **The same mark: at least 12 rules whole on average and at least a quarter of the balances right on new months**, in the better of the two ways.
+- Limit: 30 minutes.

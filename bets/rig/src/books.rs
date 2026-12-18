@@ -21,13 +21,15 @@ pub fn share(p: i64, x: i64) -> i64 { div(p * x, 10_000) }
 pub struct Invoice { pub n: String, pub who: usize, pub day: i64, pub kind: i64, pub cur: &'static str, pub amount: i64, pub paid: Vec<(i64, i64)> }
 pub struct Book { pub start: i64, pub end: i64, pub people: Vec<&'static str>, pub invoices: Vec<Invoice>, /** day, currency, ten-thousandths of a pound */ pub rates: Vec<(i64, &'static str, i64)> }
 pub const PEOPLE: [&str; 12] = ["Ash & Co", "Birch Ltd", "Cedar Foods", "Dunmore Travel", "Elm Bakery", "Fox & Finch", "Gable Homes", "Hollis Print", "Ivory Coast Tea", "Juniper & Sons", "Kestrel Cycles", "Larch Optics"];
+/// How many of the 12 customers are in one month's books: 6, unless CUSTOMERS in the environment says more. With 12 every customer is there every month, so a rule has twice the examples. No counted test has used it.
+pub fn customers() -> usize { std::env::var("CUSTOMERS").ok().and_then(|x| x.parse().ok()).map_or(6, |n: usize| n.clamp(6, PEOPLE.len())) }
 pub fn make(seed: u64) -> Book {
     let mut r = Rng(seed.wrapping_mul(7919) + 13); let (y, m) = (r.to(2024, 2026), r.to(1, 12)); let start = date(y, m, 1); let end = start + long(y, m) - 1;
-    let mut people: Vec<&'static str> = vec![]; while people.len() < 6 { let p = *r.one(&PEOPLE); if !people.contains(&p) { people.push(p) } } people.sort();
+    let n = customers(); let mut people: Vec<&'static str> = vec![]; while people.len() < n { let p = *r.one(&PEOPLE); if !people.contains(&p) { people.push(p) } } people.sort();
     let mut rates = vec![]; let (mut eur, mut usd) = (r.to(8300, 8700), r.to(6800, 7900));
     let mut d = civil(start - 260); while date(d.0, d.1, 1) <= end { for i in 0..4 { eur = (eur + r.to(-230, 230)).clamp(7900, 9100); usd = (usd + r.to(-230, 230)).clamp(6300, 8200); rates.push((date(d.0, d.1, 1) + 7 * i, "EUR", eur)); rates.push((date(d.0, d.1, 1) + 7 * i, "USD", usd)) } d = if d.1 == 12 { (d.0 + 1, 1, 1) } else { (d.0, d.1 + 1, 1) } }
     let mut invoices: Vec<Invoice> = vec![]; let mut num = r.to(1000, 7000); let quiet = r.to(0, 5) as usize;
-    for who in 0..6 {
+    for who in 0..n {
         // Some customers buy often, some have been quiet for a while, and one may have nothing but old invoices.
         for _ in 0..r.to(1, 7) {
             let day = if who == quiet { end - r.to(80, 230) } else { match r.to(1, 12) { 1..=5 => r.to(start, end), 6 => start + r.to(0, 3), 7 => end - r.to(0, 1), 8 | 9 => end - r.to(30, 100), 10 => end - r.to(85, 230), 11 => { let (y, m, _) = civil(end - r.to(0, 200)); date(y, m, *r.one(&[1, 1, 13, 15, 16])) } _ => end + r.to(1, 10) } };
