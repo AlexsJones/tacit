@@ -54,3 +54,31 @@ Practice had shown 26 more of 360. It did not hold on new companies.
 I expect this to fall short of the mark, because the look shows little left to gain. It is run anyway, so that the question is closed by a measurement. If it fails, this bet has failed twice and stops, and asking once stays as it is.
 
 **Practice for the second try, not counted** (the three companies of `DRAW=91`): asking the second way afterwards gets 160 of 360 balances right and 6.7 whole rules. Asking once: 152 and 5.0. Asking both ways at once: 178 and 8.0. Frozen as built (rig switch `TWICE=after`; the core is not changed).
+
+## FAILED at the second try (commit 63772c2, `result-2.txt`): 4 more balances where 36 were needed
+| Six new companies (`DRAW=14`), nobody gives the amounts, no model | Whole rules of 20 | Balances right on new months, of 720: proven / with helping lines |
+|---|---|---|
+| At the start | | 168 (23%) |
+| Asking once | 7.2 | 325 (45%) / 318 |
+| Asking the second way afterwards | 7.2 | **329 (46%)** / 325 |
+
+By company, once and then afterwards: 38 and 38, 49 and 54, 53 and 53, 61 and 60, 78 and 78, 46 and 46. About 16 minutes, $0.
+
+**This bet has failed twice and stops.**
+
+**What it means**
+- **Trying an unsure sum in each place is not worth it.** On new companies it adds 1 balance of 720 when both ways are asked at once, and 4 when the second is asked afterwards.
+- **Asking once stays as it is.** With counting in the core it already finds most flat sums on invoices, because the pennies usually show the place somewhere.
+- The practice companies misled me twice here (26 more of 360, then 8 more). Three companies are too few to set a mark by.
+
+**What stays in the code:** `amounts_seen` puts an unsure sum in the first place it is given. With the customer first, as every program has it, that is exactly what it did before (the check in `result-1.txt` shows the same numbers). The rig switches `TWICE=yes` and `TWICE=after` stay off.
+
+**Where Tacit stands with no model**, asking once, proven lines only, on three separate sets of six new companies with 20 rules, each for 3 of 12 customers:
+
+| | At the start | With Tacit, nobody gives the amounts |
+|---|---|---|
+| `DRAW=12` | 174 of 720 (24%) | 303 (42%) |
+| `DRAW=13` | 186 (26%) | 338 (47%) |
+| `DRAW=14` | 168 (23%) | 325 (45%) |
+
+With the right amounts given it is 434 of 720 (60%) on `DRAW=12`. So what a swarm of workers can add is the amounts Tacit cannot see, and the facts for conditions it cannot find.
