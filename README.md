@@ -9,10 +9,12 @@ Tacit is the first CIEL: a collective intelligence evolution language. Agents wr
 
 **Now: does a swarm run by a Tacit program get better outcomes than the same swarm without Tacit?** The goal has five bets. What runs on a large model server, in this order:
 
-    # 1. the rehearsal, which does not count: one company, two swarms
-    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 SPARSE=3 SIZES=20 DRAWS=21 SIDES="code seen" AT_ONCE=2 ./bets/17-rehearsal/run.sh
-    # 2. bet 3, which counts. Only after the rehearsal was read
-    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 SPARSE=3 ./bets/24-bet3/run.sh
+    # 1. the second rehearsal, which does not count. First a look of about 15 minutes at which effort lets a worker
+    #    finish its answer, then two new companies at that effort. (In the first rehearsal, on 18 December, most answers
+    #    on every side used all their tokens and said nothing: bets/17-rehearsal/README.md)
+    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 ./bets/17-rehearsal/second.sh
+    # 2. bet 3, which counts. Only after the rehearsal was read, and at the effort that it ran at
+    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 SPARSE=3 EFFORT=... ./bets/24-bet3/run.sh
     # 3. bet 4, which counts: the main agent improves the program. Only after bet 3
     BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 SPARSE=3 ./bets/27-bet4/run.sh
 

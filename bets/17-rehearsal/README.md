@@ -85,3 +85,13 @@ It ran from an older commit, so with the program before "reading twice". GLM-5.3
 - In company 21 no worker answered about amounts, and the two programs differ by 5 the other way.
 - More readings at the end change nothing.
 - The other look: with the facts that the rig's workers named given from the start, Tacit's own reading gets 55 and 62. With none of them it gets 43 and 40. More facts are not always better (63 with two answers, 55 with six, 62 with all twelve in company 22).
+
+## The second rehearsal: one command (`second.sh`)
+    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 ./bets/17-rehearsal/second.sh
+
+1. **The look at effort** ([`bets/28-effort-look`](../28-effort-look/README.md)): 12 questions, about 15 minutes. It names the highest effort at which every answer on both sides says something with at most half of the tokens.
+2. **The rehearsal** at that effort, on two new companies (23 and 24), 20 hidden rules, each for 3 of 12 customers: with Tacit, without Tacit in one turn, without Tacit with code. Results go to `out-2`, with `what-ran.txt` (the commit and how the model was asked).
+
+If no effort is usable, nothing more is started. `EFFORT=low` (or another) leaves the look out and runs the rehearsal at that effort. `ONLY=look` stops after the look.
+
+**Why the time limit and the token limit are one wall.** In the first rehearsal a worker's answer came at about 110 tokens a second. So 64,000 tokens take about 580 seconds, and the rig's server ends an answer at 600. An answer that thinks to the end is lost either way, and asking again cannot help. Only a shorter answer can.

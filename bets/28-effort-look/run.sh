@@ -14,5 +14,7 @@ cd "$(dirname "$0")/../.."; B=bets/28-effort-look
 [ -f bets/17-rehearsal/out-sparse3/n20-d21-tacit-seen/log.jsonl ] || { echo "the rehearsal of 18 December is not here: git pull first"; exit 1; }
 if [ -z "${ASK:-}" ]; then : "${BASE_URL:?say where the model server is, e.g. BASE_URL=http://localhost:8000/v1}" "${MODEL:?say which model, e.g. MODEL=zai-org/GLM-5.3}"; fi
 echo "building"; cargo build --release --quiet; (cd bets/rig && cargo build --release --quiet)
+# One question first: a wrong address shows in two minutes, not after hours of trying again.
+[ -n "${ASK:-}" ] || RETRY_MINUTES=2 bets/rig/target/release/rig race-doctor || { echo "The server has to give such an answer first. Nothing was started."; exit 1; }
 O="${LOOK_OUT:-$B/out}"; mkdir -p "$O"; bets/rig/target/release/rig effort-look 17-rehearsal/out-sparse3 "${O#bets/}" | tee "$O/result.txt"
 echo; echo "To send it back:  git add $O && git commit -m \"A look at effort\" && git push"

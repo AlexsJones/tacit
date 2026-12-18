@@ -48,8 +48,12 @@ Tacit's own reading takes under two minutes for a company, so time on the rig go
 - If both sides get nearly nothing with 40 rules, those five companies add no difference either way. Then the pass mark can only be met if Tacit is ahead in all five companies with 20 rules: with five pairs that count, one lost pair puts p at 0.06 or above. The mark stays as the goal has it. This is only what it asks for.
 - With rules for all customers and 20 rules, Tacit alone gets 4 to 6 of 120. That is the reason for the switch.
 
-**The rehearsal on a server with a ceiling, in the order that matters** (each is 6 swarms and at most 216 questions; a command run again skips what is done):
+**The rehearsal comes first.** The first one ran on 18 December 2026 with 20 rules: on every side most answers used all their tokens and said nothing, so it showed little ([`bets/17-rehearsal/README.md`](../17-rehearsal/README.md)). The second one finds an effort at which workers answer, and then runs two new companies with 20 rules:
 
-    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 SPARSE=3 SIZES=20 SIDES="plain code seen" ./bets/17-rehearsal/run.sh
-    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 SPARSE=3 SIZES=40 SIDES="plain code seen" ./bets/17-rehearsal/run.sh
-    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 SIZES=20 SIDES="plain code seen" ./bets/17-rehearsal/run.sh
+    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 ./bets/17-rehearsal/second.sh
+
+With 40 rules, if there is room for it on the server (6 swarms, at most 216 questions):
+
+    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 EFFORT=... SPARSE=3 SIZES=40 DRAWS="23 24" SIDES="plain code seen" OUT=bets/17-rehearsal/out-2 ./bets/17-rehearsal/run.sh
+
+**Bet 3 runs at the effort that the rehearsal ran at:** `EFFORT=...` before the command at the top. The script now checks first that it runs from a commit. Until 18 December that check took its own folder of results for a change that is not committed, and the script would not have started.
