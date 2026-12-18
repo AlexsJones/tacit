@@ -1,0 +1,6 @@
+rule bank_charge at invoice: left -= 3.25 * count(payments)
+rule kind10_discount at invoice: when kind == 10 left -= 5% of full
+rule small_foreign_fee at invoice: when full < 100 and currency != "GBP" left += 10
+rule statement_credit at invoice: when day(date) in [1, 15] left += 8
+rule kind50_fee at customer: when count(mine where mine.kind == 50) >= 2 balance -= 20
+rule pair_fee at customer: when count(mine) == 2 and first(mine.kind) == last(mine.kind) and first(mine.kind) != 50 balance -= 20

@@ -1,0 +1,6 @@
+rule late_fee at customer: when sum(mine.paid) == 0 and month_end - min(mine.date) > 60 balance += 3% of balance
+rule february_discount at customer: when any(month(mine.date) == 2) balance -= 2% of balance
+rule bank_charges at invoice: left += sum(payments.amount where payments.amount < 2.00)
+rule month_end_fee at invoice: when date == last_of_month(date) left += 0.75% of full
+rule two_unpaid_credit at customer: when count(mine where mine.left > 0) == 2 balance -= 25.00
+rule small_payment_charges at invoice: left += sum(payments.amount where payments.amount >= 2.00 and payments.amount < 10.00)

@@ -1,0 +1,5 @@
+rule late_fee at customer: when sum(mine.paid) == 0 and any(month_end - mine.date > 62)  balance += 3% of balance
+rule february_discount at customer: when any(month(mine.date) == 2)  balance -= 2% of balance
+rule credit at customer: when count(mine where mine.left > 0) == 2  balance -= 25.00
+rule month_end_surcharge at invoice: when date == last_of_month(date)  left += 0.75% of full
+rule bank_charges at invoice: left += sum(payments.amount where payments.amount < 10)
