@@ -535,13 +535,17 @@ impl Job {
     }
     /// The main agent writes a program for the goal, and may put it right twice if it does not run. Then the program runs, and sends out the workers. What comes back is what the proof let through, also if the program breaks down on the way.
     pub fn lead(&self, brief: &str, main: &Asker, workers: Asker) -> Res<Vec<String>> {
+        let d = self.write(brief, main)?; let mut x = self.world(&d, workers, "run")?; x.strict = true; let x = Arc::new(x); let p = fs::read_to_string(d.join("program.tacit")).map_err(|e| e.to_string())?;
+        match run(x.clone(), &p) { Ok(v) => Ok(v), Err(e) if x.broken.lock().unwrap().is_some() => Err(e), Err(e) => { x.note(json!({"event": "broke down", "error": e})); Ok(x.last.lock().unwrap().clone()) } }
+    }
+    /// The first half of `lead`, alone: the main agent writes a program and its texts, and may put them right twice if they do not run with workers that only pretend. No worker is asked. It gives the folder they are in.
+    pub fn write(&self, brief: &str, main: &Asker) -> Res<PathBuf> {
         let w = Arc::new(self.world(&self.texts, Box::new(|_, _| Err("nobody".into())), "main")?); let mut r = blank(HashMap::from([("runs".to_string(), V::Num(self.runs as i128 * ONE))]), Me { world: w.clone(), who: "main".into(), forks: 0, talk: vec![], tried: vec![] }); let q = fill(&mut r, brief)?; let mut talk = vec![json!({"role": "user", "content": q})]; let mut dir = None; let mut why = String::new();
         for n in 1..=3 {
             let a = main("main", &json!(talk))?; w.note(json!({"event": "ask", "who": "main", "n": talk.len(), "asked": talk.last().unwrap()["content"], "said": a.text, "tokens": a.tokens, "seconds": a.seconds})); talk.push(json!({"role": "assistant", "content": a.text}));
             match self.check(&a.text, n) { Ok(d) => { w.note(json!({"event": "checked", "n": n, "ok": true})); dir = Some(d); break } Err(e) => { w.note(json!({"event": "checked", "n": n, "ok": false, "error": e})); talk.push(json!({"role": "user", "content": format!("It was tried out with workers that only pretend, and it does not run yet.\n{e}\n\nPut it right, and give all the files again.")})); why = e } }
         }
-        let d = dir.ok_or(format!("the main agent wrote no program that runs. The last error: {why}"))?; let mut x = self.world(&d, workers, "run")?; x.strict = true; let x = Arc::new(x); let p = fs::read_to_string(d.join("program.tacit")).map_err(|e| e.to_string())?;
-        match run(x.clone(), &p) { Ok(v) => Ok(v), Err(e) if x.broken.lock().unwrap().is_some() => Err(e), Err(e) => { x.note(json!({"event": "broke down", "error": e})); Ok(x.last.lock().unwrap().clone()) } }
+        dir.ok_or(format!("the main agent wrote no program that runs. The last error: {why}"))
     }
 }
 #[cfg(test)]
@@ -621,6 +625,11 @@ mod tests {
         // Ten questions are in the program and six are allowed. What was proven by then comes back.
         assert_eq!(j.lead("You have {{runs}} runs. {{plain(\"GIVEN.md\")}}", &main, workers).unwrap(), [X, Y]); assert_eq!((n.load(SeqCst), asked.load(SeqCst)), (3, 6)); let l = fs::read_to_string(d.join("lead/run/log.jsonl")).unwrap(); assert!(l.contains("Find one. 6 left.") && l.contains("Find one. 4 left."));
         assert!(fs::read_to_string(d.join("lead/main/log.jsonl")).unwrap().contains("\"ok\":true"));
+    }
+    /// Bet 4: the main agent only writes. Its program is tried out with workers that pretend, and no worker is asked.
+    #[test] fn a_main_agent_can_write_a_program_that_is_not_run_yet() {
+        let (j, d) = job(6); let main: Asker = Box::new(|_, _| Ok(Said { text: GOOD.into(), tokens: 1, seconds: 0.0 })); let at = j.write("You have {{runs}} runs.", &main).unwrap();
+        assert_eq!(at, d.join("lead/program-1")); assert!(fs::read_to_string(at.join("program.tacit")).unwrap().contains("give held")); assert!(at.join("find.md").exists() && at.join("GIVEN.md").exists()); assert!(!d.join("lead/run").exists());
     }
     #[test] fn a_program_that_breaks_down_keeps_what_was_proven() {
         let (j, _) = job(9); let p = GOOD.replace("repeat 5 {", "repeat 1 {").replace("give held", "give nobody"); let main: Asker = Box::new(move |_, _| Ok(Said { text: p.clone(), tokens: 0, seconds: 0.0 })); let e = j.lead("go", &main, Box::new(|_, _| say(X))); assert!(e.unwrap_err().contains("wrote no program that runs"));

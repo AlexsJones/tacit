@@ -150,6 +150,8 @@ fn main() {
             let need = |k: &str| o(k).map(|s| s.to_string()).unwrap_or_else(|| die(&format!("--{k} is missing"))); let file = |p: &str| std::fs::read_to_string(p).unwrap_or_else(|e| die(&format!("{p}: {e}"))); let out = PathBuf::from(need("out")); std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string()));
             let runs: usize = need("runs").parse().unwrap_or_else(|_| die("--runs needs a number")); let keep = |f: &str, c: String, most: usize| { let f = out.join(f); rules::swarm::kept(&f, rules::swarm::limited(asker(c), most, rules::swarm::answers(&f))).unwrap_or_else(|e| die(&e)) };
             let go = || rules::swarm::Job { goal: file(&need("goal")), show: file(&need("show")), past: rules::past(Path::new(&need("past")))?, texts: PathBuf::from(need("texts")), out: out.clone(), runs, seconds: o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0 }.lead(&file(f), &keep("answers-main.jsonl", need("ask"), 3), keep("answers.jsonl", need("ask"), runs));
+            // --write yes: the main agent only writes. Its program is tried out with workers that pretend, no worker is asked, and the folder with the program is printed.
+            if o("write").is_some() { match (|| rules::swarm::Job { goal: file(&need("goal")), show: file(&need("show")), past: rules::past(Path::new(&need("past")))?, texts: PathBuf::from(need("texts")), out: out.clone(), runs, seconds: o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0 }.write(&file(f), &keep("answers-main.jsonl", need("ask"), 3)))() { Ok(d) => println!("{}", d.display()), Err(e) => die(&e) } return }
             match go() { Ok(v) => for l in v { println!("{l}") }, Err(e) => die(&e) }
         }
         "learn" => {
