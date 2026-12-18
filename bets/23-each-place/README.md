@@ -20,3 +20,14 @@ The reason: "£10 on every invoice that is not in GBP and under £200" mostly hi
 | Asking twice | 13.3 of 20, among 22 | 8.0 | 178 (49%) |
 
 At the start: 82. With the right amounts given, the same companies reach 238. Asking twice takes about twice as long. Frozen as built: 87 tests pass, and the old recordings replay the same.
+
+## FAILED at the first try (commit 6bea630, `result-1.txt`): 1 more balance where 36 were needed
+| Six new companies (`DRAW=13`), nobody gives the amounts, no model | Rules with their amount named, among how many | Whole rules of 20 | Balances right on new months, of 720: proven / with helping lines |
+|---|---|---|---|
+| At the start | | | 186 (26%) |
+| Asking once | 9.5 of 20, among 17 | 5.5 | 338 (47%) / 315 |
+| Asking twice | 10.8 of 20, among 21 | 5.8 | **339 (47%)** / 343 |
+
+By company, asking once and then twice: 49 and 47, 49 and 43, 60 and 66, 68 and 66, 41 and 48, 71 and 69. Three got better and three got worse. About 26 minutes for all three runs, $0. The rig from before this change gives exactly what asking once gives (338 and 5.5), as it should.
+
+Practice had shown 26 more of 360. It did not hold on new companies.
