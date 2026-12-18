@@ -8,6 +8,8 @@ Bet 3 of the goal compares a swarm run by a Tacit program with "the same main ag
 
 **What it has none of:** no rules as single lines, no proof of each line, no words of Tacit (`clues`, `where_it_happened`, `conditions`), and nothing that puts the findings of two workers together. That is done by the next worker, from the notes.
 
+**A stronger form of it** (`TURNS=3 PAGE=16-plain/PLAIN-CODE.md rig plain N DRAW OUT`): a worker has up to three turns, and in a turn it can have its own Python run once on the past months and their right balances, in the same kind of box, and see what it prints. Every turn is one of the swarm's runs, so the budget is the same. It was tried with a script in the place of the model and has never run with a model.
+
 **Not decided, and Alex's to decide:** whether this is the right "no Tacit". A harness that measured each worker's rule by itself and added up those that help would be stronger, and it would be Tacit's own idea written in Python.
 
 ## A look: Tacit against no Tacit on two small companies (set down before it was run)

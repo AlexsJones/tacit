@@ -7,7 +7,7 @@
 #
 # SIZES       hidden rules in a company (default "3 5 10 20")
 # DRAWS       which companies of each size (default "21 22")
-# AT_ONCE     swarms at work at once (default 6). Each has up to 4 workers asking at a time
+# AT_ONCE     swarms at work at once (default 8). Each has up to 4 workers asking at a time
 # RUNS        questions a swarm may ask (default 36, the same on every side)
 # API_KEY     only if the server needs one. It is never written to a file
 # EFFORT      how much a GLM model thinks: low, high or max (default high)
@@ -23,15 +23,16 @@ if [ -z "${ASK:-}" ]; then : "${BASE_URL:?say where the model server is, e.g. BA
 echo "building"; cargo build --release --quiet; (cd bets/rig && cargo build --release --quiet); RIG="$PWD/bets/rig/target/release/rig"
 [ -n "${ASK:-}" ] || "$RIG" race-doctor || { echo "The server has to give such an answer first. Nothing was started."; exit 1; }
 mkdir -p "$OUT"; ulimit -n 4096 2>/dev/null || true
-# The three sides. `one` is the Tacit program where a worker names the one amount it believes in, `many` the one where it names many candidates.
+# The four sides. `plain` and `code` have no Tacit: in `code` a worker can have its own Python run on the past months before it answers, and every such turn is one of its swarm's runs. `one` is the Tacit program where a worker names the one amount it believes in, `many` the one where it names many candidates.
 one() { PROGRAM=17-rehearsal/one "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-one"  > "$OUT/n$1-d$2-tacit-one.txt"  2>&1 || true; }
 many() { PROGRAM=17-rehearsal/many "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-many" > "$OUT/n$1-d$2-tacit-many.txt" 2>&1 || true; }
 plain() { PAGE=17-rehearsal/PLAIN.md "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain" > "$OUT/n$1-d$2-plain.txt" 2>&1 || true; }
-export -f one many plain; export RIG OUT
-for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do for side in plain one many; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-6}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
-echo; echo "Balances right on new months, of 120"; printf '%-6s %-8s %-6s %-8s %-10s %-10s\n' rules company start plain tacit-one tacit-many
+code() { TURNS=3 PAGE=17-rehearsal/PLAIN-CODE.md "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain-code" > "$OUT/n$1-d$2-plain-code.txt" 2>&1 || true; }
+export -f one many plain code; export RIG OUT
+for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do for side in plain code one many; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-8}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
+echo; echo "Balances right on new months, of 120"; printf '%-6s %-8s %-6s %-8s %-11s %-10s %-10s\n' rules company start plain plain-code tacit-one tacit-many
 for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do
   get() { sed -n 's/^Balances right on new months: \([0-9]*\) of [0-9]* (\([0-9]*\) at the start).*/\1 \2/p' "$OUT/n$n-d$d-$1.txt" 2>/dev/null | tail -1; }
-  p=($(get plain)); a=($(get tacit-one)); b=($(get tacit-many)); printf '%-6s %-8s %-6s %-8s %-10s %-10s\n' "$n" "$d" "${p[1]:-${a[1]:-?}}" "${p[0]:-none}" "${a[0]:-none}" "${b[0]:-none}"
+  p=($(get plain)); c=($(get plain-code)); a=($(get tacit-one)); b=($(get tacit-many)); printf '%-6s %-8s %-6s %-8s %-11s %-10s %-10s\n' "$n" "$d" "${p[1]:-${a[1]:-?}}" "${p[0]:-none}" "${c[0]:-none}" "${a[0]:-none}" "${b[0]:-none}"
 done; done | tee "$OUT/table.txt"
 echo; echo "\"none\" means that side did not finish: see its file in $OUT. To send it back:  git add $OUT && git commit -m \"Rehearsal for bet 3\" && git push"

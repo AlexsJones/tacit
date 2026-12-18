@@ -3,15 +3,16 @@ Bet 3 of the goal asks whether a swarm with Tacit gets more balances right than 
 
     BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 ./bets/17-rehearsal/run.sh
 
-**What it runs:** companies with 3, 5, 10 and 20 hidden rules, two of each, and three swarms on each company with the same workers and the same 36 runs:
-- `plain`: without Tacit. A Python swarm with notes, where the best program is kept (`16-plain`).
+**What it runs:** companies with 3, 5, 10 and 20 hidden rules, two of each, and four swarms on each company with the same workers and the same 36 runs:
+- `plain`: without Tacit. A Python swarm with notes, where the best program is kept (`16-plain`). A worker has one turn.
+- `plain-code`: the same, and a worker has up to three turns. In a turn it can have its own Python run on the past months and their right balances, and see what it prints. Every turn is one of the 36 runs.
 - `tacit-one`: the Tacit program of `11-whole`. A worker names the one amount it believes in.
 - `tacit-many`: the Tacit program of `14-tangled`. A worker names many candidate amounts.
 
 No side is told how many rules there are. At the end it prints one table: balances right on 20 new months, of 120, for each company and side.
 
 **What we know before it runs** (Haiku 5.5 at low effort, on this machine)
-- 3 rules: `tacit-one` got 60 and 100 of 120 on two companies. `plain` got 39 on the first of them, which is where it started.
+- 3 rules: `tacit-one` got 60 and 100 of 120 on two companies. `plain` got 39 on the first of them, which is where it started. `plain-code` has never run with a model.
 - 20 rules: `tacit-many` got 1 rule of 20 and 8 of 120 balances. `tacit-one` got none.
 - With about 40 rules Tacit found nothing even when it was given every right amount, so 40 is left out here.
 
