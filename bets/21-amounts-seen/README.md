@@ -48,3 +48,15 @@ About 8 minutes, $0. **The naming mark was missed.** The other mark was 37%, and
 - **The whole way: on average at least 37% of the balances right on new months, with proven lines only.**
 
 If it fails, this bet has failed twice and stops.
+
+**Practice for the second try, not counted** (the same three companies, `DRAW=91`)
+
+| | Rules with their amount named, among how many | Balances right, of 360: proven / with helping lines |
+|---|---|---|
+| The first try's word | 9.7 of 20, among 15 | 159 / 175 |
+| The change as first built: an amount may fit on any number of invoices, and a flat sum is named both for the customer and for each invoice | 13.0 of 20, among 20 | 132 / 130 |
+| **Frozen:** at most three invoices together, and each flat sum named in one place only (for each invoice if twice or three times the sum is left in 2 balances or more, else for the customer) | 11.7 of 20, among 17 | 155 / 152 |
+
+The first build named more right amounts and got fewer balances right. It named the same sum twice, such as `balance -= 40` and `left -= 40`. Those do the same in most balances, so the reading could not tell which had acted. **More amounts named is not more balances right:** with all 20 right amounts given, Tacit found the whole rule for 8.7 of them, so the conditions are what holds it back, not the amounts.
+
+The second mark may be missed again. The first try lost 7 points between practice and the counted run, and practice here is 43%.
