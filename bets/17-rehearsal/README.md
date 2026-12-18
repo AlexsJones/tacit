@@ -62,3 +62,26 @@ The second company is `DRAWS="21 22"` with the same command: what is done is not
 **An account of each swarm with Tacit** (`rig account OUT`, written next to the results as `account-….txt`): what it did step by step, how many wrong balances were put right after each proof, the last step that proved anything new, and what was left with no condition or refused by the proof. It is made from the swarm's own log and nothing else, so it holds no hidden rule and no new month. It is for people to read, and it is what a main agent will be shown when it is to improve the program (bet 4). On the recorded Haiku swarm of `14-tangled/try-2` it says in one line what took a morning to find: "The last step that proved something new was step 3 of 45."
 
 **When the server ends answers at a time limit of its own.** The rig's server ends an answer after 600 seconds. In the first rehearsal 30 tries ran into that, and each was asked again, up to four times, with the same end. Now an answer that is cut off twice at nearly the same second, five minutes or more in, counts as an answer that said nothing, like one that used all its tokens. It is in the table of answers with nothing said. Both sides ask through the same code, so it is the same for both.
+
+## The first rehearsal on the rig, 18 December 2026 (`out-sparse3`), and two looks at it
+It ran from an older commit, so with the program before "reading twice". GLM-5.3, effort high, at most 64,000 tokens. Balances right on new months, of 120:
+
+| Company | At the start | Without Tacit, one turn | Without Tacit, with code | Tacit with workers | Tacit, no worker asked |
+|---|---|---|---|---|---|
+| 21 | 26 | 28 | 19 | 55 | 41 |
+| 22 | 24 | 25 | 25 | 44 | 40 |
+
+**It is not a fair reading.** On every side most answers used all their tokens and said nothing: with Tacit 46 of the 48 questions about amounts. `bets/28-effort-look` is there to find a setting at which workers answer.
+
+**Two looks at it, with no model (`look-after-rehearsal-1.txt`).** A swarm with Tacit gives the same lines for the same answers. So the rig's answers can be played again through another program, for nothing. The questions would not have been quite the same, so it is a sign only.
+
+| Program, with the answers that the rig's workers gave | Company 21 | Company 22 |
+|---|---|---|
+| The program the rig ran (the check: it gives what the rig got) | 55 | 44 |
+| The same, with 8 more readings at the end | 55 | 44 |
+| Reading twice, the program as it is now | 50 | **80** |
+
+- In company 22 two workers did answer about amounts, and named 35. The old program took only those that show in the pennies by themselves. Reading twice reads all of them on top of what is held, and holds 10 of 20 rules whole where the old one held 3. One of its lines has an amount that Tacit cannot see by itself, and a worker named: `balance -= 4% of max(balance - 5000, 0)`.
+- In company 21 no worker answered about amounts, and the two programs differ by 5 the other way.
+- More readings at the end change nothing.
+- The other look: with the facts that the rig's workers named given from the start, Tacit's own reading gets 55 and 62. With none of them it gets 43 and 40. More facts are not always better (63 with two answers, 55 with six, 62 with all twelve in company 22).
