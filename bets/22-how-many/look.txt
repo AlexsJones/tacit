@@ -1,0 +1,101 @@
+20 rules at once, 319 facts
+  c1 round 1: 27 lines came, 27 to prove, 0 of them with a wrong amount
+  c2 round 1: 39 lines came, 39 to prove, 0 of them with a wrong amount
+  c3 round 1: 39 lines came, 39 to prove, 0 of them with a wrong amount
+  c3 round 2: 42 lines came, 68 to prove, 0 of them with a wrong amount
+  c1 round 2: 48 lines came, 66 to prove, 0 of them with a wrong amount
+  c2 round 2: 54 lines came, 85 to prove, 0 of them with a wrong amount
+  c3 round 3: 42 lines came, 77 to prove, 0 of them with a wrong amount
+  c1 round 3: 39 lines came, 86 to prove, 0 of them with a wrong amount
+  c2 round 3: 51 lines came, 117 to prove, 0 of them with a wrong amount
+  c1 round 4: 33 lines came, 98 to prove, 0 of them with a wrong amount
+  c3 round 4: 42 lines came, 84 to prove, 0 of them with a wrong amount
+  c3 round 5: 39 lines came, 86 to prove, 0 of them with a wrong amount
+  c2 round 4: 48 lines came, 130 to prove, 0 of them with a wrong amount
+  c1 round 5: 33 lines came, 98 to prove, 0 of them with a wrong amount
+  c3 3.24 100% | places: 39 happened, 39 of them held, 259 did not | If a customer's largest invoice is more than £3,000 in pounds, 0.5% of that invoice is taken off their balance.
+  c1 1.20 86% | places: 48 happened, 48 of them held, 971 did not | If no payment for any of a customer's invoices is dated in the 60 days before the month end, 3% of what is left on each of their invoices is added to it. A payment on the month end, or exactly 60 days before it, counts as being in those 60 days.
+  c3 1.41 -4% | places: 79 happened, 0 of them held, 959 did not | 2% of an invoice's amount in pounds is added to it if there was no payment for any of the customer's invoices in the calendar month that the invoice is dated in.
+  c1 1.13 58% | places: 28 happened, 26 of them held, 1230 did not | An invoice dated from 121 to 180 days before the month end, both included, gets 10% off its amount in pounds.
+  c3 3.25 -12% | places: 0 happened, 0 of them held, 767 did not | £20 is taken off every invoice of kind 10 dated in a year that can be divided by 5.
+  c3 3.10 -50% | places: 3 happened, 3 of them held, 307 did not | If a customer has two or more invoices dated on the same day, £30 is taken off their balance, once.
+  c1 3.15 0% | places: 13 happened, 10 of them held, 307 did not | If a customer has any invoice dated in February, 2% of their balance is taken off it.
+  c3 3.34 -14% | places: 0 happened, 0 of them held, 272 did not | If any invoice of a customer is of the same kind as the one before it (their last one on an earlier day), £20 is taken off their balance, once.
+  c2 round 5: 45 lines came, 130 to prove, 0 of them with a wrong amount
+  c1 3.11 0% | places: 1 happened, 0 of them held, 320 did not | If a customer has an invoice of kind 10 and also an invoice of kind 50, £40 is taken off their balance.
+  c3 2.25 -14% | places: 19 happened, 16 of them held, 1000 did not | An invoice gets 0.5% off its amount in pounds if it was paid in full before the 15th of the month after its own.
+  c1 4.29 100% | places: 76 happened, 76 of them held, 1181 did not | An invoice of kind 20 dated in March, June, September or November gets 5% off its amount in pounds.
+  c3 3.43 -16% | places: 3 happened, 0 of them held, 961 did not | £8 is added to every invoice dated on the 1st or the 15th of a month.
+  c2 1.10 100% | places: 13 happened, 13 of them held, 1110 did not | An invoice dated on the 1st of any month gets 0.5% off its amount in pounds.
+  c1 3.16 100% | places: 22 happened, 21 of them held, 319 did not | If a customer's balance is from £10,000 to £20,000, both included, £150 is taken off it.
+  c3 4.18 100% | places: 10 happened, 10 of them held, 1037 did not | An invoice of kind 50 dated on the last day of a month gets 15% off its amount in pounds.
+  c2 2.32 0% | places: 2 happened, 0 of them held, 1035 did not | £10 is added to every invoice that is not in GBP and is under £200 in pounds.
+  c3 4.10 -8% | places: 0 happened, 0 of them held, 869 did not | An invoice whose amount in pounds is more than £5,000 has £30 added to it.
+  c1 3.25 0% | places: 0 happened, 0 of them held, 960 did not | £20 is taken off every invoice of kind 10 dated in a year that can be divided by 5.
+  c3 1.8 71% | places: 13 happened, 13 of them held, 300 did not | If a customer has no invoice dated in the 90 days before the month end, £150 is added to their balance. An invoice dated on the month end, or exactly 90 days before it, counts as being in those 90 days.
+  c1 2.32 0% | places: 0 happened, 0 of them held, 1137 did not | £10 is added to every invoice that is not in GBP and is under £200 in pounds.
+  c2 1.41 33% | places: 122 happened, 121 of them held, 1022 did not | 2% of an invoice's amount in pounds is added to it if there was no payment for any of the customer's invoices in the calendar month that the invoice is dated in.
+  c3 4.30 -10% | places: 3 happened, 0 of them held, 994 did not | £12 is added to every invoice of kind 10 that is not in GBP.
+  c1 1.2 100% | places: 76 happened, 76 of them held, 1181 did not | An invoice of kind 10 gets 5% off its amount in pounds.
+  c3 2.32 -12% | places: 3 happened, 0 of them held, 917 did not | £10 is added to every invoice that is not in GBP and is under £200 in pounds.
+  c2 1.2 87% | places: 40 happened, 40 of them held, 1110 did not | An invoice of kind 10 gets 5% off its amount in pounds.
+  c3 2.30 100% | places: 12 happened, 12 of them held, 1030 did not | An invoice of kind 20 gets 7% off the part of its amount in pounds that is above £3,000.
+  c1 3.30 100% | places: 74 happened, 74 of them held, 267 did not | If a customer has exactly two invoices that are not fully paid, £25 is taken off their balance.
+  c2 3.11 100% | places: 23 happened, 23 of them held, 298 did not | If a customer has an invoice of kind 10 and also an invoice of kind 50, £40 is taken off their balance.
+  c3 1.22 81% | places: 16 happened, 16 of them held, 1030 did not | An invoice gets 2% off the part of its amount in pounds that is above £10,000.
+  c1 2.26 100% | places: 50 happened, 50 of them held, 1210 did not | If a customer has more than one invoice of kind 50, every one after their first gets 50% off its amount in pounds. Go by the order of invoices.csv.
+  c3 3.30 100% | places: 14 happened, 14 of them held, 299 did not | If a customer has exactly two invoices that are not fully paid, £25 is taken off their balance.
+  c2 1.11 100% | places: 128 happened, 128 of them held, 1006 did not | An invoice dated on the last day of a month has 0.75% of its amount in pounds added.
+  c1 1.19 89% | places: 74 happened, 74 of them held, 267 did not | If any of a customer's invoices is fully paid, £25 is taken off their balance, once.
+  c3 1.13 91% | places: 39 happened, 38 of them held, 1008 did not | An invoice dated from 121 to 180 days before the month end, both included, gets 10% off its amount in pounds.
+  c2 4.30 0% | places: 0 happened, 0 of them held, 1071 did not | £12 is added to every invoice of kind 10 that is not in GBP.
+  c1 4.30 0% | places: 3 happened, 0 of them held, 1135 did not | £12 is added to every invoice of kind 10 that is not in GBP.
+  c3 3.15 0% | places: 8 happened, 6 of them held, 287 did not | If a customer has any invoice dated in February, 2% of their balance is taken off it.
+  c3 3.16 57% | places: 17 happened, 16 of them held, 296 did not | If a customer's balance is from £10,000 to £20,000, both included, £150 is taken off it.
+  c2 2.19 100% | places: 31 happened, 31 of them held, 291 did not | If a customer's balance is more than £5,000, the part of it above £5,000 is reduced by 4%.
+  c1 3.34 0% | places: 0 happened, 0 of them held, 279 did not | If any invoice of a customer is of the same kind as the one before it (their last one on an earlier day), £20 is taken off their balance, once.
+  c3 3.11 42% | places: 14 happened, 14 of them held, 290 did not | If a customer has an invoice of kind 10 and also an invoice of kind 50, £40 is taken off their balance.
+  c1 3.24 100% | places: 35 happened, 35 of them held, 299 did not | If a customer's largest invoice is more than £3,000 in pounds, 0.5% of that invoice is taken off their balance.
+  c2 2.26 100% | places: 37 happened, 36 of them held, 1116 did not | If a customer has more than one invoice of kind 50, every one after their first gets 50% off its amount in pounds. Go by the order of invoices.csv.
+  c3 1.20 50% | places: 50 happened, 50 of them held, 820 did not | If no payment for any of a customer's invoices is dated in the 60 days before the month end, 3% of what is left on each of their invoices is added to it. A payment on the month end, or exactly 60 days before it, counts as being in those 60 days.
+  c1 4.16 42% | places: 37 happened, 37 of them held, 1095 did not | £8 is added to every invoice in USD.
+  c2 3.10 0% | places: 8 happened, 7 of them held, 312 did not | If a customer has two or more invoices dated on the same day, £30 is taken off their balance, once.
+  c1 3.26 0% | places: 3 happened, 3 of them held, 337 did not | If a customer has invoices that are not fully paid, and every one of those has had a payment, £100 is taken off their balance.
+  c2 1.36 40% | places: 7 happened, 7 of them held, 894 did not | If any payment for an invoice is dated more than 30 days after the invoice, 1% of what is left on that invoice is added.
+  c1 2.25 87% | places: 51 happened, 48 of them held, 1188 did not | An invoice gets 0.5% off its amount in pounds if it was paid in full before the 15th of the month after its own.
+  c2 2.14 100% | places: 18 happened, 18 of them held, 1132 did not | An invoice of kind 20 dated on the 16th of a month, or later in the month, gets 3% off its amount in pounds.
+  c1 2.18 100% | places: 121 happened, 119 of them held, 1127 did not | An invoice that is not in GBP has 0.75% of its amount in pounds added.
+  c2 1.19 66% | places: 48 happened, 46 of them held, 271 did not | If any of a customer's invoices is fully paid, £25 is taken off their balance, once.
+  c1 1.11 90% | places: 121 happened, 119 of them held, 1127 did not | An invoice dated on the last day of a month has 0.75% of its amount in pounds added.
+  c2 1.25 100% | places: 20 happened, 20 of them held, 297 did not | If a customer has no invoice dated in this month, £50 is added to their balance.
+  c2 1.8 75% | places: 17 happened, 17 of them held, 305 did not | If a customer has no invoice dated in the 90 days before the month end, £150 is added to their balance. An invoice dated on the month end, or exactly 90 days before it, counts as being in those 90 days.
+  c2 2.18 100% | places: 128 happened, 128 of them held, 1006 did not | An invoice that is not in GBP has 0.75% of its amount in pounds added.
+  c2 4.6 0% | places: 3 happened, 0 of them held, 955 did not | £15 is added to every invoice of kind 20.
+  c2 4.10 0% | places: 1 happened, 0 of them held, 1031 did not | An invoice whose amount in pounds is more than £5,000 has £30 added to it.
+  c2 1.30 0% | places: 4 happened, 3 of them held, 1098 did not | An invoice dated in a month that has a Friday the 13th in it has 0.25% of its amount in pounds added.
+  c2 1.20 61% | places: 65 happened, 64 of them held, 847 did not | If no payment for any of a customer's invoices is dated in the 60 days before the month end, 3% of what is left on each of their invoices is added to it. A payment on the month end, or exactly 60 days before it, counts as being in those 60 days.
+   company 3, proven lines only: 6 of 20 whole, 13 lines held, 0 of them with a wrong amount, 50 of 120 right on new months (33 at the start), 5 rounds, 81 s
+  c3 round 1: 39 lines came, 39 to prove, 0 of them with a wrong amount
+   company 1, proven lines only: 11 of 20 whole, 16 lines held, 0 of them with a wrong amount, 67 of 120 right on new months (20 at the start), 5 rounds, 88 s
+  c1 round 1: 27 lines came, 27 to prove, 0 of them with a wrong amount
+  c3 round 2: 48 lines came, 74 to prove, 0 of them with a wrong amount
+  c1 round 2: 48 lines came, 66 to prove, 0 of them with a wrong amount
+   company 2, proven lines only: 9 of 20 whole, 19 lines held, 0 of them with a wrong amount, 72 of 120 right on new months (29 at the start), 5 rounds, 103 s
+  c3 round 3: 48 lines came, 98 to prove, 0 of them with a wrong amount
+  c2 round 1: 39 lines came, 39 to prove, 0 of them with a wrong amount
+  c1 round 3: 39 lines came, 87 to prove, 0 of them with a wrong amount
+  c3 round 4: 42 lines came, 104 to prove, 0 of them with a wrong amount
+  c1 round 4: 36 lines came, 102 to prove, 0 of them with a wrong amount
+  c2 round 2: 54 lines came, 85 to prove, 0 of them with a wrong amount
+  c3 round 5: 48 lines came, 113 to prove, 0 of them with a wrong amount
+  c1 round 5: 33 lines came, 102 to prove, 0 of them with a wrong amount
+  c3 round 6: 48 lines came, 125 to prove, 0 of them with a wrong amount
+  c2 round 3: 48 lines came, 112 to prove, 0 of them with a wrong amount
+  c2 round 4: 45 lines came, 131 to prove, 0 of them with a wrong amount
+   company 1, with helping lines: 11 of 20 whole, 17 lines held, 0 of them with a wrong amount, 63 of 120 right on new months (20 at the start), 5 rounds, 61 s
+  c2 round 5: 45 lines came, 138 to prove, 0 of them with a wrong amount
+   company 3, with helping lines: 6 of 20 whole, 18 lines held, 0 of them with a wrong amount, 52 of 120 right on new months (33 at the start), 6 rounds, 77 s
+  c2 round 6: 42 lines came, 144 to prove, 0 of them with a wrong amount
+   company 2, with helping lines: 10 of 20 whole, 18 lines held, 0 of them with a wrong amount, 68 of 120 right on new months (29 at the start), 6 rounds, 79 s
+20 rules, proven lines only: 8.7 whole on average, 189 of 360 balances right, 82 at the start
+20 rules, with helping lines: 9.0 whole on average, 183 of 360 balances right, 82 at the start
