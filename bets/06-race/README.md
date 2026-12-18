@@ -1,4 +1,7 @@
 # Bet 6: is Tacit better to leave behind than notes?
+
+> **Replaced.** This was bet 6 of an older goal. The goal of 17 December 2026 replaced it: what to run now is in the [README at the top](../../README.md). `run.sh` here stops unless `OLD_GOAL=yes` is set. The files in this folder are still used by the newer scripts.
+
 Adopted by Alex on 17 December 2026. In bet 5 a Tacit program improved itself, and a swarm with plain notes did just as well. This asks which is better, over many companies.
 
 ## Run it

@@ -13,6 +13,8 @@
 # STREAM=0    if the server cannot send answers in pieces
 # RETRY       how often to wait 10 minutes and carry on when the server has gone away (default 24)
 set -euo pipefail
+# The goal of 17 December 2026 replaced this test. It ran on the rig by mistake once, so it now asks first.
+[ "${OLD_GOAL:-}" = yes ] || { echo "This is the test of an older goal (bet 6). The goal in force replaced it."; echo "What to run now is in README.md at the top of the repo: first ./bets/17-rehearsal/run.sh"; echo "To run this old test all the same, set OLD_GOAL=yes. Nothing was started."; exit 1; }
 cd "$(dirname "$0")/../.."; H=bets/06-race; WHAT="${1:-rehearsal}"
 for c in cargo curl git; do command -v "$c" >/dev/null || { echo "missing: $c   (Rust: https://rustup.rs)"; exit 1; }; done
 if [ -z "${ASK:-}${DEEPSEEK:-}" ]; then : "${BASE_URL:?say where the model server is, e.g. BASE_URL=http://localhost:8000/v1}" "${MODEL:?say which model, e.g. MODEL=glm-5.3}"; fi

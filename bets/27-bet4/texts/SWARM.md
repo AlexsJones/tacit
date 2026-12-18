@@ -19,6 +19,7 @@ word read_twice(held, shown, named, facts) {
 - Inside, it sees the values it takes and nothing else of the program. So it gives the same for the same values, wherever it is used. `give X` says what it gives back.
 - It can use every word on this page, and the other words of the program. It cannot `fork` or `leave`.
 - The words on this page belong to the language. Nobody can give one of them another meaning.
+- A word of the program is for the program and its texts. It cannot stand inside a rule line, because a rule has to run without the program.
 
 **Asking**
 - `ask(TEXT)` asks a worker and gives its answer. Inside one worker, each further `ask` goes on with the same conversation, so the worker still knows what was said. Every `ask` is one run.

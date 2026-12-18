@@ -185,7 +185,7 @@ pub fn account(out: &str) {
 pub fn improve(n: usize, draw: u64, out: &str) {
     let out = format!("{HOME}/{out}"); let (rules, past) = company(n, draw); let m = months(past, &rules); let me = std::env::current_exe().unwrap(); let ask = std::env::var("ASK").unwrap_or(format!("{} ask", me.display())); let (given, changed) = (format!("{out}/given"), format!("{out}/changed"));
     if !Path::new(&format!("{changed}/swarm.tacit")).exists() {
-        let o = Command::new(format!("{HOME}/../target/release/tacit")).args(["lead", &format!("{HOME}/27-bet4/BRIEF.md"), "--write", "yes", "--goal", &format!("{HOME}/06-race/start.tacit"), "--show", &format!("{HOME}/06-race/show.tacit"), "--past"]).arg(&m.dir).args(["--texts", &given, "--out", &format!("{out}/main"), "--runs", &env("RUNS", RUNS), "--ask", &ask]).output().unwrap();
+        let o = Command::new(format!("{HOME}/../target/release/tacit")).args(["lead", &format!("{HOME}/27-bet4/BRIEF.md"), "--write", "yes", "--goal", &format!("{HOME}/06-race/start.tacit"), "--show", &format!("{HOME}/06-race/show.tacit"), "--past"]).arg(&m.dir).args(["--texts", &given, "--out", &format!("{out}/main"), "--runs", &env("RUNS", RUNS), "--minutes", &env("MINUTES", "600"), "--ask", &ask]).output().unwrap();
         if !o.status.success() { println!("NO PROGRAM: {}", String::from_utf8_lossy(&o.stderr).trim()); return }
         let d = String::from_utf8_lossy(&o.stdout).trim().to_string(); let _ = fs::remove_dir_all(&changed); fs::create_dir_all(&changed).unwrap(); for f in fs::read_dir(&d).unwrap().flatten() { if f.path().is_file() { fs::copy(f.path(), Path::new(&changed).join(f.file_name())).unwrap(); } } fs::copy(format!("{changed}/program.tacit"), format!("{changed}/swarm.tacit")).unwrap();
     }
