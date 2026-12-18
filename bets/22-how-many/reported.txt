@@ -1,0 +1,87 @@
+Fri 18 Dec 04:49:03 GMT 2026
+REPORTED, not counted. The same six companies (SPARSE=3 DRAW=12), Tacit names the amounts itself (SEEN=40)
+
+THE CORE BEFORE THE CHANGE (commit c172bfa)
+20 rules at once, 319 facts
+   company 3: Tacit named 14 amounts with nothing held, and 12 of the 20 rules have their amount among them
+   company 5: Tacit named 17 amounts with nothing held, and 10 of the 20 rules have their amount among them
+   company 4: Tacit named 14 amounts with nothing held, and 12 of the 20 rules have their amount among them
+   company 1: Tacit named 18 amounts with nothing held, and 11 of the 20 rules have their amount among them
+   company 2: Tacit named 14 amounts with nothing held, and 10 of the 20 rules have their amount among them
+   company 6: Tacit named 21 amounts with nothing held, and 12 of the 20 rules have their amount among them
+   company 5, proven lines only: 6 of 20 whole, 15 lines held, 2 of them with a wrong amount, 60 of 120 right on new months (45 at the start), 7 rounds, 124 s
+   company 6, proven lines only: 4 of 20 whole, 15 lines held, 6 of them with a wrong amount, 56 of 120 right on new months (26 at the start), 6 rounds, 134 s
+   company 4, proven lines only: 5 of 20 whole, 19 lines held, 5 of them with a wrong amount, 46 of 120 right on new months (26 at the start), 7 rounds, 149 s
+   company 3, proven lines only: 5 of 20 whole, 17 lines held, 4 of them with a wrong amount, 62 of 120 right on new months (35 at the start), 8 rounds, 149 s
+   company 1, proven lines only: 3 of 20 whole, 20 lines held, 3 of them with a wrong amount, 53 of 120 right on new months (24 at the start), 7 rounds, 153 s
+   company 2, proven lines only: 5 of 20 whole, 19 lines held, 6 of them with a wrong amount, 34 of 120 right on new months (18 at the start), 7 rounds, 157 s
+   company 5, with helping lines: 6 of 20 whole, 15 lines held, 2 of them with a wrong amount, 60 of 120 right on new months (45 at the start), 7 rounds, 100 s
+   company 6, with helping lines: 4 of 20 whole, 15 lines held, 6 of them with a wrong amount, 56 of 120 right on new months (26 at the start), 6 rounds, 109 s
+   company 3, with helping lines: 5 of 20 whole, 17 lines held, 4 of them with a wrong amount, 62 of 120 right on new months (35 at the start), 8 rounds, 145 s
+   company 1, with helping lines: 4 of 20 whole, 22 lines held, 5 of them with a wrong amount, 55 of 120 right on new months (24 at the start), 6 rounds, 143 s
+   company 4, with helping lines: 7 of 20 whole, 21 lines held, 5 of them with a wrong amount, 51 of 120 right on new months (26 at the start), 8 rounds, 156 s
+   company 2, with helping lines: 5 of 20 whole, 19 lines held, 6 of them with a wrong amount, 38 of 120 right on new months (18 at the start), 7 rounds, 149 s
+NAMING: on average 11.2 of the 20 rules have their amount among 16.3 named
+20 rules, proven lines only: 4.7 whole on average, 311 of 720 balances right, 174 at the start
+20 rules, with helping lines: 5.2 whole on average, 322 of 720 balances right, 174 at the start
+
+WITH THE CHANGE (commit 9f78c4e)
+20 rules at once, 319 facts
+   company 3: Tacit named 14 amounts with nothing held, and 12 of the 20 rules have their amount among them
+   company 4: Tacit named 14 amounts with nothing held, and 12 of the 20 rules have their amount among them
+   company 5: Tacit named 17 amounts with nothing held, and 10 of the 20 rules have their amount among them
+   company 1: Tacit named 18 amounts with nothing held, and 11 of the 20 rules have their amount among them
+   company 2: Tacit named 14 amounts with nothing held, and 10 of the 20 rules have their amount among them
+   company 6: Tacit named 21 amounts with nothing held, and 12 of the 20 rules have their amount among them
+   company 5, proven lines only: 6 of 20 whole, 14 lines held, 3 of them with a wrong amount, 63 of 120 right on new months (45 at the start), 5 rounds, 119 s
+   company 6, proven lines only: 4 of 20 whole, 15 lines held, 6 of them with a wrong amount, 56 of 120 right on new months (26 at the start), 6 rounds, 150 s
+   company 3, proven lines only: 5 of 20 whole, 16 lines held, 4 of them with a wrong amount, 58 of 120 right on new months (35 at the start), 8 rounds, 163 s
+   company 4, proven lines only: 6 of 20 whole, 21 lines held, 5 of them with a wrong amount, 53 of 120 right on new months (26 at the start), 7 rounds, 170 s
+   company 2, proven lines only: 5 of 20 whole, 18 lines held, 7 of them with a wrong amount, 33 of 120 right on new months (18 at the start), 7 rounds, 186 s
+   company 1, proven lines only: 3 of 20 whole, 23 lines held, 6 of them with a wrong amount, 40 of 120 right on new months (24 at the start), 6 rounds, 188 s
+   company 5, with helping lines: 6 of 20 whole, 14 lines held, 3 of them with a wrong amount, 63 of 120 right on new months (45 at the start), 5 rounds, 88 s
+   company 4, with helping lines: 7 of 20 whole, 20 lines held, 4 of them with a wrong amount, 55 of 120 right on new months (26 at the start), 6 rounds, 134 s
+   company 3, with helping lines: 5 of 20 whole, 16 lines held, 4 of them with a wrong amount, 58 of 120 right on new months (35 at the start), 8 rounds, 161 s
+   company 2, with helping lines: 4 of 20 whole, 17 lines held, 6 of them with a wrong amount, 43 of 120 right on new months (18 at the start), 9 rounds, 192 s
+   company 6, with helping lines: 6 of 20 whole, 27 lines held, 7 of them with a wrong amount, 56 of 120 right on new months (26 at the start), 10 rounds, 237 s
+   company 1, with helping lines: 4 of 20 whole, 28 lines held, 10 of them with a wrong amount, 41 of 120 right on new months (24 at the start), 10 rounds, 227 s
+NAMING: on average 11.2 of the 20 rules have their amount among 16.3 named
+20 rules, proven lines only: 4.8 whole on average, 303 of 720 balances right, 174 at the start
+20 rules, with helping lines: 5.3 whole on average, 316 of 720 balances right, 174 at the start
+
+REPORTED, not counted. Six tangled companies as before (DRAW=12), right amounts given
+
+THE CORE BEFORE THE CHANGE (commit c172bfa)
+20 rules at once, 318 facts
+   company 5, proven lines only: 18 of 20 whole, 20 lines held, 0 of them with a wrong amount, 94 of 120 right on new months (6 at the start), 6 rounds, 120 s
+   company 6, proven lines only: 13 of 20 whole, 18 lines held, 0 of them with a wrong amount, 35 of 120 right on new months (0 at the start), 6 rounds, 125 s
+   company 3, proven lines only: 8 of 20 whole, 20 lines held, 0 of them with a wrong amount, 25 of 120 right on new months (1 at the start), 9 rounds, 173 s
+   company 2, proven lines only: 10 of 20 whole, 23 lines held, 0 of them with a wrong amount, 41 of 120 right on new months (2 at the start), 10 rounds, 206 s
+   company 5, with helping lines: 18 of 20 whole, 21 lines held, 0 of them with a wrong amount, 89 of 120 right on new months (6 at the start), 6 rounds, 95 s
+   company 6, with helping lines: 13 of 20 whole, 18 lines held, 0 of them with a wrong amount, 35 of 120 right on new months (0 at the start), 5 rounds, 91 s
+   company 1, proven lines only: 8 of 20 whole, 28 lines held, 0 of them with a wrong amount, 34 of 120 right on new months (0 at the start), 10 rounds, 219 s
+   company 4, proven lines only: 11 of 20 whole, 24 lines held, 0 of them with a wrong amount, 40 of 120 right on new months (1 at the start), 10 rounds, 223 s
+   company 3, with helping lines: 8 of 20 whole, 21 lines held, 0 of them with a wrong amount, 19 of 120 right on new months (1 at the start), 7 rounds, 127 s
+   company 2, with helping lines: 10 of 20 whole, 23 lines held, 0 of them with a wrong amount, 41 of 120 right on new months (2 at the start), 10 rounds, 162 s
+   company 4, with helping lines: 10 of 20 whole, 21 lines held, 0 of them with a wrong amount, 32 of 120 right on new months (1 at the start), 10 rounds, 162 s
+   company 1, with helping lines: 10 of 20 whole, 28 lines held, 0 of them with a wrong amount, 33 of 120 right on new months (0 at the start), 10 rounds, 177 s
+20 rules, proven lines only: 11.3 whole on average, 269 of 720 balances right, 10 at the start
+20 rules, with helping lines: 11.5 whole on average, 249 of 720 balances right, 10 at the start
+
+WITH THE CHANGE (commit 9f78c4e)
+20 rules at once, 318 facts
+   company 6, proven lines only: 13 of 20 whole, 21 lines held, 0 of them with a wrong amount, 35 of 120 right on new months (0 at the start), 9 rounds, 209 s
+   company 1, proven lines only: 14 of 20 whole, 24 lines held, 0 of them with a wrong amount, 45 of 120 right on new months (0 at the start), 8 rounds, 228 s
+   company 5, proven lines only: 19 of 20 whole, 23 lines held, 0 of them with a wrong amount, 97 of 120 right on new months (6 at the start), 10 rounds, 246 s
+   company 2, proven lines only: 14 of 20 whole, 24 lines held, 0 of them with a wrong amount, 42 of 120 right on new months (2 at the start), 10 rounds, 251 s
+   company 4, proven lines only: 12 of 20 whole, 24 lines held, 0 of them with a wrong amount, 30 of 120 right on new months (1 at the start), 10 rounds, 259 s
+   company 3, proven lines only: 9 of 20 whole, 29 lines held, 0 of them with a wrong amount, 32 of 120 right on new months (1 at the start), 10 rounds, 301 s
+   company 1, with helping lines: 13 of 20 whole, 23 lines held, 0 of them with a wrong amount, 38 of 120 right on new months (0 at the start), 6 rounds, 168 s
+   company 5, with helping lines: 18 of 20 whole, 24 lines held, 0 of them with a wrong amount, 95 of 120 right on new months (6 at the start), 6 rounds, 151 s
+   company 6, with helping lines: 13 of 20 whole, 22 lines held, 0 of them with a wrong amount, 36 of 120 right on new months (0 at the start), 9 rounds, 194 s
+   company 2, with helping lines: 14 of 20 whole, 25 lines held, 0 of them with a wrong amount, 57 of 120 right on new months (2 at the start), 10 rounds, 217 s
+   company 4, with helping lines: 12 of 20 whole, 24 lines held, 0 of them with a wrong amount, 30 of 120 right on new months (1 at the start), 10 rounds, 230 s
+   company 3, with helping lines: 10 of 20 whole, 30 lines held, 0 of them with a wrong amount, 34 of 120 right on new months (1 at the start), 10 rounds, 239 s
+20 rules, proven lines only: 13.5 whole on average, 281 of 720 balances right, 10 at the start
+20 rules, with helping lines: 13.3 whole on average, 290 of 720 balances right, 10 at the start
+Fri 18 Dec 05:16:40 GMT 2026
