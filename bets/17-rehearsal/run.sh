@@ -27,29 +27,30 @@ echo "building"; cargo build --release --quiet; (cd bets/rig && cargo build --re
 [ -n "${ASK:-}" ] || "$RIG" race-doctor || { echo "The server has to give such an answer first. Nothing was started."; exit 1; }
 mkdir -p "$OUT"; ulimit -n 4096 2>/dev/null || true
 # What the workers are shown is kept with the results. With SPARSE every page says that a rule may be for some customers only.
-P="$OUT/pages"; mkdir -p "$P/one" "$P/many"; cp "$H"/one/* "$P/one/"; cp "$H"/many/* "$P/many/"; cp "$H/PLAIN.md" "$H/PLAIN-CODE.md" "$P/"
+P="$OUT/pages"; mkdir -p "$P/one" "$P/many" "$P/seen"; cp "$H"/one/* "$P/one/"; cp "$H"/many/* "$P/many/"; cp "$H"/seen/* "$P/seen/"; cp "$H/PLAIN.md" "$H/PLAIN-CODE.md" "$P/"
 if [ -n "${SPARSE:-}" ]; then HINT=' A rule may be in force for some customers only.'
-  for f in "$P/one/FIND.md" "$P/many/FIND.md" "$P/PLAIN.md" "$P/PLAIN-CODE.md"; do sed -i "1s/or the balance of some customers\./or the balance of some customers.$HINT/" "$f"; done
-  for f in "$P/one/MORE.md" "$P/many/MORE.md"; do sed -i "1s/house rules that nobody wrote down\./house rules that nobody wrote down.$HINT/" "$f"; done
+  for f in "$P/one/FIND.md" "$P/many/FIND.md" "$P/seen/FIND.md" "$P/PLAIN.md" "$P/PLAIN-CODE.md"; do sed -i "1s/or the balance of some customers\./or the balance of some customers.$HINT/" "$f"; done
+  for f in "$P/one/MORE.md" "$P/many/MORE.md" "$P/seen/MORE.md"; do sed -i "1s/house rules that nobody wrote down\./house rules that nobody wrote down.$HINT/" "$f"; done
   for f in "$P"/*/FIND.md "$P"/*/MORE.md "$P"/PLAIN*.md; do grep -q 'for some customers only' "$f" || { echo "no place for the hint in $f"; exit 1; }; done
-  for d in one many; do grep -qx customer "$P/$d/KNOWN.md" || echo customer >> "$P/$d/KNOWN.md"; done; fi
+  for d in one many seen; do grep -qx customer "$P/$d/KNOWN.md" || echo customer >> "$P/$d/KNOWN.md"; done; fi
 PP="${P#bets/}"
-# The four sides. `plain` and `code` have no Tacit: in `code` a worker can have its own Python run on the past months before it answers, and every such turn is one of its swarm's runs. `one` is the Tacit program where a worker names the one amount it believes in, `many` the one where it names many candidates.
+# The five sides. `plain` and `code` have no Tacit: in `code` a worker can have its own Python run on the past months before it answers, and every such turn is one of its swarm's runs. `one` is the Tacit program where a worker names the one amount it believes in, `many` the one where it names many candidates. In `seen` Tacit first names the amounts that the pennies show, with no worker (`amounts_seen`), and workers name the rest.
 one() { PROGRAM="$PP/one" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-one"  > "$OUT/n$1-d$2-tacit-one.txt"  2>&1 || true; }
 many() { PROGRAM="$PP/many" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-many" > "$OUT/n$1-d$2-tacit-many.txt" 2>&1 || true; }
+seen() { PROGRAM="$PP/seen" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-seen" > "$OUT/n$1-d$2-tacit-seen.txt" 2>&1 || true; }
 plain() { PAGE="$PP/PLAIN.md" "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain" > "$OUT/n$1-d$2-plain.txt" 2>&1 || true; }
 code() { TURNS=3 PAGE="$PP/PLAIN-CODE.md" "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain-code" > "$OUT/n$1-d$2-plain-code.txt" 2>&1 || true; }
-export -f one many plain code; export RIG OUT PP
-for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do for side in plain code one many; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-8}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
-echo; echo "Balances right on new months, of 120"; printf '%-6s %-8s %-6s %-8s %-11s %-10s %-10s\n' rules company start plain plain-code tacit-one tacit-many
+export -f one many seen plain code; export RIG OUT PP
+for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do for side in plain code one many seen; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-8}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
+echo; echo "Balances right on new months, of 120"; printf '%-6s %-8s %-6s %-8s %-11s %-10s %-11s %-10s\n' rules company start plain plain-code tacit-one tacit-many tacit-seen
 for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do
   get() { sed -n 's/^Balances right on new months: \([0-9]*\) of [0-9]* (\([0-9]*\) at the start).*/\1 \2/p' "$OUT/n$n-d$d-$1.txt" 2>/dev/null | tail -1; }
-  p=($(get plain)); c=($(get plain-code)); a=($(get tacit-one)); b=($(get tacit-many)); printf '%-6s %-8s %-6s %-8s %-11s %-10s %-10s\n' "$n" "$d" "${p[1]:-${a[1]:-?}}" "${p[0]:-none}" "${c[0]:-none}" "${a[0]:-none}" "${b[0]:-none}"
+  p=($(get plain)); c=($(get plain-code)); a=($(get tacit-one)); b=($(get tacit-many)); e=($(get tacit-seen)); printf '%-6s %-8s %-6s %-8s %-11s %-10s %-11s %-10s\n' "$n" "$d" "${p[1]:-${a[1]:-?}}" "${p[0]:-none}" "${c[0]:-none}" "${a[0]:-none}" "${b[0]:-none}" "${e[0]:-none}"
 done; done | tee "$OUT/table.txt"
 # With many rules hardly any balance is right to the penny on either side. So the wrong money that each side puts right is shown as well: 100 is all of it, 0 is none, less than 0 is worse than the start.
-echo; echo "Wrong money put right on new months, in percent"; printf '%-6s %-8s %-8s %-11s %-10s %-10s\n' rules company plain plain-code tacit-one tacit-many
+echo; echo "Wrong money put right on new months, in percent"; printf '%-6s %-8s %-8s %-11s %-10s %-11s %-10s\n' rules company plain plain-code tacit-one tacit-many tacit-seen
 for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do
   get() { sed -n 's/^Wrong money put right on new months: \(-\{0,1\}[0-9]*\)%.*/\1/p' "$OUT/n$n-d$d-$1.txt" 2>/dev/null | tail -1; }
-  printf '%-6s %-8s %-8s %-11s %-10s %-10s\n' "$n" "$d" "$(get plain || true)" "$(get plain-code || true)" "$(get tacit-one || true)" "$(get tacit-many || true)"
+  printf '%-6s %-8s %-8s %-11s %-10s %-11s %-10s\n' "$n" "$d" "$(get plain || true)" "$(get plain-code || true)" "$(get tacit-one || true)" "$(get tacit-many || true)" "$(get tacit-seen || true)"
 done; done | sed 's/  *$//' | tee "$OUT/money.txt"
 echo; echo "\"none\" means that side did not finish: see its file in $OUT. To send it back:  git add $OUT && git commit -m \"Rehearsal for bet 3\" && git push"
