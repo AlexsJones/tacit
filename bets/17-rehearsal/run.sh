@@ -47,6 +47,8 @@ code() { TURNS=3 PAGE="$PP/PLAIN-CODE.md" "$RIG" plain "$1" "$2" "${OUT#bets/}/n
 alone() { RUNS=0 ASK=false PROGRAM="$PP/seen" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-alone" > "$OUT/n$1-d$2-tacit-alone.txt" 2>&1 || true; }
 export -f one many seen plain code alone; export RIG OUT PP
 for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do for side in $SIDES alone; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-8}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
+# What each swarm with Tacit did, step by step, and where it stood still: made from its own log, for people to read.
+for d in "$OUT"/n*-d*-tacit-*/; do d="${d%/}"; [ -f "$d/log.jsonl" ] && "$RIG" account "${d#bets/}" > "$OUT/account-$(basename "$d").txt" 2>&1 || true; done
 # One column for each side. "-" is a side that was not asked for, "none" one that did not finish.
 ran() { case "$1" in plain) w=plain ;; plain-code) w=code ;; tacit-one) w=one ;; tacit-many) w=many ;; tacit-seen) w=seen ;; *) return 0 ;; esac; case " $SIDES " in *" $w "*) return 0 ;; esac; return 1; }
 COLS="plain plain-code tacit-one tacit-many tacit-seen tacit-alone"

@@ -46,5 +46,6 @@ plain() { if [ "$PLAIN" = code ]; then TURNS=3 PAGE="$PP/PLAIN-CODE.md" "$RIG" p
 alone() { RUNS=0 ASK=false PROGRAM="$PP/tacit" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-alone" > "$OUT/n$1-d$2-alone.txt" 2>&1 || true; }
 export -f tacit plain alone; export RIG OUT PP PLAIN
 for n in $SIZES; do for d in $DRAWS; do for side in plain tacit alone; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-8}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
+for d in "$OUT"/n*-d*-tacit/; do d="${d%/}"; [ -f "$d/log.jsonl" ] && "$RIG" account "${d#bets/}" > "$OUT/account-$(basename "$d").txt" 2>&1 || true; done
 { echo "ALL SIZES, reported"; { "$RIG" verdict "${OUT#bets/}" "$SIZES" "$DRAWS" tacit plain alone || true; } | sed -n '1,/^$/p'; echo "THE SIZES THAT DECIDE: $DECIDE"; "$RIG" verdict "${OUT#bets/}" "$DECIDE" "$DRAWS" tacit plain alone || true; } | tee "$OUT/verdict.txt"
 echo; echo "To send it back:  git add $OUT && git commit -m \"Bet 3\" && git push"
