@@ -10,9 +10,10 @@ pub type Asker = Box<dyn Fn(&str, &Value) -> Res<Said> + Send + Sync>;
 /** for each balance the rows that a line changes, what a worker sees of them, and the pennies */ type Rows = Vec<Vec<(usize, String, i64)>>;
 /** a place in the past months, and whether a line's amount happened there */ #[derive(Clone)] pub struct Mark { pub balance: usize, pub row: usize, pub text: String, pub yes: bool, /** the line's own condition picks it */ pub hit: bool }
 /** in one balance: places where an amount may have happened, and in how many of them it did. The pennies say how many, and not which. */ #[derive(Clone, Debug)] pub struct Among { pub balance: usize, pub rows: Vec<usize>, pub many: usize }
-pub struct World { /** where the program and its texts are */ dir: PathBuf, goal: String, /** what a worker gets to see of one balance */ show: String, past: Vec<Month>, ask: Asker, log: Mutex<fs::File>, began: Instant, limit: f64, /** every balance: its month, whose it is, and how many pennies the starting program is off */ keys: Vec<(usize, String)>, start: Vec<i64>, right: Vec<i64>, /** what each line changes, worked out once */ does: Mutex<HashMap<String, Arc<Res<Vec<i64>>>>>, /** which rows each line changes, worked out once */ rows: Mutex<HashMap<String, Arc<Rows>>>, /** what was read from the pennies with these lines held and these amounts, worked out once */ read: Mutex<HashMap<String, Arc<Vec<(String, Vec<Mark>)>>>>, /** the same, for the places it cannot tell apart: how many of them took each amount */ counts: Mutex<HashMap<String, Arc<Vec<Vec<Among>>>>>, /** stop everything when nobody answers, so that it can carry on later, and no worker is lost on the way */ pub strict: bool, broken: Mutex<Option<String>>, /** what `prove` has let through */ proven: Mutex<Vec<String>>, /** a person allows lines to be given that were never proven, to compare with */ pub unproven: bool, /** how many questions a person allows in all */ pub most: usize, asked: AtomicUsize, /** what went wrong in workers */ failed: Mutex<Vec<String>>, /** what was held the last time something was proven */ last: Mutex<Vec<String>> }
+pub struct World { /** where the program and its texts are */ dir: PathBuf, goal: String, /** what a worker gets to see of one balance */ show: String, past: Vec<Month>, ask: Asker, log: Mutex<fs::File>, began: Instant, limit: f64, /** every balance: its month, whose it is, and how many pennies the starting program is off */ keys: Vec<(usize, String)>, start: Vec<i64>, right: Vec<i64>, /** what each line changes, worked out once */ does: Mutex<HashMap<String, Arc<Res<Vec<i64>>>>>, /** which rows each line changes, worked out once */ rows: Mutex<HashMap<String, Arc<Rows>>>, /** what was read from the pennies with these lines held and these amounts, worked out once */ read: Mutex<HashMap<String, Arc<Vec<(String, Vec<Mark>)>>>>, /** the same, for the places it cannot tell apart: how many of them took each amount */ counts: Mutex<HashMap<String, Arc<Vec<Vec<Among>>>>>, /** stop everything when nobody answers, so that it can carry on later, and no worker is lost on the way */ pub strict: bool, broken: Mutex<Option<String>>, /** what `prove` has let through */ proven: Mutex<Vec<String>>, /** a person allows lines to be given that were never proven, to compare with */ pub unproven: bool, /** how many questions a person allows in all */ pub most: usize, asked: AtomicUsize, /** what went wrong in workers */ failed: Mutex<Vec<String>>, /** what was held the last time something was proven */ last: Mutex<Vec<String>>, /** the words that the program defines itself: what each takes, and what it does */ words: std::sync::OnceLock<HashMap<String, (Vec<String>, Vec<(W, usize)>)>> }
 /// One worker, or the program itself.
 pub struct Me { world: Arc<World>, who: String, forks: usize, talk: Vec<Value>, tried: Vec<String> }
+impl Me { /** Is this a word that the program defines itself? */ pub fn knows(&self, f: &str) -> bool { self.world.words.get().is_some_and(|w| w.contains_key(f)) } }
 #[derive(Clone, Copy, Debug, Default, PartialEq)] struct Score { fixed: usize, wrong: usize, spoiled: usize, fine: usize }
 fn pennies(s: &str) -> i64 { s.replace('.', "").parse().unwrap_or(0) }
 fn cash(p: i64) -> String { money(p as i128 * ONE / 100) }
@@ -36,7 +37,7 @@ impl World {
     pub fn new(dir: PathBuf, goal: String, show: String, past: Vec<Month>, ask: Asker, out: &Path, limit: f64) -> Res<World> {
         fs::create_dir_all(out).map_err(|e| e.to_string())?; let log = fs::OpenOptions::new().create(true).append(true).open(out.join("log.jsonl")).map_err(|e| e.to_string())?;
         let (mut keys, mut right) = (vec![], vec![]); for (i, m) in past.iter().enumerate() { for (k, r) in &m.1 { keys.push((i, k.clone())); right.push(pennies(r)) } }
-        let mut w = World { dir, goal, show, past, ask, log: Mutex::new(log), began: Instant::now(), limit, keys, start: vec![], right, does: Mutex::new(HashMap::new()), rows: Mutex::new(HashMap::new()), read: Mutex::new(HashMap::new()), counts: Mutex::new(HashMap::new()), strict: false, broken: Mutex::new(None), proven: Mutex::new(vec![]), unproven: false, most: usize::MAX, asked: AtomicUsize::new(0), failed: Mutex::new(vec![]), last: Mutex::new(vec![]) }; w.start = w.balances(&[])?; Ok(w)
+        let mut w = World { dir, goal, show, past, ask, log: Mutex::new(log), began: Instant::now(), limit, keys, start: vec![], right, does: Mutex::new(HashMap::new()), rows: Mutex::new(HashMap::new()), read: Mutex::new(HashMap::new()), counts: Mutex::new(HashMap::new()), strict: false, broken: Mutex::new(None), proven: Mutex::new(vec![]), unproven: false, most: usize::MAX, asked: AtomicUsize::new(0), failed: Mutex::new(vec![]), last: Mutex::new(vec![]), words: std::sync::OnceLock::new() }; w.start = w.balances(&[])?; Ok(w)
     }
     fn note(&self, v: Value) { let _ = writeln!(self.log.lock().unwrap(), "{v}"); }
     fn balances(&self, lines: &[&str]) -> Res<Vec<i64>> {
@@ -427,7 +428,7 @@ fn limits(fact: &str, v: &[&V], yes: &[bool], on: &[bool], counted: Option<(&[Op
 fn close(s: &str) -> Option<usize> { let (mut i, mut deep) = (0, 0); while i < s.len() { let x = s.get(i..).unwrap_or(""); if x.starts_with("{{") { deep += 1; i += 2 } else if x.starts_with("}}") { if deep == 0 { return Some(i) } deep -= 1; i += 2 } else { i += 1 } } None }
 /// Puts values into a text, wherever it says {{...}}.
 fn fill(r: &mut Run, s: &str) -> Res<String> {
-    let mut out = String::new(); let mut s = s; while let Some((a, b)) = s.split_once("{{") { let k = close(b).ok_or("a `}}` is missing in this text")?; let (e, c) = (&b[..k], &b[k + 2..]); let mut p = P { t: lex(e)?, i: 0, n: 0 }; let x = p.expr()?; if *p.peek() != T::End { return Err(format!("`{e}` is not one value")) } out += a; out += &r.eval(&x)?.show(); s = c } Ok(out + s)
+    let mut out = String::new(); let mut s = s; while let Some((a, b)) = s.split_once("{{") { let k = close(b).ok_or("a `}}` is missing in this text")?; let (e, c) = (&b[..k], &b[k + 2..]); let mut p = P { t: lex(e)?, i: 0, n: 0, words: r.me.as_ref().and_then(|m| m.world.words.get()).map(|w| w.keys().cloned().collect()).unwrap_or_default() }; let x = p.expr()?; if *p.peek() != T::End { return Err(format!("`{e}` is not one value")) } out += a; out += &r.eval(&x)?.show(); s = c } Ok(out + s)
 }
 pub fn call(r: &mut Run, f: &str, v: Vec<V>) -> Res<V> {
     let at = |i: usize| v.get(i).ok_or(format!("`{f}` needs {} value(s)", i + 1)); let num = |i: usize| match at(i)? { V::Num(n) => Ok((n / ONE) as usize), x => Err(format!("`{f}` needs a number, and {} is {}", x.show(), x.kind())) };
@@ -463,22 +464,36 @@ pub fn call(r: &mut Run, f: &str, v: Vec<V>) -> Res<V> {
         _ => return Err(format!("there is no `{f}`")),
     })
 }
-enum W { Let(String, E), Act(A), Repeat(E, Vec<(W, usize)>), Fork(E, String, Vec<(W, usize)>), Leave(E, bool), Stop(E), Give(E) }
+enum W { Let(String, E), Act(A), Repeat(E, Vec<(W, usize)>), Fork(E, String, Vec<(W, usize)>), Leave(E, bool), Stop(E), Give(E), /** a word that the program defines: its name, what it takes, and what it does */ Word(String, Vec<String>, Vec<(W, usize)>) }
+/// Does this send out workers, or leave something for a list? A word of the program cannot: it only works something out and gives it back.
+fn forks(b: &[(W, usize)]) -> bool { b.iter().any(|(w, _)| match w { W::Fork(..) | W::Leave(..) => true, W::Repeat(_, b) | W::Word(_, _, b) => forks(b), _ => false }) }
 fn read(p: &mut P, top: bool) -> Res<Vec<(W, usize)>> {
     let mut out = vec![];
     loop {
         while p.eat(";") {} if *p.peek() == T::End { return if top { Ok(out) } else { p.err("a `}` is missing".into()) } } if !top && p.eat("}") { return Ok(out) } let l = p.line();
-        out.push((if p.eat("let") { let n = p.name("a name")?; p.want("=")?; W::Let(n, p.expr()?) } else if p.eat("repeat") { let n = p.or()?; p.want("{")?; W::Repeat(n, read(p, false)?) }
+        // `word NAME(A, B) { ... }`: the program makes a word of its own. Only at the top, and never with the name of a word that the language has.
+        let word = top && p.is("word") && matches!(p.t.get(p.i + 1), Some((T::Name(_), _)));
+        out.push((if word { p.i += 1; let n = p.name("the name of the word")?; if CALLS.contains(&n.as_str()) || super::CALLS.contains(&n.as_str()) { return p.err(format!("`{n}` is a word of the language, and nobody can change it. Give yours another name.")) } p.want("(")?; let mut takes = vec![]; while !p.eat(")") { if !takes.is_empty() { p.want(",")? } takes.push(p.name("the name of a value that the word takes")?) } p.want("{")?; let b = read(p, false)?; if forks(&b) { return p.err(format!("the word `{n}` cannot `fork` or `leave`. A word works something out and gives it back.")) } W::Word(n, takes, b) }
+            else if p.eat("let") { let n = p.name("a name")?; p.want("=")?; W::Let(n, p.expr()?) } else if p.eat("repeat") { let n = p.or()?; p.want("{")?; W::Repeat(n, read(p, false)?) }
             else if p.eat("fork") { let n = p.or()?; p.want("into")?; let to = p.name("the name of a list")?; p.want("{")?; W::Fork(n, to, read(p, false)?) }
             else if p.eat("leave") { let each = p.eat("each"); W::Leave(p.expr()?, each) } else if p.eat("stop") { p.want("when")?; W::Stop(p.or()?) } else if p.eat("give") { W::Give(p.expr()?) } else { W::Act(p.act()?) }, l))
     }
 }
 fn blank(vars: HashMap<String, V>, me: Me) -> Run { Run { tables: HashMap::new(), files: HashMap::new(), scopes: vec![Scope { vars, row: None, noun: String::new(), filter: false }], totals: vec![], fired: vec![], money: vec![], steps: 0, me: Some(me), trail: None, facts: None } }
+thread_local! { /** how deep one word is inside another, for each worker */ static DEEP: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+/// A word that the program defines itself. It sees the values it takes and nothing else of the program, so it gives the same for the same values wherever it is used. It can use every word of the language, and the other words of the program.
+pub fn word(r: &mut Run, f: &str, v: Vec<V>) -> Res<V> {
+    let w = r.me.as_ref().ok_or(format!("there is no `{f}` here"))?.world.clone(); let (takes, body) = w.words.get().and_then(|w| w.get(f)).ok_or(format!("there is no `{f}`"))?;
+    if takes.len() != v.len() { return Err(format!("the word `{f}` takes {} value(s), and got {}", takes.len(), v.len())) } if DEEP.get() >= 20 { return Err(format!("the word `{f}` uses itself without end")) }
+    let mine = vec![Scope { vars: takes.iter().cloned().zip(v).collect(), row: None, noun: String::new(), filter: false }]; let scopes = std::mem::replace(&mut r.scopes, mine);
+    DEEP.set(DEEP.get() + 1); let mut out = None; let z = go(r, body, &mut vec![], &mut out); DEEP.set(DEEP.get() - 1); r.scopes = scopes;
+    z.map_err(|e| format!("in the word `{f}`: {e}"))?; out.ok_or(format!("the word `{f}` gives nothing back. End it with `give`"))
+}
 /// Says whether the nearest `repeat` is to stop.
 fn go(r: &mut Run, b: &[(W, usize)], left: &mut Vec<V>, out: &mut Option<V>) -> Res<bool> {
     for (w, line) in b {
         let z = (|| -> Res<bool> { match w {
-            W::Let(n, e) => { let v = r.eval(e)?; r.scopes.last_mut().unwrap().vars.insert(n.clone(), v); } W::Act(a) => { r.act(a)?; } W::Leave(e, each) => match r.eval(e)? { V::List(l) if *each => left.extend(l), v => left.push(v) }, W::Stop(e) => return r.truth(e), W::Give(e) => *out = Some(r.eval(e)?),
+            W::Let(n, e) => { let v = r.eval(e)?; r.scopes.last_mut().unwrap().vars.insert(n.clone(), v); } W::Act(a) => { r.act(a)?; } W::Leave(e, each) => match r.eval(e)? { V::List(l) if *each => left.extend(l), v => left.push(v) }, W::Stop(e) => return r.truth(e), W::Give(e) => *out = Some(r.eval(e)?), W::Word(..) => {}
             W::Repeat(n, b) => for _ in 0..r.num(n)? / ONE { r.scopes.push(Scope { vars: HashMap::new(), row: None, noun: String::new(), filter: false }); let z = go(r, b, left, out); r.scopes.pop(); if z? { break } },
             W::Fork(n, to, b) => {
                 let n = (r.num(n)? / ONE) as usize; let V::List(mut had) = r.find(to)? else { return Err(format!("`{to}` is not a list. Make it first with: let {to} = []")) }; let mut vars = HashMap::new(); for s in &r.scopes { vars.extend(s.vars.clone()) } let me = r.me.as_mut().unwrap(); me.forks += 1; let (world, who) = (me.world.clone(), format!("{}g{}", me.who, me.forks));
@@ -493,7 +508,10 @@ fn go(r: &mut Run, b: &[(W, usize)], left: &mut Vec<V>, out: &mut Option<V>) -> 
 }
 /// Runs a program, and says what it gives.
 pub fn run(world: Arc<World>, program: &str) -> Res<Vec<String>> {
-    let b = read(&mut P { t: lex(program)?, i: 0, n: 0 }, true)?; let mut r = blank(HashMap::new(), Me { world: world.clone(), who: String::new(), forks: 0, talk: vec![], tried: vec![] }); let mut out = None; go(&mut r, &b, &mut vec![], &mut out)?;
+    // The words that the program defines are known before any of it is read, so one can use another, wherever they stand.
+    let t = lex(program)?; let names: Vec<String> = t.windows(2).filter_map(|x| match (&x[0].0, &x[1].0) { (T::Name(a), T::Name(b)) if a == "word" => Some(b.clone()), _ => None }).collect();
+    let mut b = read(&mut P { t, i: 0, n: 0, words: names }, true)?; let mut words = HashMap::new(); for (w, line) in std::mem::take(&mut b) { match w { W::Word(n, takes, body) => { world.note(json!({"event": "word", "name": n, "takes": takes, "line": line})); if words.insert(n.clone(), (takes, body)).is_some() { return Err(format!("line {line}: the word `{n}` is there twice")) } } w => b.push((w, line)) } } if !words.is_empty() { world.words.set(words).map_err(|_| "this world has run a program with words of its own already".to_string())?; }
+    let mut r = blank(HashMap::new(), Me { world: world.clone(), who: String::new(), forks: 0, talk: vec![], tried: vec![] }); let mut out = None; go(&mut r, &b, &mut vec![], &mut out)?;
     let v = texts(&out.ok_or("nothing was given back. End with `give` and a name")?); if !world.unproven { if let Some(l) = v.iter().find(|l| !world.proven.lock().unwrap().contains(l)) { return Err(format!("only lines that `prove` let through can be given, and this one is not proven: {l}")) } } world.note(json!({"event": "give", "lines": v, "seconds": world.began.elapsed().as_secs_f64()})); Ok(v)
 }
 /// What a recording says was answered, to run the same thing again without asking anyone.
@@ -570,6 +588,20 @@ mod tests {
         let second = log.lines().find(|l| l.contains("g2w1") && l.contains("asked")).unwrap(); assert!(second.contains("`rule x at row: when n > 10 w += 5` puts right 2") || !second.contains("ASIDE\\n- "), "{second}");
         // the same again, from the recording
         let (w, _) = world(recorded(&log)); assert_eq!(run(w, PROGRAM).unwrap(), [X, Y]);
+    }
+    /// The program makes words of its own, in Tacit. The swarm gives what it gives with the same lines written out.
+    #[test] fn a_program_makes_words_of_its_own() {
+        const WITH: &str = "// one word uses the other, which stands below it\nword tried(held, left, reply) {\n let how = measure(held, left, reply)\n give how.line\n}\nlet left = []\nlet held = []\nrepeat 2 {\n fork 2 into left { leave tried(held, left, ask(text(\"q.md\"))) }\n held = both([], left)\n}\ngive held\nword both(a, b) { give hold([a, b]) }\nword hold(lines) { give prove(lines) }";
+        let ask = || -> Asker { Box::new(|who, _| match who { "g1w1" => say(X), "g2w2" => say(Y), _ => say("rule z at row: w += 1") }) };
+        let (w, d) = world(ask()); assert_eq!(run(w.clone(), WITH).unwrap(), [X, Y]); let log = fs::read_to_string(d.join("out/log.jsonl")).unwrap(); assert!(log.contains(r#""event":"word""#) && log.contains(r#""name":"tried""#) && log.contains(r#""takes":["held","left","reply"]"#), "{log}");
+        // a word can be used in a text too
+        let (w, d) = world(ask()); fs::write(d.join("t.md"), "{{count(pair(7))}} of {{each_line(pair(7))}}").unwrap(); fs::write(d.join("show.tacit"), "").unwrap(); let e = run(w, "word pair(a) { give [a, a + 1] }\nlet l = []\nfork 1 into l { leave ask(text(\"t.md\")) }\ngive []"); assert!(e.is_ok(), "{e:?}"); assert!(fs::read_to_string(d.join("out/log.jsonl")).unwrap().contains("2 of - 7\\n- 8"));
+    }
+    /// A word sees the values it takes, and nothing else of the program. Nobody can give a word of the language another meaning. A word cannot send out workers.
+    #[test] fn a_word_of_the_program_has_its_limits() {
+        for (p, why) in [("let secret = 5\nword peek() { give secret }\nlet x = peek()\ngive []", "in the word `peek`"), ("word prove(x) { give x }\ngive []", "`prove` is a word of the language"), ("word count(x) { give 1 }\ngive []", "`count` is a word of the language"), ("let l = []\nword f() {\n fork 2 into l { leave 1 }\n give l\n}\ngive []", "cannot `fork` or `leave`"), ("word f() { give 1 }\nword f() { give 2 }\ngive []", "is there twice"), ("word f(a) { give f(a) }\nlet x = f(1)\ngive []", "uses itself without end"), ("word f(a) { give a }\nlet x = f(1, 2)\ngive []", "takes 1 value(s), and got 2"), ("word f(a) { let b = a }\nlet x = f(1)\ngive []", "gives nothing back"), ("repeat 1 { word f() { give 1 } }\ngive []", "line 1"), ("let x = nobody(1)\ngive []", "there is no `nobody(...)`")] { let (w, _) = world(Box::new(|_, _| say(X))); let e = run(w, p).unwrap_err(); assert!(e.contains(why), "{p}: {e}"); }
+        // a name called `word` is still a name, as it was before there were words
+        let (w, _) = world(Box::new(|_, _| say(X))); assert!(run(w, "let word = []\nword = [word, 1]\ngive []").is_ok());
     }
     #[test] fn a_worker_that_fails_stops_nobody_else() {
         let (w, d) = world(Box::new(|who, _| if who.ends_with("w1") { Err("no answer".into()) } else if who == "g1w2" { say(X) } else { say(Y) })); assert_eq!(run(w, PROGRAM).unwrap(), [X, Y]); assert!(fs::read_to_string(d.join("out/log.jsonl")).unwrap().contains("\"failed\""));

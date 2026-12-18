@@ -8,6 +8,18 @@ A Tacit program can send out workers. A worker is another AI agent. It knows not
 - `leave X` is for use in a `fork`: the worker puts X in the LIST. It can leave several things. `nothing` and what is already in the list are not added. Everything else that a worker worked out is gone when it is done.
 - `give X` at the end says what the result is.
 
+**Words of your own.** A program can add words to the language, written in Tacit:
+```
+word read_twice(held, shown, named, facts) {
+    let first = prove([held, conditions(held, shown, facts, 3)])
+    give prove([first, conditions(first, [shown, named], facts, 3)])
+}
+```
+- A word stands at the top of the program, outside every `repeat` and `fork`, anywhere in the file. It is used like any other: `held = read_twice(held, seen, amounts, known)`, also in a text.
+- Inside, it sees the values it takes and nothing else of the program. So it gives the same for the same values, wherever it is used. `give X` says what it gives back.
+- It can use every word on this page, and the other words of the program. It cannot `fork` or `leave`.
+- The words on this page belong to the language. Nobody can give one of them another meaning.
+
 **Asking**
 - `ask(TEXT)` asks a worker and gives its answer. Inside one worker, each further `ask` goes on with the same conversation, so the worker still knows what was said. Every `ask` is one run.
 - `text("NAME.md")` is one of your texts. Wherever a text says `{{X}}`, the value of X is put in. All names of the program can be used there, and so can everything on this page. `{{text("OTHER.md")}}` puts one text into another. `{{if C then X else Y}}` picks one of two.

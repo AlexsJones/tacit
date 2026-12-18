@@ -121,7 +121,7 @@ enum A { Skip, Set(String, Option<E>, &'static str, E) }
 #[derive(Clone, Debug)]
 enum S { Let(String, E), /** an amount that is always kept to the penny, whatever is done to it */ Money(String, E), Rule { name: Option<String>, when: Option<E>, then: Vec<A>, or: Vec<A> }, Total(String, String, String), Each { noun: String, table: E, when: Option<E>, body: Vec<(S, usize)> }, Give(E), /** a place in a program where the rules that name it are run, in their order */ Waypoint(String, Vec<(S, usize)>), /** a rule that says where it belongs, so its line can stand anywhere */ At(String, Box<S>) }
 pub struct Program { body: Vec<(S, usize)> }
-struct P { t: Vec<(T, usize)>, i: usize, n: usize }
+struct P { t: Vec<(T, usize)>, i: usize, n: usize, /** words that a swarm program defines itself */ words: Vec<String> }
 const WORDS: [&str; 18] = ["let", "rule", "when", "then", "else", "if", "skip", "each", "in", "where", "and", "or", "not", "of", "total", "give", "for", "is"];
 impl P {
     fn peek(&self) -> &T { &self.t[self.i].0 }
@@ -193,7 +193,7 @@ impl P {
         match self.peek().clone() {
             T::Num(n) => { self.i += 1; Ok(E::Num(n)) } T::Text(s) => { self.i += 1; Ok(E::Text(s)) }
             T::Name(n) if !WORDS.contains(&n.as_str()) => {
-                self.i += 1; if self.eat("(") { let a = self.list(")")?; if !CALLS.contains(&n.as_str()) && !swarm::CALLS.contains(&n.as_str()) { self.i -= 1; return self.err(format!("there is no `{n}(...)`. There are: {}", CALLS.join(", "))) } return Ok(E::Call(n, a)) }
+                self.i += 1; if self.eat("(") { let a = self.list(")")?; if !CALLS.contains(&n.as_str()) && !swarm::CALLS.contains(&n.as_str()) && !self.words.contains(&n) { self.i -= 1; return self.err(format!("there is no `{n}(...)`. There are: {}", CALLS.join(", "))) } return Ok(E::Call(n, a)) }
                 Ok(E::Name(n))
             }
             _ => self.err(format!("expected a value here, and found `{}`", self.seen())),
@@ -211,7 +211,7 @@ pub fn bare(s: &str) -> String { s.lines().map(|l| { let t = l.trim(); match l.r
 pub fn join(program: &str, lines: &[&str]) -> Res<String> {
     let mut out = program.trim_end().to_string() + "\n"; let mut had: Vec<&str> = vec![];
     for l in lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with("//")) {
-        let mut p = P { t: lex(&bare(l))?, i: 0, n: 0 }; let b = p.body(true).map_err(|e| format!("{} in: {l}", e.trim_start_matches("line 1: ")))?;
+        let mut p = P { t: lex(&bare(l))?, i: 0, n: 0, words: vec![] }; let b = p.body(true).map_err(|e| format!("{} in: {l}", e.trim_start_matches("line 1: ")))?;
         if !matches!(b.as_slice(), [(S::At(..), _)]) { return Err(format!("only a rule that says where it belongs can be joined, such as `rule NAME at WAYPOINT: when CONDITION ACTION`, and not: {l}")) }
         if !had.contains(&l) { had.push(l); out += l; out += "\n" }
     }
@@ -245,19 +245,19 @@ pub fn past(d: &Path) -> Res<Vec<Month>> {
 }
 /// The same line without its condition: its amount, wherever there is one.
 pub fn everywhere(program: &str, line: &str) -> Res<Program> {
-    let mut b = P { t: lex(&bare(line))?, i: 0, n: 0 }.body(true)?; let Some((S::At(w, r), l)) = b.pop() else { return Err("a rule says where it belongs".into()) }; let S::Rule { name, then, .. } = *r else { return Err("only a rule has a condition".into()) };
+    let mut b = P { t: lex(&bare(line))?, i: 0, n: 0, words: vec![] }.body(true)?; let Some((S::At(w, r), l)) = b.pop() else { return Err("a rule says where it belongs".into()) }; let S::Rule { name, then, .. } = *r else { return Err("only a rule has a condition".into()) };
     let mut p = parse(program)?; if !place(&mut p.body, &w, &(S::Rule { name, when: None, then, or: vec![] }, l), &mut vec![]) { return Err(format!("line {l}: there is no waypoint `{w}`")) } Ok(p)
 }
 /// Where a rule belongs and what it does, as it was written: the longest end of the line that is a rule without a condition.
 pub fn action(line: &str) -> Res<(String, String)> {
-    let read = |l: &str| -> Option<(String, bool)> { let b = P { t: lex(l).ok()?, i: 0, n: 0 }.body(true).ok()?; match b.as_slice() { [(S::At(w, r), _)] => match &**r { S::Rule { when, .. } => Some((w.clone(), when.is_some())), _ => None }, _ => None } };
+    let read = |l: &str| -> Option<(String, bool)> { let b = P { t: lex(l).ok()?, i: 0, n: 0, words: vec![] }.body(true).ok()?; match b.as_slice() { [(S::At(w, r), _)] => match &**r { S::Rule { when, .. } => Some((w.clone(), when.is_some())), _ => None }, _ => None } };
     let l = bare(line); let (at, _) = read(&l).ok_or("this is not one rule at a waypoint")?; let rest = l.split_once(':').ok_or("a `:` is missing")?.1.trim().to_string();
     for i in std::iter::once(0).chain(rest.match_indices(' ').map(|x| x.0 + 1)) { if rest.is_char_boundary(i) && read(&format!("rule x at {at}: {}", &rest[i..])).is_some_and(|x| !x.1) { return Ok((at, rest[i..].trim().to_string())) } } Err("this rule does nothing".into())
 }
 /// Facts, one expression for each. Gives those that can be read, with their text.
-pub fn facts(at: &str, lines: &[String]) -> (Facts, Vec<String>) { let mut f = Facts { at: at.into(), ask: vec![], seen: vec![] }; let mut t = vec![]; for l in lines { if let Ok(x) = lex(l) { let mut p = P { t: x, i: 0, n: 0 }; if let Ok(e) = p.or() { if *p.peek() == T::End { f.ask.push(e); t.push(l.clone()) } } } } (f, t) }
+pub fn facts(at: &str, lines: &[String]) -> (Facts, Vec<String>) { let mut f = Facts { at: at.into(), ask: vec![], seen: vec![] }; let mut t = vec![]; for l in lines { if let Ok(x) = lex(l) { let mut p = P { t: x, i: 0, n: 0, words: vec![] }; if let Ok(e) = p.or() { if *p.peek() == T::End { f.ask.push(e); t.push(l.clone()) } } } } (f, t) }
 pub fn parse(s: &str) -> Res<Program> {
-    let mut p = P { t: lex(&bare(s))?, i: 0, n: 0 }; let (at, mut body): (Vec<_>, Vec<_>) = p.body(true)?.into_iter().partition(|(s, _)| matches!(s, S::At(..)));
+    let mut p = P { t: lex(&bare(s))?, i: 0, n: 0, words: vec![] }; let (at, mut body): (Vec<_>, Vec<_>) = p.body(true)?.into_iter().partition(|(s, _)| matches!(s, S::At(..)));
     for (s, l) in at { let S::At(w, r) = s else { unreachable!() }; let mut names = vec![]; if !place(&mut body, &w, &(*r, l), &mut names) { return Err(format!("line {l}: there is no waypoint `{w}`. There are: {}", if names.is_empty() { "none".into() } else { names.join(", ") })) } }
     Ok(Program { body })
 }
@@ -370,6 +370,7 @@ impl Run {
             E::Share(p, x) => { let (p, x) = (self.num(p)?, self.num(x)?); V::Num(places(times(p, x)? / 100, 2)) }
             E::If(c, a, b) => if self.truth(c)? { self.eval(a)? } else { self.eval(b)? },
             E::Call(f, a) if swarm::CALLS.contains(&f.as_str()) => { let v: Vec<V> = a.iter().map(|x| self.eval(x)).collect::<Res<_>>()?; swarm::call(self, f, v)? }
+            E::Call(f, a) if self.me.as_ref().is_some_and(|m| m.knows(f)) => { let v: Vec<V> = a.iter().map(|x| self.eval(x)).collect::<Res<_>>()?; swarm::word(self, f, v)? }
             E::Call(f, a) => self.call(f, a)?,
         })
     }

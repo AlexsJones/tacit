@@ -12,7 +12,9 @@ So far people wrote the swarm program (`bets/17-rehearsal/seen`). Here an agent 
 2. **Improve.** The main agent is asked once (`BRIEF.md`). It gets the page about the language (`texts/SWARM.md`), the goal, the program and its texts, and the three accounts. It writes a changed `program.tacit` and any new texts. Tacit tries them out with workers that only pretend, and the main agent may put them right twice. `delta.txt` then shows exactly what changed: the program line by line, every new text in full, and what the main agent said about it.
 3. **Decide.** Both programs run on six new companies with the same workers, past months and runs. `rig verdict` decides, with the same test as in bet 3: the differences company by company, and how often a lead that large comes up if the signs are set by chance.
 
-People own the goal, the proof, the words of the language, the brief and the limits. The main agent cannot change any of them. A text that is given cannot be overwritten: it writes another one and uses that name.
+**The main agent can also add words to the language.** A program can now define words in Tacit: `word NAME(A, B) { ... give X }`. Such a word sees the values it takes and nothing else, it can use every word of the language and the other words of the program, and it cannot send out workers. `delta.txt` lists the words that were added. The hand-written program with its two-line reading made into a word `read_twice` gives the same 17 lines on a practice company, line for line.
+
+People own the goal, the proof, the words that the language has, the brief and the limits. The main agent cannot change any of them. A text that is given cannot be overwritten: it writes another one and uses that name.
 
 **Pass:** the changed program gets more balances right on new months than the one it started from, p < 0.05. With six companies that means it is ahead in total and in nearly every company. A main agent that writes no program that runs has failed: the changed program is then the one it started from.
 
@@ -24,7 +26,7 @@ People own the goal, the proof, the words of the language, the brief and the lim
 - **A limit of this world:** practice companies and new companies draw from the same 37 rules. So an amount carried over from an account could help by itself. The brief says that new companies have rules of their own, and `delta.txt` shows every text in full, so a text that names amounts can be seen. It is reported, and it decides nothing.
 
 ## What it cannot show
-- That an agent can improve *the language*. In this build the main agent changes the program and its texts. It cannot add a word, because a swarm program cannot define one yet. If bet 4 is to cover the language too, that is the next thing to build.
+- That a new word helps by being a word. A word of the program does nothing that the same lines written out would not do (see below). What it adds is a name for a step, which the next program and the next reader can use.
 - That the change helps on another kind of work. That is bet 5.
 - More than one main agent and one change. If it fails, one thing is changed and it is tried once more on new companies.
 
@@ -34,4 +36,4 @@ People own the goal, the proof, the words of the language, the brief and the lim
 3. **How many new companies.** Six is the default. More cost more and can show a smaller lead.
 
 ## The dry run (no model)
-With a script in the place of the model: as the main agent it sends out six workers for amounts where there were four, and adds one text. The whole of `run.sh` then goes through: practice, account, brief (about 8 thousand tokens with one account), the try with pretend workers, `delta.txt`, both programs on a company, and the verdict. It shows that the machinery works, and nothing about Tacit.
+With a script in the place of the model: as the main agent it sends out six workers for amounts where there were four, adds one text, and makes the reading a word of its own. The whole of `run.sh` then goes through: practice, account, brief (about 8 thousand tokens with one account), the try with pretend workers, `delta.txt`, both programs on a company, and the verdict. It shows that the machinery works, and nothing about Tacit.
