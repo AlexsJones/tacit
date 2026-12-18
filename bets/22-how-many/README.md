@@ -17,3 +17,12 @@ Nearly all of the 17 are flat sums on invoices, such as "£10 is added to every 
 - Practice on `DRAW=91`, not counted. Limit: 30 minutes for the counted run.
 
 **What a pass would not show:** anything about a model or about Tacit against no Tacit.
+
+**Practice, not counted** (`practice.txt`: the three companies of the look, `DRAW=91`, right amounts given)
+
+| | Whole rules of 20 | Balances right on new months, of 360 | At the start |
+|---|---|---|---|
+| The core before the change | 8.7 | 189 (52%) | 82 |
+| With the change | 12.3 | 238 (66%) | 82 |
+
+Of the 17 rules that were never read, 8 are found whole now and 4 more in part. Still not read: two rules for the customer whose sum hides behind others, and "£20 off every invoice of kind 10 in a year that can be divided by 5" is held with a condition that does nothing on new months. Frozen as built: 86 tests pass, and the old recordings replay the same.
