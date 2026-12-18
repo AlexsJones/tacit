@@ -34,4 +34,13 @@ About 28 minutes from the test set down to the result, $0, no model. It was expe
 
 **What it does not show:** that it cannot be done. No way of dropping amounts that are not needed was tried.
 
-**The second try is not run yet.** The one change would be: after reading, drop every amount that the others can stand in for, and read again. It is not built.
+## Second try: set down before the change was built (2026-12-18)
+**The one change:** after reading, Tacit drops an amount when one or two other amounts make up its pennies in at least nine tenths of the places where it was read. Each of those others must itself be read in at least 4 places. Of two amounts that can stand in for each other, the one read in fewer places goes. Then the rest is read again. At most three readings.
+
+**The test:** six new companies (`DRAW=8`), and everything else as in the first try: 16 of the 20 right amounts, 150 wrong ones from the workers of `14-tangled/try-2`, no model.
+- **Pass, unchanged: at least 5 of 20 rules whole on average, in the better of the two ways.**
+- Practice first on `DRAW=9`, not counted. From practice it is also reported whether the two tests that passed before get worse (right amounts only, and 20 right with 20 wrong).
+- Limit: one hour for the counted run.
+
+If it fails, this bet has failed twice and stops here.
+
