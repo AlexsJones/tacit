@@ -1,0 +1,39 @@
+PRACTICE, no model: the recorded swarm of 14-tangled/try-2 on its own company (DRAW=6, 192 candidates, 16 right)
+== ALSO=not used (Tacit alone)
+   192 candidates from 14-tangled/try-2, 16 of them an amount of this company's rules
+   company 1: Tacit named 7 amounts with nothing held, and 3 of the 20 rules have their amount among them
+      RIGHT in 9 balances: rule s1 at customer: balance += 50
+      wrong in 6 balances: rule s2 at customer: balance += 15
+      RIGHT in 4 balances: rule s3 at invoice: left += 0.25% of full
+      wrong in 3 balances: rule s4 at customer: balance -= 28
+      RIGHT in 3 balances: rule s5 at customer: balance -= 20
+      wrong in 3 balances: rule s6 at customer: balance += 12
+      wrong in 3 balances: rule s7 at customer: balance += 30
+   company 1, proven lines only: 5 of 20 whole, 20 lines held, 10 of them with a wrong amount, 10 of 120 right on new months (6 at the start), 8 rounds, 113 s
+   company 1, with helping lines: 5 of 20 whole, 20 lines held, 11 of them with a wrong amount, 10 of 120 right on new months (6 at the start), 8 rounds, 88 s
+== ALSO=all
+   192 candidates from 14-tangled/try-2, 16 of them an amount of this company's rules
+   company 1: Tacit named 7 amounts with nothing held, and 3 of the 20 rules have their amount among them
+      RIGHT in 9 balances: rule s1 at customer: balance += 50
+      wrong in 6 balances: rule s3 at customer: balance += 15
+      RIGHT in 4 balances: rule s68 at invoice: left += 0.25% of full
+      wrong in 3 balances: rule s9 at customer: balance -= 28
+      RIGHT in 3 balances: rule s8 at customer: balance -= 20
+      wrong in 3 balances: rule s10 at customer: balance += 12
+      wrong in 3 balances: rule s11 at customer: balance += 30
+   company 1, proven lines only: 2 of 20 whole, 3 lines held, 0 of them with a wrong amount, 9 of 120 right on new months (6 at the start), 2 rounds, 66 s
+   company 1, with helping lines: 2 of 20 whole, 3 lines held, 0 of them with a wrong amount, 9 of 120 right on new months (6 at the start), 2 rounds, 56 s
+== ALSO=shown
+   192 candidates from 14-tangled/try-2, 16 of them an amount of this company's rules
+   company 1: Tacit named 9 amounts with nothing held, and 4 of the 20 rules have their amount among them
+      RIGHT in 9 balances: rule s1 at customer: balance += 50
+      RIGHT in 7 balances: rule s2 at invoice: left += 15
+      wrong in 6 balances: rule s3 at customer: balance += 15
+      RIGHT in 4 balances: rule s4 at invoice: left += 0.25% of full
+      wrong in 3 balances: rule s5 at customer: balance -= 28
+      RIGHT in 3 balances: rule s6 at customer: balance -= 20
+      wrong in 3 balances: rule s7 at customer: balance += 12
+      wrong in 3 balances: rule s8 at customer: balance += 30
+      wrong in 3 balances: rule s9 at invoice: left += 0.75% of left
+   company 1, proven lines only: 2 of 20 whole, 8 lines held, 4 of them with a wrong amount, 11 of 120 right on new months (6 at the start), 4 rounds, 69 s
+   company 1, with helping lines: 2 of 20 whole, 8 lines held, 4 of them with a wrong amount, 11 of 120 right on new months (6 at the start), 4 rounds, 55 s

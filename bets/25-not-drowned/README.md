@@ -23,3 +23,20 @@ Marks:
 - Practice, not counted: the two recorded swarms on their own companies (`FROM=14-tangled/try-1` and `try-2`), and `DRAW=9`. Limit: 40 minutes for the counted run.
 
 **What a pass would not show:** that it holds with a real swarm's list. Wrong amounts drawn from another company are easier to tell from right ones than a swarm's own wrong guesses, which are often sums of two real rules. The two recorded swarms are used up as practice, so the real test needs a model.
+
+## Practice, before the counted run (not counted; `practice-1.txt`, `practice-2.txt`)
+Whole rules of 20, proven lines only:
+
+| Company | alone | all | shown, as first built | shown, as run |
+|---|---|---|---|---|
+| The recorded swarm of `14-tangled/try-2` (192 candidates, 16 right) | 5 | 2 | 2 | 5 |
+| The recorded swarm of `14-tangled/try-1` (81 candidates, 3 right) | 0 | 0 | | 0 |
+| `DRAW=9` with a made list (16 right, 176 wrong) | 2 | 0 | | 2 |
+
+**One refinement, made in practice.** As first built, `shown` did no better than `all`. The list showed why: workers name the same flat sum in the other place (`balance += 15` beside `left += 15`), and wrong sums that are the whole leftover of three balances by chance. So a candidate that is a flat sum, or a share of one of the bases, is not taken from the workers: Tacit's own search has every one of those already, and it knows in which place a sum belongs. Only what the search cannot say is taken (such as `7% of (full - 3000)`), and only once it shows.
+
+**What that means, said before the counted run.**
+- With the refinement `shown` gave exactly what Tacit gets alone, in all three. The harm is gone. There is no help.
+- The reason is in the rules of this world: **33 of the 37 amounts are flat sums or plain shares, which Tacit's own search already tries.** Only 4 are of another kind. So a worker who names an amount tells Tacit nothing it can test, unless the amount is one of those 4 and shows.
+- So the mark "a help" is not expected to be met. It is also the question of `15-sorting` from another side (find 16 right amounts among 176 wrong ones), and that line failed twice and is stopped. It is run once as set down, and there is no second try on it.
+- The marks are as they were set down.
