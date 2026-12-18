@@ -11,6 +11,10 @@ Bet 3 of the goal asks whether a swarm with Tacit gets more balances right than 
 
 No side is told how many rules there are. At the end it prints two tables for each company and side: balances right on 20 new months, of 120, and how much of the wrong money is put right there, in percent. The second is only reported. With 20 rules a wrong balance has 6 rules behind it (`19-crowd`), so hardly any balance is right to the penny on either side, and the money still shows who is nearer.
 
+**The other way to run it:** `SPARSE=3 BASE_URL=... MODEL=... ./bets/17-rehearsal/run.sh`. Then every hidden rule is in force for 3 of the 12 customers only (`20-sparse`), and 20 rules have 2 rules behind a wrong balance where they have 6 now. Every side is told in one sentence that a rule may be for some customers only, and the Tacit programs know the fact `customer`. The results go to their own folder, so both ways can be run. Which of the two bet 3 should use is Alex's to decide.
+
+What the workers were shown is copied into the results folder (`pages`).
+
 **What we know before it runs** (Haiku 5.5 at low effort, on this machine)
 - 3 rules: `tacit-one` got 60 and 100 of 120 on two companies. `plain` got 39 on the first of them, which is where it started. `plain-code` has never run with a model.
 - 20 rules: `tacit-many` got 1 rule of 20 and 8 of 120 balances. `tacit-one` got none.

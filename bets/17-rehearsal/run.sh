@@ -13,9 +13,12 @@
 # EFFORT      how much a GLM model thinks: low, high or max (default high)
 # MAX_TOKENS  most tokens in one answer, thinking included (default 64000)
 # EXTRA       JSON added to each request, in place of what EFFORT adds
+# SPARSE      3 means: every hidden rule is in force for 3 of the 12 customers only (bets/20-sparse). Then more rules are more
+#             things to find and not more rules behind every balance. Every side is told that a rule may be for some customers
+#             only, and the Tacit programs know the fact `customer`. Left out, the companies are as before. Results go to their own folder
 # ASK         a command that answers in the place of a model, for trying the script out
 set -euo pipefail
-cd "$(dirname "$0")/../.."; H=bets/17-rehearsal; OUT="${OUT:-$H/out}"
+cd "$(dirname "$0")/../.."; H=bets/17-rehearsal; if [ "${SPARSE:-0}" = 0 ]; then unset SPARSE; OUT="${OUT:-$H/out}"; else export SPARSE; OUT="${OUT:-$H/out-sparse$SPARSE}"; fi
 for c in cargo curl bwrap python3; do command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }; done
 if [ -z "${ASK:-}" ]; then : "${BASE_URL:?say where the model server is, e.g. BASE_URL=http://localhost:8000/v1}" "${MODEL:?say which model, e.g. MODEL=glm-5.3}"
   THINK_AS='{"chat_template_kwargs": {"reasoning_effort": "'"${EFFORT:-high}"'"}}'
@@ -23,12 +26,20 @@ if [ -z "${ASK:-}" ]; then : "${BASE_URL:?say where the model server is, e.g. BA
 echo "building"; cargo build --release --quiet; (cd bets/rig && cargo build --release --quiet); RIG="$PWD/bets/rig/target/release/rig"
 [ -n "${ASK:-}" ] || "$RIG" race-doctor || { echo "The server has to give such an answer first. Nothing was started."; exit 1; }
 mkdir -p "$OUT"; ulimit -n 4096 2>/dev/null || true
+# What the workers are shown is kept with the results. With SPARSE every page says that a rule may be for some customers only.
+P="$OUT/pages"; mkdir -p "$P/one" "$P/many"; cp "$H"/one/* "$P/one/"; cp "$H"/many/* "$P/many/"; cp "$H/PLAIN.md" "$H/PLAIN-CODE.md" "$P/"
+if [ -n "${SPARSE:-}" ]; then HINT=' A rule may be in force for some customers only.'
+  for f in "$P/one/FIND.md" "$P/many/FIND.md" "$P/PLAIN.md" "$P/PLAIN-CODE.md"; do sed -i "1s/or the balance of some customers\./or the balance of some customers.$HINT/" "$f"; done
+  for f in "$P/one/MORE.md" "$P/many/MORE.md"; do sed -i "1s/house rules that nobody wrote down\./house rules that nobody wrote down.$HINT/" "$f"; done
+  for f in "$P"/*/FIND.md "$P"/*/MORE.md "$P"/PLAIN*.md; do grep -q 'for some customers only' "$f" || { echo "no place for the hint in $f"; exit 1; }; done
+  for d in one many; do grep -qx customer "$P/$d/KNOWN.md" || echo customer >> "$P/$d/KNOWN.md"; done; fi
+PP="${P#bets/}"
 # The four sides. `plain` and `code` have no Tacit: in `code` a worker can have its own Python run on the past months before it answers, and every such turn is one of its swarm's runs. `one` is the Tacit program where a worker names the one amount it believes in, `many` the one where it names many candidates.
-one() { PROGRAM=17-rehearsal/one "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-one"  > "$OUT/n$1-d$2-tacit-one.txt"  2>&1 || true; }
-many() { PROGRAM=17-rehearsal/many "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-many" > "$OUT/n$1-d$2-tacit-many.txt" 2>&1 || true; }
-plain() { PAGE=17-rehearsal/PLAIN.md "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain" > "$OUT/n$1-d$2-plain.txt" 2>&1 || true; }
-code() { TURNS=3 PAGE=17-rehearsal/PLAIN-CODE.md "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain-code" > "$OUT/n$1-d$2-plain-code.txt" 2>&1 || true; }
-export -f one many plain code; export RIG OUT
+one() { PROGRAM="$PP/one" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-one"  > "$OUT/n$1-d$2-tacit-one.txt"  2>&1 || true; }
+many() { PROGRAM="$PP/many" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-many" > "$OUT/n$1-d$2-tacit-many.txt" 2>&1 || true; }
+plain() { PAGE="$PP/PLAIN.md" "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain" > "$OUT/n$1-d$2-plain.txt" 2>&1 || true; }
+code() { TURNS=3 PAGE="$PP/PLAIN-CODE.md" "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain-code" > "$OUT/n$1-d$2-plain-code.txt" 2>&1 || true; }
+export -f one many plain code; export RIG OUT PP
 for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do for side in plain code one many; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-8}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
 echo; echo "Balances right on new months, of 120"; printf '%-6s %-8s %-6s %-8s %-11s %-10s %-10s\n' rules company start plain plain-code tacit-one tacit-many
 for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do
