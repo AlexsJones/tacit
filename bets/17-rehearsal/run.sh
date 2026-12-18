@@ -61,4 +61,6 @@ for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do
   get() { sed -n 's/^Wrong money put right on new months: \(-\{0,1\}[0-9]*\)%.*/\1/p' "$OUT/n$n-d$d-$1.txt" 2>/dev/null | tail -1; }
   printf '%-6s %-8s' "$n" "$d"; for c in $COLS; do v="$(get "$c" || true)"; if ran "$c"; then printf ' %-11s' "${v:-none}"; else printf ' %-11s' "-"; fi; done; echo
 done; done | sed 's/  *$//' | tee "$OUT/money.txt"
+# An answer that thought until there was no room left, and said nothing, is a run spent for nothing. If one side has many more of them, the limit decides and not the side.
+echo; echo "Answers with nothing said, cut off at the most tokens"; for f in "$OUT"/n*-d*-*.txt; do l="$(grep -h '^Answers with nothing said' "$f" | tail -1 || true)"; [ -n "$l" ] && printf '%-28s %s\n' "$(basename "$f" .txt)" "${l##*: }"; done | tee "$OUT/cut-off.txt"
 echo; echo "\"none\" means that side did not finish: see its file in $OUT. To send it back:  git add $OUT && git commit -m \"Rehearsal for bet 3\" && git push"

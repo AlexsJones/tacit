@@ -20,3 +20,30 @@
 | Reading twice | 25 | 191 |
 
 Nothing was changed after practice. Reading twice takes about twice as long: 12 minutes for a company here, where the others took 8.
+
+## PASSED at the first try (commit de8fd44, `result-1.txt`)
+Six new companies (`DRAW=16`), 20 rules, each for 3 of 12 customers, a list of 16 right and 176 wrong amounts each. No model, $0. Proven lines only.
+
+| How the list is taken in | Whole rules, of 120 | Balances right on new months, of 720 (178 at the start) |
+|---|---|---|
+| Tacit alone: not at all | 29 | 311 |
+| Only what shows | 40 | 337 |
+| All together | 27 | 296 |
+| **Reading twice: what shows first, then everything** | **47** | **380** |
+
+**Pass mark: at least as many balances right as only what shows (337) and as all together (296). It got 380.**
+
+By company, reading twice against only what shows: 65, 78, 63, 53, 72, 49 against 41, 61, 67, 55, 63, 50. Far better in three, a little worse in three.
+
+**Reported, rules for all customers** (7 of 720 right at the start): only what shows 35, all together 35, reading twice 36. No difference there, and all three stay near nothing.
+
+**What we learnt**
+- **With rules for some customers, a swarm's list now adds to what Tacit gets alone: 380 against 311 of 720, or 53% against 43%.** Until today no way of taking the list in was clearly ahead of Tacit alone. So there is room for workers on the Tacit side, if their lists are about as good as the made one.
+- The order matters. The same candidates read all at once get fewer balances right than Tacit alone (296 against 311).
+- It costs time: 12 to 15 minutes of reading for a company on this machine, where the other ways took 8.
+
+**What it does not show**
+- What a real swarm's list does. This list is made: 16 of the 20 right amounts are in it. Whether GLM workers name that many is what the rehearsal will show.
+- Anything about Tacit against no Tacit.
+
+**Done because of it:** the program `seen` of the rehearsal reads twice (`17-rehearsal/seen/swarm.tacit`). Its page for workers says that all candidates are read, and now that is true again.

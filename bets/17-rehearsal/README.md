@@ -42,3 +42,19 @@ Tried out with a script in the place of the model (`SPARSE=3`, 5 rules, companie
 **A slow server must not favour one side** (found by trying it out, 2026-12-18). A swarm with Tacit had 60 minutes. When they ran out, it skipped its last questions, went on without them, and still gave a result. The side without Tacit has no clock. Now a swarm that runs out of time is no result (`NOT DONE`), and running the command again takes up the answers it has. The limit is 600 minutes, so that it should not cut in (`MINUTES`). A question that gets no answer was already no result on both sides, and the server is tried again for up to four hours first.
 
 **Two runs at the same time must not write over each other** (found the same morning). A company's books lay in one temporary folder named by its number alone. A company with rules for some customers and the one with rules for all have the same number, so the two commands above, run at the same time, wrote over each other's books. One such run stopped with an error; another could have gone on with the wrong books. Now the folder's name says which kind of company it is, and every file is written whole, so nobody reads half of one. Tried: both commands at the same time give the same numbers as one after the other.
+
+## After the first answers from the rig (2026-12-18, 10:30)
+The rig ran the old script of bet 6 (`bets/06-race/run.sh`) on GLM-5.3, not this one. Its result is void by its own rule. It shows what the server is like:
+- An answer is long: 14,000 tokens at the middle on one side, 26,000 on the other, and two to four minutes.
+- 8% and 17% of the answers thought until the 64,000 tokens were used up, and said nothing.
+- Connections broke off under load. Trying again got the answers.
+
+**So the rehearsal starts smaller:** one company, the stronger side without Tacit and the Tacit program, at most 72 questions.
+
+    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 SPARSE=3 SIZES=20 DRAWS=21 SIDES="code seen" AT_ONCE=2 ./bets/17-rehearsal/run.sh
+
+The second company is `DRAWS="21 22"` with the same command: what is done is not run twice.
+
+**Changed for it:**
+- **`tacit-seen` reads twice** (`26-shown-then-all`): what shows first, then everything that workers named. With a made list it got 380 of 720 balances right, where only what shows got 337 and Tacit alone 311.
+- **A third table: answers with nothing said**, for each side. If one side loses many more runs to the limit, the limit decides and not the side. In bet 6 a run was void when more than 1 in 10 answers on either side were cut off. Whether that holds for bet 3 is for Alex to say.
