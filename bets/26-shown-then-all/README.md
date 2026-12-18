@@ -47,3 +47,13 @@ By company, reading twice against only what shows: 65, 78, 63, 53, 72, 49 agains
 - Anything about Tacit against no Tacit.
 
 **Done because of it:** the program `seen` of the rehearsal reads twice (`17-rehearsal/seen/swarm.tacit`). Its page for workers says that all candidates are read, and now that is true again.
+
+## A look at time, for the rig (`time-look.txt`, practice company 9, no model)
+A real swarm may name more candidates than the made list has. Reading twice, one company alone on this machine:
+
+| Candidates | Balances right on new months, of 120 (38 at the start) | Time |
+|---|---|---|
+| 16 right and 60 wrong | 79 | 4 rounds, 172 s |
+| 16 right and 241 wrong | 77 | 7 rounds, 387 s |
+
+Four times as many wrong candidates cost about a quarter more time for a round, and two balances. So a long list from real workers should neither hold the rig up nor spoil the reading. The exact command for the rig was also tried here with a script in the place of the model, on its own company (20 rules for some customers, company 21): it runs to the end, and Tacit alone gets 41 of 120 there, where 26 are right at the start.
