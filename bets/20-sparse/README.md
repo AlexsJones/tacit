@@ -41,3 +41,27 @@ At 37 rules the mark was missed, and the guess was that a rule for 3 customers h
 - Three companies with 37 rules (`SPARSE=3 CUSTOMERS=12 TOGETHER=yes DRAW=91 rig many 37 3`), right amounts given, no model.
 - **The same mark: at least 12 rules whole on average and at least a quarter of the balances right on new months**, in the better of the two ways.
 - Limit: 30 minutes.
+
+## The mark was missed again: 5.7 of 37 with twice the examples (commit 5b2ec57, `look-2.txt`)
+| 37 rules, each for 3 of 12 customers, right amounts given | Whole on average | Balances right on new months | At the start |
+|---|---|---|---|
+| 6 customers a month (the first look) | 5.7 / 5.3 | 15% | 7% |
+| 12 customers a month | 4.7 / 5.7 | 18% | 7.5% |
+
+**So it is not the number of examples.** Twice as many changed nothing.
+
+**What it is instead, from looking inside one company:**
+1. **My change of the same night was dropping real rules.** In `15-sorting` Tacit learnt to drop an amount that two others can stand in for. With 37 real amounts many are sums of two others (-25 is -40 and +15), and it dropped 6 of the 32 real amounts in that company, one of them read in 75 places. The flaw: a flat amount such as -40 is possible in every balance, so any flat amount that is the sum of two others looks replaceable everywhere. Without the change, on the same companies (`without-the-dropping.txt`):
+
+| | With the dropping | Without it |
+|---|---|---|
+| 20 rules, whole of 20 | 6.0 / 8.3 | 8.7 / 9.0 |
+| 20 rules, balances right of 360 | 164 / 186 | 189 / 183 |
+| 37 rules, whole of 37 | 5.7 / 5.3 | 5.7 / 6.3 |
+| 37 rules, balances right of 360 | 53 / 55 | 62 / 65 |
+
+   **The dropping is taken out of Tacit again** (see `15-sorting`). It helped only where wrong amounts were drawn at random from another company, did nothing on a real swarm's own candidates, and cost rules wherever the amounts were right.
+2. **Two rules with the same amount.** The 37 rules have only 32 different amounts. Tacit reads two rules with one amount as one, and one condition cannot say "these customers when this, or those customers when that".
+3. **"Whole" asks for one line.** A rule for three customers is often held as two or three lines, one for each customer, and then none of them is 80% of the rule. So "whole" counts too few here. The balances do not have that fault, and they also missed the mark: 17% without the dropping, where a quarter was wanted.
+
+**Where that leaves the switch:** with 20 rules it gives a range to measure in (23% right at the start, 52% with Tacit and the amounts given). With 37 it is still hard, for reasons that are about our 37 rules and about how conditions are written, and less about tangle.

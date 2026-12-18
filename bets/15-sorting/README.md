@@ -94,3 +94,17 @@ Two of the six companies went from 0 rules to 5, two stayed, two lost one. So th
 | First try | 81 | 3 | 0 / 0 | 1 / 2 (0 at the start) |
 
 On the swarm's own company the change makes next to no difference. The workers fitted their candidates to this company's balances, so far more of them stand for sums of its rules than in the random draws of the test above. And facts are not what was missing in that swarm: with every fact given, Tacit still makes 2 rules of the 16 right amounts.
+
+## The change is taken out again (2026-12-18, later the same night)
+Above it says that the dropping stays. It does not. `20-sparse` showed its flaw plainly: a flat amount is possible in every balance, so any real flat amount that is the sum of two other real ones was dropped, 6 of 32 real amounts in one company. All the measurements together:
+
+| Where | Before the change | With it |
+|---|---|---|
+| 150 wrong amounts drawn at random from another company's workers (the counted companies) | 0.8 | 2.2 |
+| 20 wrong amounts drawn at random | 4.3 / 6.7 | 8.3 / 9.3 |
+| A real swarm's own candidates, on its own company | 2 | 2 |
+| Right amounts only, as in `12-many` | 6.7 / 9.7 | 7.0 / 8.7 |
+| Right amounts only, rules for 3 of 12 customers, 20 rules | 8.7 / 9.0 | 6.0 / 8.3 |
+| The same with 37 rules | 5.7 / 6.3 | 5.7 / 5.3 |
+
+It helps only where the wrong amounts are strangers to the company, which is not how a swarm's candidates are. So `src/swarm.rs` is again exactly as it was before the second try (83 tests). The way to do this properly needs the conditions: an amount should only be dropped for two others if their conditions also hold where it was read. That is not built.
