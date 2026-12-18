@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# A rehearsal for bet 3: the same swarm with Tacit and without it, on the same companies, as the work grows.
+# It does not count. It shows whether both sides get something right at each size, which bet 3 needs before it is run.
+# Stop it at any time and run the same command again: a swarm that is done is not run twice.
+#
+#   BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 ./bets/17-rehearsal/run.sh
+#
+# SIZES       hidden rules in a company (default "3 5 10 20")
+# DRAWS       which companies of each size (default "21 22")
+# AT_ONCE     swarms at work at once (default 6). Each has up to 4 workers asking at a time
+# RUNS        questions a swarm may ask (default 36, the same on every side)
+# API_KEY     only if the server needs one. It is never written to a file
+# EFFORT      how much a GLM model thinks: low, high or max (default high)
+# MAX_TOKENS  most tokens in one answer, thinking included (default 64000)
+# EXTRA       JSON added to each request, in place of what EFFORT adds
+# ASK         a command that answers in the place of a model, for trying the script out
+set -euo pipefail
+cd "$(dirname "$0")/../.."; H=bets/17-rehearsal; OUT="${OUT:-$H/out}"
+for c in cargo curl bwrap python3; do command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }; done
+if [ -z "${ASK:-}" ]; then : "${BASE_URL:?say where the model server is, e.g. BASE_URL=http://localhost:8000/v1}" "${MODEL:?say which model, e.g. MODEL=glm-5.3}"
+  export MAX_TOKENS="${MAX_TOKENS:-64000}"; case "${MODEL:-}" in *[gG][lL][mM]*) export EXTRA="${EXTRA:-{\"chat_template_kwargs\": {\"reasoning_effort\": \"${EFFORT:-high}\"\}\}}" ;; esac; fi
+echo "building"; cargo build --release --quiet; (cd bets/rig && cargo build --release --quiet); RIG="$PWD/bets/rig/target/release/rig"
+[ -n "${ASK:-}" ] || "$RIG" race-doctor || { echo "The server has to give such an answer first. Nothing was started."; exit 1; }
+mkdir -p "$OUT"; ulimit -n 4096 2>/dev/null || true
+# The three sides. `one` is the Tacit program where a worker names the one amount it believes in, `many` the one where it names many candidates.
+one() { PROGRAM=17-rehearsal/one "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-one"  > "$OUT/n$1-d$2-tacit-one.txt"  2>&1 || true; }
+many() { PROGRAM=17-rehearsal/many "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-many" > "$OUT/n$1-d$2-tacit-many.txt" 2>&1 || true; }
+plain() { PAGE=17-rehearsal/PLAIN.md "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain" > "$OUT/n$1-d$2-plain.txt" 2>&1 || true; }
+export -f one many plain; export RIG OUT
+for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do for side in plain one many; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-6}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
+echo; echo "Balances right on new months, of 120"; printf '%-6s %-8s %-6s %-8s %-10s %-10s\n' rules company start plain tacit-one tacit-many
+for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do
+  get() { sed -n 's/^Balances right on new months: \([0-9]*\) of [0-9]* (\([0-9]*\) at the start).*/\1 \2/p' "$OUT/n$n-d$d-$1.txt" 2>/dev/null | tail -1; }
+  p=($(get plain)); a=($(get tacit-one)); b=($(get tacit-many)); printf '%-6s %-8s %-6s %-8s %-10s %-10s\n' "$n" "$d" "${p[1]:-${a[1]:-?}}" "${p[0]:-none}" "${a[0]:-none}" "${b[0]:-none}"
+done; done | tee "$OUT/table.txt"
+echo; echo "\"none\" means that side did not finish: see its file in $OUT. To send it back:  git add $OUT && git commit -m \"Rehearsal for bet 3\" && git push"

@@ -1,0 +1,20 @@
+# A rehearsal for bet 3, ready for the GLM rig
+Bet 3 of the goal asks whether a swarm with Tacit gets more balances right than the same swarm without it, as the work grows. Before it is run, a rehearsal has to show that neither side gets nearly everything or nearly nothing right. This is that rehearsal. **It has not been run, and it does not count.**
+
+    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 ./bets/17-rehearsal/run.sh
+
+**What it runs:** companies with 3, 5, 10 and 20 hidden rules, two of each, and three swarms on each company with the same workers and the same 36 runs:
+- `plain`: without Tacit. A Python swarm with notes, where the best program is kept (`16-plain`).
+- `tacit-one`: the Tacit program of `11-whole`. A worker names the one amount it believes in.
+- `tacit-many`: the Tacit program of `14-tangled`. A worker names many candidate amounts.
+
+No side is told how many rules there are. At the end it prints one table: balances right on 20 new months, of 120, for each company and side.
+
+**What we know before it runs** (Haiku 5.5 at low effort, on this machine)
+- 3 rules: `tacit-one` got 60 and 100 of 120 on two companies. `plain` got 39 on the first of them, which is where it started.
+- 20 rules: `tacit-many` got 1 rule of 20 and 8 of 120 balances. `tacit-one` got none.
+- With about 40 rules Tacit found nothing even when it was given every right amount, so 40 is left out here.
+
+**What it cannot show:** whether Tacit wins. Two companies of each size are too few, the rules are used-up ones, and both Tacit programs were written by hand.
+
+**Tried out on this machine** with a script in the place of the model: every side runs to the end and the table is printed.
