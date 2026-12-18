@@ -29,6 +29,8 @@ if [ -z "${ASK:-}" ]; then : "${BASE_URL:?say where the model server is, e.g. BA
 echo "building"; cargo build --release --quiet; (cd bets/rig && cargo build --release --quiet); RIG="$PWD/bets/rig/target/release/rig"
 [ -n "${ASK:-}" ] || "$RIG" race-doctor || { echo "The server has to give such an answer first. Nothing was started."; exit 1; }
 export MINUTES="${MINUTES:-600}"; mkdir -p "$OUT"; ulimit -n 4096 2>/dev/null || true
+# What ran, kept with the results: the commit, and how the model was asked.
+[ -f "$OUT/what-ran.txt" ] || { echo "commit $(git rev-parse HEAD 2>/dev/null || echo unknown)"; git status --short -- src bets/rig bets/17-rehearsal ':(exclude,glob)bets/*/out*/**' 2>/dev/null | sed 's/^/NOT COMMITTED: /'; echo "SIDES=$SIDES SIZES=${SIZES:-3 5 10 20} DRAWS=${DRAWS:-21 22} SPARSE=${SPARSE:-no} RUNS=${RUNS:-36} MODEL=${MODEL:-} MAX_TOKENS=${MAX_TOKENS:-} EXTRA=${EXTRA:-} ASK=${ASK:+a stand-in}"; } > "$OUT/what-ran.txt"
 # What the workers are shown is kept with the results. With SPARSE every page says that a rule may be for some customers only.
 P="$OUT/pages"; mkdir -p "$P/one" "$P/many" "$P/seen"; cp "$H"/one/* "$P/one/"; cp "$H"/many/* "$P/many/"; cp "$H"/seen/* "$P/seen/"; cp "$H/PLAIN.md" "$H/PLAIN-CODE.md" "$P/"
 if [ -n "${SPARSE:-}" ]; then HINT=' A rule may be in force for some customers only.'

@@ -26,12 +26,14 @@ for c in cargo curl bwrap python3 git; do command -v "$c" >/dev/null || { echo "
 if [ -z "${ASK:-}" ]; then : "${BASE_URL:?say where the model server is, e.g. BASE_URL=http://localhost:8000/v1}" "${MODEL:?say which model, e.g. MODEL=glm-5.3}"
   THINK_AS='{"chat_template_kwargs": {"reasoning_effort": "'"${EFFORT:-high}"'"}}'
   export MAX_TOKENS="${MAX_TOKENS:-64000}"; case "${MODEL:-}" in *[gG][lL][mM]*) export EXTRA="${EXTRA:-$THINK_AS}" ;; esac; fi
+# It runs from a commit, so that what ran can be shown. Folders of results (out...) are no changes.
+DIRTY="$(git status --short -- src bets/rig bets/17-rehearsal bets/24-bet3 bets/06-race bets/16-plain ':(exclude,glob)bets/*/out*/**' | sed 's/^/NOT COMMITTED: /')"
+[ -z "$DIRTY" ] || [ -n "${ASK:-}" ] || { echo "There are changes that are not committed:"; echo "$DIRTY"; echo "Bet 3 runs from a commit, so that what ran can be shown. Nothing was started."; exit 1; }
 echo "building"; cargo build --release --quiet; (cd bets/rig && cargo build --release --quiet); RIG="$PWD/bets/rig/target/release/rig"
 [ -n "${ASK:-}" ] || "$RIG" race-doctor || { echo "The server has to give such an answer first. Nothing was started."; exit 1; }
 export MINUTES="${MINUTES:-600}"; mkdir -p "$OUT"; ulimit -n 4096 2>/dev/null || true
 # What was run is kept with the results: the commit, anything not committed, and every setting.
-[ -f "$OUT/what-ran.txt" ] || { echo "commit $(git rev-parse HEAD)"; git status --short -- src bets/rig bets/17-rehearsal bets/24-bet3 bets/06-race bets/16-plain | sed 's/^/NOT COMMITTED: /'; echo "TACIT=$TACIT PLAIN=$PLAIN SPARSE=${SPARSE:-no} SIZES=$SIZES DECIDE=$DECIDE DRAWS=$DRAWS RUNS=${RUNS:-36} MODEL=${MODEL:-a script in its place} EFFORT=${EFFORT:-high}"; } > "$OUT/what-ran.txt"
-grep -q '^NOT COMMITTED' "$OUT/what-ran.txt" && [ -z "${ASK:-}" ] && { echo "There are changes that are not committed. Bet 3 runs from a commit, so that what ran can be shown. Nothing was started."; rm "$OUT/what-ran.txt"; exit 1; }
+[ -f "$OUT/what-ran.txt" ] || { echo "commit $(git rev-parse HEAD)"; [ -z "$DIRTY" ] || echo "$DIRTY"; echo "TACIT=$TACIT PLAIN=$PLAIN SPARSE=${SPARSE:-no} SIZES=$SIZES DECIDE=$DECIDE DRAWS=$DRAWS RUNS=${RUNS:-36} MODEL=${MODEL:-a script in its place} EFFORT=${EFFORT:-high}"; } > "$OUT/what-ran.txt"
 # What the workers are shown is kept with the results. With SPARSE every page says that a rule may be for some customers only.
 P="$OUT/pages"; mkdir -p "$P/tacit"; cp "$H/$TACIT"/* "$P/tacit/"; cp "$H/PLAIN.md" "$H/PLAIN-CODE.md" "$P/"
 if [ -n "${SPARSE:-}" ]; then HINT=' A rule may be in force for some customers only.'
