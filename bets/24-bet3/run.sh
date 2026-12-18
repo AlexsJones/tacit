@@ -40,7 +40,9 @@ if [ -n "${SPARSE:-}" ]; then HINT=' A rule may be in force for some customers o
 PP="${P#bets/}"
 tacit() { PROGRAM="$PP/tacit" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit" > "$OUT/n$1-d$2-tacit.txt" 2>&1 || true; }
 plain() { if [ "$PLAIN" = code ]; then TURNS=3 PAGE="$PP/PLAIN-CODE.md" "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain" > "$OUT/n$1-d$2-plain.txt" 2>&1 || true; else PAGE="$PP/PLAIN.md" "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain" > "$OUT/n$1-d$2-plain.txt" 2>&1 || true; fi; }
-export -f tacit plain; export RIG OUT PP PLAIN
-for n in $SIZES; do for d in $DRAWS; do for side in plain tacit; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-8}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
-{ echo "ALL SIZES, reported"; { "$RIG" verdict "${OUT#bets/}" "$SIZES" "$DRAWS" tacit plain || true; } | sed -n '1,/^$/p'; echo "THE SIZES THAT DECIDE: $DECIDE"; "$RIG" verdict "${OUT#bets/}" "$DECIDE" "$DRAWS" tacit plain || true; } | tee "$OUT/verdict.txt"
+# The same Tacit program with no worker asked: what Tacit reads from the pennies by itself. No model, and it decides nothing. It shows how much of Tacit's lead the workers brought.
+alone() { RUNS=0 ASK=false PROGRAM="$PP/tacit" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-alone" > "$OUT/n$1-d$2-alone.txt" 2>&1 || true; }
+export -f tacit plain alone; export RIG OUT PP PLAIN
+for n in $SIZES; do for d in $DRAWS; do for side in plain tacit alone; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-8}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
+{ echo "ALL SIZES, reported"; { "$RIG" verdict "${OUT#bets/}" "$SIZES" "$DRAWS" tacit plain alone || true; } | sed -n '1,/^$/p'; echo "THE SIZES THAT DECIDE: $DECIDE"; "$RIG" verdict "${OUT#bets/}" "$DECIDE" "$DRAWS" tacit plain alone || true; } | tee "$OUT/verdict.txt"
 echo; echo "To send it back:  git add $OUT && git commit -m \"Bet 3\" && git push"
