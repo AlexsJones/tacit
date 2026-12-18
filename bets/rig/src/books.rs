@@ -22,6 +22,10 @@ pub struct Invoice { pub n: String, pub who: usize, pub day: i64, pub kind: i64,
 pub struct Book { pub start: i64, pub end: i64, pub people: Vec<&'static str>, pub invoices: Vec<Invoice>, /** day, currency, ten-thousandths of a pound */ pub rates: Vec<(i64, &'static str, i64)> }
 pub const PEOPLE: [&str; 12] = ["Ash & Co", "Birch Ltd", "Cedar Foods", "Dunmore Travel", "Elm Bakery", "Fox & Finch", "Gable Homes", "Hollis Print", "Ivory Coast Tea", "Juniper & Sons", "Kestrel Cycles", "Larch Optics"];
 /// How many of the 12 customers are in one month's books: 6, unless CUSTOMERS in the environment says more. With 12 every customer is there every month, so a rule has twice the examples. No counted test has used it.
+/// Writes a file so that nobody ever reads half of it: several swarms on one company write the same books at the same time.
+pub fn put(p: &Path, s: &str) { let t = p.with_extension(format!("tmp{}", std::process::id())); fs::write(&t, s).unwrap(); fs::rename(&t, p).unwrap() }
+/// What sets companies with the same number apart: for how many customers a rule is in force, and how many customers there are. Their books must not lie in the same folder, or two runs at the same time write over each other.
+pub fn world() -> String { let s = std::env::var("SPARSE").ok().and_then(|x| x.parse::<usize>().ok()).filter(|k| *k > 0).map_or(String::new(), |k| format!("-s{k}")); if customers() == 6 { s } else { format!("{s}-c{}", customers()) } }
 pub fn customers() -> usize { std::env::var("CUSTOMERS").ok().and_then(|x| x.parse().ok()).map_or(6, |n: usize| n.clamp(6, PEOPLE.len())) }
 pub fn make(seed: u64) -> Book {
     let mut r = Rng(seed.wrapping_mul(7919) + 13); let (y, m) = (r.to(2024, 2026), r.to(1, 12)); let start = date(y, m, 1); let end = start + long(y, m) - 1;
@@ -61,7 +65,7 @@ impl Book {
     /// Changes to each customer's balance.
     pub fn then(&self, f: impl Fn(usize, i64) -> i64) -> Vec<i64> { self.plain().into_iter().enumerate().map(|(w, b)| f(w, b)).collect() }
     pub fn write(&self, d: &Path) {
-        fs::create_dir_all(d).unwrap(); let (y, m, day) = civil(self.end); let put = |f: &str, s: String| fs::write(d.join(f), s).unwrap();
+        fs::create_dir_all(d).unwrap(); let (y, m, day) = civil(self.end); let put = |f: &str, s: String| put(&d.join(f), &s);
         put("period.txt", format!("Month end: {day} {} {y}\n", ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m as usize - 1]));
         put("customers.csv", "customer\n".to_string() + &self.people.iter().map(|p| format!("{p}\n")).collect::<String>());
         put("invoices.csv", "invoice,customer,date,kind,currency,amount\n".to_string() + &self.invoices.iter().map(|i| format!("{},{},{},{},{},{}\n", i.n, self.people[i.who], iso(i.day), i.kind, i.cur, cash(i.amount))).collect::<String>());

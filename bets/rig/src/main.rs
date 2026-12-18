@@ -9,8 +9,9 @@ fn got(v: &Value) -> Option<BTreeMap<String, String>> { Some(v.as_object()?.iter
 fn tacit(p: &str, d: &Path) -> Result<Value, String> { let p = rules::parse(p)?; rules::Run::new(d, &json!({}))?.run(&p) }
 const N: u64 = 60;
 /// Sixty random books, written out. Practice books start at 100, the ones that decide at 200.
+pub fn shelf_dir(from: u64) -> PathBuf { std::env::temp_dir().join(format!("tacit-bet-books-{from}{}", books::world())) }
 fn shelf(from: u64) -> (PathBuf, Vec<books::Book>) {
-    let d = std::env::temp_dir().join(format!("tacit-bet-books-{from}")); let b: Vec<_> = (from..from + N).map(books::make).collect(); for (i, b) in b.iter().enumerate() { b.write(&d.join(format!("{i:02}"))) } (d, b)
+    let d = shelf_dir(from); let b: Vec<_> = (from..from + N).map(books::make).collect(); for (i, b) in b.iter().enumerate() { b.write(&d.join(format!("{i:02}"))) } (d, b)
 }
 /// Runs somebody's Python on every book at once, in a box with no network and nothing to change.
 fn python(code: &str, d: &Path) -> Result<Vec<Value>, String> {
