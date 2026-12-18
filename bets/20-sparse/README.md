@@ -17,3 +17,21 @@ So 37 rules are then about as tangled as 10 are now (`crowd.txt`).
 - Limit: 30 minutes.
 
 **What it cannot show:** that a swarm does it. Here the amounts are given, and workers would have to think of the customer by themselves. And nothing about Tacit against no Tacit.
+
+## The mark was missed at 37 rules: 5.7 whole where 12 were wanted (commit dab0f20, `look.txt`)
+Three companies of each size, right amounts given, no model, about 10 minutes, $0. Proven lines only / with helping lines.
+
+| | Whole on average | Balances right on new months, of 360 | At the start |
+|---|---|---|---|
+| 20 rules, each for 3 of 12 customers | 6.0 / 8.3 of 20 | 164 / 186 (52%) | 82 (23%) |
+| 20 rules as before (`12-many`, other companies) | 9.2 / 10.2 of 20 | 18% | under 1% |
+| 37 rules, each for 3 of 12 customers | 5.7 / 5.3 of 37 | 53 / 55 (15%) | 25 (7%) |
+| 37 rules as before | 0 of 37 | about 0 | 0 |
+
+**What we learnt**
+- **With the switch, 20 rules sit in a range where two sides can be told apart.** The start has a quarter of the balances right and Tacit, given the amounts, has half. Before, both numbers were near nothing.
+- **At 37 rules Tacit finds something where it found nothing, and it is still little:** about 6 of 37 rules and 15% of the balances, from 7%. The mark of 12 rules and a quarter of the balances was missed.
+- Why 37 is still hard, most likely: a rule for 3 customers has a quarter of the examples it had. In 60 past months a rare rule shows in 4 places or fewer, and Tacit wants 4 to give a condition at all. Its condition is also longer now, because the customers are part of it. More past months would be the test of that, and it is not run.
+- No line with a wrong amount was held in any of the six companies.
+
+**What it does not show:** a swarm, a model, or Tacit against no Tacit. The amounts were given. A worker would have to think of the customer by itself, and no worker has been asked.

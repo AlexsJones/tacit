@@ -1,0 +1,22 @@
+Fri 18 Dec 02:45:48 GMT 2026
+20 rules at once, 319 facts
+   company 3, proven lines only: 3 of 20 whole, 9 lines held, 0 of them with a wrong amount, 48 of 120 right on new months (33 at the start), 3 rounds, 44 s
+   company 1, proven lines only: 9 of 20 whole, 13 lines held, 0 of them with a wrong amount, 55 of 120 right on new months (20 at the start), 4 rounds, 52 s
+   company 2, proven lines only: 6 of 20 whole, 14 lines held, 0 of them with a wrong amount, 61 of 120 right on new months (29 at the start), 4 rounds, 63 s
+   company 3, with helping lines: 5 of 20 whole, 18 lines held, 0 of them with a wrong amount, 51 of 120 right on new months (33 at the start), 5 rounds, 77 s
+   company 1, with helping lines: 11 of 20 whole, 17 lines held, 0 of them with a wrong amount, 67 of 120 right on new months (20 at the start), 5 rounds, 73 s
+   company 2, with helping lines: 9 of 20 whole, 24 lines held, 0 of them with a wrong amount, 68 of 120 right on new months (29 at the start), 9 rounds, 111 s
+20 rules, proven lines only: 6.0 whole on average, 164 of 360 balances right, 82 at the start
+20 rules, with helping lines: 8.3 whole on average, 186 of 360 balances right, 82 at the start
+37 rules at once, 319 facts
+   company 2, proven lines only: 5 of 37 whole, 21 lines held, 0 of them with a wrong amount, 24 of 120 right on new months (9 at the start), 8 rounds, 149 s
+   company 1, proven lines only: 4 of 37 whole, 17 lines held, 0 of them with a wrong amount, 13 of 120 right on new months (7 at the start), 10 rounds, 163 s
+   company 3, proven lines only: 8 of 37 whole, 24 lines held, 0 of them with a wrong amount, 16 of 120 right on new months (9 at the start), 10 rounds, 192 s
+   company 2, with helping lines: 7 of 37 whole, 27 lines held, 0 of them with a wrong amount, 34 of 120 right on new months (9 at the start), 9 rounds, 192 s
+   company 1, with helping lines: 2 of 37 whole, 25 lines held, 0 of them with a wrong amount, 8 of 120 right on new months (7 at the start), 10 rounds, 207 s
+   company 3, with helping lines: 7 of 37 whole, 24 lines held, 0 of them with a wrong amount, 13 of 120 right on new months (9 at the start), 10 rounds, 195 s
+37 rules, proven lines only: 5.7 whole on average, 53 of 360 balances right, 25 at the start
+37 rules, with helping lines: 5.3 whole on average, 55 of 360 balances right, 25 at the start
+Fri 18 Dec 02:55:10 GMT 2026
+
+[exited with code 0]
