@@ -31,3 +31,24 @@ At the start: 82. With the right amounts given, the same companies reach 238. As
 By company, asking once and then twice: 49 and 47, 49 and 43, 60 and 66, 68 and 66, 41 and 48, 71 and 69. Three got better and three got worse. About 26 minutes for all three runs, $0. The rig from before this change gives exactly what asking once gives (338 and 5.5), as it should.
 
 Practice had shown 26 more of 360. It did not hold on new companies.
+
+**A look afterwards, on the same used companies** (`look-afterwards.txt`)
+
+| Lines held, over the six companies | Asking once | Asking twice |
+|---|---|---|
+| Real rules (do 80% or more of one rule) | 33 | 35 |
+| Pieces of a rule | 22 | 27 |
+| No rule at all | 49 | 66 |
+
+- **Asking twice found 6 rules that asking once had missed, and lost 4 that asking once had found.** The second list changes what is read and which lines the proof takes, also for rules that were already found.
+- It brought 17 more lines that are no rule at all. Over the six companies those cost little: 339 balances with them and 348 without.
+- **Asking once was already better than I had assumed.** With counting in the core, most flat sums on invoices are found where the pennies show the place. Of 28 such rules in these companies, asking once found 9 whole and asking twice 9.
+
+**What it means:** the mark of 36 balances came from practice companies where these sums were mostly missed. On new companies there is much less left to gain.
+
+## Second try, set down before the change was built
+**The one change:** Tacit does not ask both ways at once. It asks the first way until nothing more is proven. Only then, with those lines held, it asks the second way, for what is still left over. So a sum that already has its rule is not tried again in another place, and the second list cannot disturb the first.
+
+**The test:** six new companies (`DRAW=14`), everything else the same, the mark unchanged: **at least 36 more of the 720 balances right on new months than asking once, with proven lines only, and no fewer whole rules.**
+
+I expect this to fall short of the mark, because the look shows little left to gain. It is run anyway, so that the question is closed by a measurement. If it fails, this bet has failed twice and stops, and asking once stays as it is.
