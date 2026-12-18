@@ -56,11 +56,11 @@ echo "2. IMPROVE: the main agent writes a changed program"
 G="$OUT/given"
 if [ ! -f "$G/ACCOUNTS.md" ]; then mkdir -p "$G"; for f in "$P"/*.md; do cp "$f" "$G/"; done; cp "$P/swarm.tacit" "$G/START.tacit"; cp "$B/texts/SWARM.md" "$G/"; printf '%s' "$HINT" > "$G/HINT.md"
   for d in $PRACTICE; do echo "## Company $d: $(right "$OUT/practice-d$d.txt") of 120 balances right on new months"; echo; cat "$OUT/account-practice-d$d.txt"; echo; done > "$G/ACCOUNTS.md"; fi
-"$RIG" improve "$N" "${PRACTICE%% *}" "$O" > "$OUT/improve.txt" 2>&1 || true
+[ -f "$OUT/changed/NO-PROGRAM" ] || "$RIG" improve "$N" "${PRACTICE%% *}" "$O" > "$OUT/improve.txt" 2>&1 || true
 if [ ! -f "$OUT/changed/swarm.tacit" ]; then
   # Nobody answered: that is no result, and the same command asks again. A main agent that answered and wrote no program that runs has had its tries.
   grep -q '^NO PROGRAM.*wrote no program that runs' "$OUT/improve.txt" || { cat "$OUT/improve.txt"; echo "The main agent has not answered. Run the same command again."; exit 1; }
-  echo "THE MAIN AGENT WROTE NO PROGRAM THAT RUNS. So the changed program is the one it started from, and it cannot win." | tee "$OUT/delta.txt"; cat "$OUT/improve.txt"; mkdir -p "$OUT/changed"; cp "$P"/* "$OUT/changed/"; fi
+  echo "THE MAIN AGENT WROTE NO PROGRAM THAT RUNS. So the changed program is the one it started from, and it cannot win." | tee "$OUT/delta.txt"; cat "$OUT/improve.txt"; mkdir -p "$OUT/changed"; cp "$P"/* "$OUT/changed/"; cp "$P/swarm.tacit" "$OUT/changed/program.tacit"; touch "$OUT/changed/NO-PROGRAM"; fi
 cat "$OUT/delta.txt"
 [ "${ONLY:-}" = improve ] && { echo; echo "Stopped before the part that counts (ONLY=improve). The changed program is in $OUT/changed."; exit 0; }
 
