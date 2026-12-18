@@ -52,3 +52,5 @@ Practice had shown 26 more of 360. It did not hold on new companies.
 **The test:** six new companies (`DRAW=14`), everything else the same, the mark unchanged: **at least 36 more of the 720 balances right on new months than asking once, with proven lines only, and no fewer whole rules.**
 
 I expect this to fall short of the mark, because the look shows little left to gain. It is run anyway, so that the question is closed by a measurement. If it fails, this bet has failed twice and stops, and asking once stays as it is.
+
+**Practice for the second try, not counted** (the three companies of `DRAW=91`): asking the second way afterwards gets 160 of 360 balances right and 6.7 whole rules. Asking once: 152 and 5.0. Asking both ways at once: 178 and 8.0. Frozen as built (rig switch `TWICE=after`; the core is not changed).
