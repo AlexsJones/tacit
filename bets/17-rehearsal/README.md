@@ -38,3 +38,5 @@ What the workers were shown is copied into the results folder (`pages`).
     BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 SIZES=20 SIDES="plain code seen" ./bets/17-rehearsal/run.sh
 
 Tried out with a script in the place of the model (`SPARSE=3`, 5 rules, companies 9 and 91): the three sides and `tacit-alone` run to the end and both tables are printed.
+
+**A slow server must not favour one side** (found by trying it out, 2026-12-18). A swarm with Tacit had 60 minutes. When they ran out, it skipped its last questions, went on without them, and still gave a result. The side without Tacit has no clock. Now a swarm that runs out of time is no result (`NOT DONE`), and running the command again takes up the answers it has. The limit is 600 minutes, so that it should not cut in (`MINUTES`). A question that gets no answer was already no result on both sides, and the server is tried again for up to four hours first.

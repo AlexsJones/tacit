@@ -17,6 +17,8 @@
 # SPARSE      3 means: every hidden rule is in force for 3 of the 12 customers only (bets/20-sparse). Then more rules are more
 #             things to find and not more rules behind every balance. Every side is told that a rule may be for some customers
 #             only, and the Tacit programs know the fact `customer`. Left out, the companies are as before. Results go to their own folder
+# MINUTES     most minutes for one swarm with Tacit (default 600, so that it does not cut in: the side without Tacit has no clock).
+#             A swarm that runs out of time is no result. Run the command again: the answers so far are kept
 # ASK         a command that answers in the place of a model, for trying the script out
 set -euo pipefail
 cd "$(dirname "$0")/../.."; H=bets/17-rehearsal; SIDES="${SIDES:-plain code one many seen}"; for s in $SIDES; do case "$s" in plain|code|one|many|seen) ;; *) echo "SIDES are plain, code, one, many and seen"; exit 1 ;; esac; done; if [ "${SPARSE:-0}" = 0 ]; then unset SPARSE; OUT="${OUT:-$H/out}"; else export SPARSE; OUT="${OUT:-$H/out-sparse$SPARSE}"; fi
@@ -26,7 +28,7 @@ if [ -z "${ASK:-}" ]; then : "${BASE_URL:?say where the model server is, e.g. BA
   export MAX_TOKENS="${MAX_TOKENS:-64000}"; case "${MODEL:-}" in *[gG][lL][mM]*) export EXTRA="${EXTRA:-$THINK_AS}" ;; esac; fi
 echo "building"; cargo build --release --quiet; (cd bets/rig && cargo build --release --quiet); RIG="$PWD/bets/rig/target/release/rig"
 [ -n "${ASK:-}" ] || "$RIG" race-doctor || { echo "The server has to give such an answer first. Nothing was started."; exit 1; }
-mkdir -p "$OUT"; ulimit -n 4096 2>/dev/null || true
+export MINUTES="${MINUTES:-600}"; mkdir -p "$OUT"; ulimit -n 4096 2>/dev/null || true
 # What the workers are shown is kept with the results. With SPARSE every page says that a rule may be for some customers only.
 P="$OUT/pages"; mkdir -p "$P/one" "$P/many" "$P/seen"; cp "$H"/one/* "$P/one/"; cp "$H"/many/* "$P/many/"; cp "$H"/seen/* "$P/seen/"; cp "$H/PLAIN.md" "$H/PLAIN-CODE.md" "$P/"
 if [ -n "${SPARSE:-}" ]; then HINT=' A rule may be in force for some customers only.'
