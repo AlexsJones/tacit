@@ -11,3 +11,12 @@ The reason: "£10 on every invoice that is not in GBP and under £200" mostly hi
 - Practice on `DRAW=91`, not counted. Limit: 30 minutes for the counted run.
 
 **What a pass would not show:** anything about a model or about Tacit against no Tacit.
+
+**Practice, not counted** (`practice.txt`: three companies, `DRAW=91`, nobody gives the amounts)
+
+| | Rules with their amount named, among how many | Whole rules of 20 | Balances right on new months, of 360 |
+|---|---|---|---|
+| Asking once | 11.7 of 20, among 17 | 5.0 | 152 (42%) |
+| Asking twice | 13.3 of 20, among 22 | 8.0 | 178 (49%) |
+
+At the start: 82. With the right amounts given, the same companies reach 238. Asking twice takes about twice as long. Frozen as built: 87 tests pass, and the old recordings replay the same.
