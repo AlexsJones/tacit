@@ -20,7 +20,7 @@ pub fn share(p: i64, x: i64) -> i64 { div(p * x, 10_000) }
 #[derive(Clone)]
 pub struct Invoice { pub n: String, pub who: usize, pub day: i64, pub kind: i64, pub cur: &'static str, pub amount: i64, pub paid: Vec<(i64, i64)> }
 pub struct Book { pub start: i64, pub end: i64, pub people: Vec<&'static str>, pub invoices: Vec<Invoice>, /** day, currency, ten-thousandths of a pound */ pub rates: Vec<(i64, &'static str, i64)> }
-const PEOPLE: [&str; 12] = ["Ash & Co", "Birch Ltd", "Cedar Foods", "Dunmore Travel", "Elm Bakery", "Fox & Finch", "Gable Homes", "Hollis Print", "Ivory Coast Tea", "Juniper & Sons", "Kestrel Cycles", "Larch Optics"];
+pub const PEOPLE: [&str; 12] = ["Ash & Co", "Birch Ltd", "Cedar Foods", "Dunmore Travel", "Elm Bakery", "Fox & Finch", "Gable Homes", "Hollis Print", "Ivory Coast Tea", "Juniper & Sons", "Kestrel Cycles", "Larch Optics"];
 pub fn make(seed: u64) -> Book {
     let mut r = Rng(seed.wrapping_mul(7919) + 13); let (y, m) = (r.to(2024, 2026), r.to(1, 12)); let start = date(y, m, 1); let end = start + long(y, m) - 1;
     let mut people: Vec<&'static str> = vec![]; while people.len() < 6 { let p = *r.one(&PEOPLE); if !people.contains(&p) { people.push(p) } } people.sort();
