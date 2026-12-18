@@ -25,3 +25,26 @@ An amount is left out if another one explains every balance it explains. Most ba
 | Tangled as before (`DRAW=9`) | 1.0 of 20, among 3 | 24 / 20 | 4 |
 
 Naming from 2 balances on is no better in the end, so the word stays as it was set down. The naming mark may be missed narrowly: practice gave 9.7 where 10 are needed.
+
+## FAILED at the first try (commit 8a09958, `result-1.txt`): 8.7 rules named where 10 were needed
+| Six new companies, 20 rules, no model, nobody gives the amounts | Rules with their amount named, among how many | Balances right on new months, of 720 | At the start |
+|---|---|---|---|
+| Rules for 3 of 12 customers (`DRAW=10`), proven lines only | 8.7 of 20, among 16 | 266 (36.9%) | 151 (21%) |
+| the same, with helping lines | | 288 (40.0%) | 151 |
+| Tangled as before (reported) | 1.7 of 20, among 3 | 59 / 60 (8%) | 4 (0.6%) |
+
+About 8 minutes, $0. **The naming mark was missed.** The other mark was 37%, and I had not said in which of the two ways. With proven lines only it is 36.9%, so I do not count it as passed.
+
+**What we learnt**
+- **Tacit can name amounts from the pennies, and more than half of what it names is right** (Haiku workers: one in ten). With nobody giving it anything and no model, it takes companies with rules for single customers from 21% of balances right to 37% or 40%.
+- **On tangled companies Tacit alone now does as well as any swarm did there.** 60 of 720 balances and 1.2 rules of 20 with no model. The Haiku swarm of `14-tangled` had 8 of 120 and one rule after 36 runs.
+- It names too few. It sees a rule only where that rule is the whole leftover **in one place**. An invoice rule that hits two invoices of one customer is never seen, even when it is the only rule behind that balance. `3% of left` was missed that way.
+
+## Second try, set down before the change was built
+**The one change:** an amount is also seen where it is the whole leftover of a balance **in several places together**: the same flat sum on two or three invoices, or the same share of each of them. A flat sum must still be the whole leftover in one place at least once.
+
+**The test:** six new companies (`DRAW=11`), everything else the same. The marks are unchanged, and this time the second one is said exactly:
+- **Naming: on average at least 10 of the 20 rules have their amount among at most 40 named, with nothing held.**
+- **The whole way: on average at least 37% of the balances right on new months, with proven lines only.**
+
+If it fails, this bet has failed twice and stops.
