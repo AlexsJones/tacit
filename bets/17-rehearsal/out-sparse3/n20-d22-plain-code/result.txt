@@ -1,0 +1,5 @@
+
+36 runs, 10 programs ran, 1083 thousand tokens, 14050 s.
+Past balances right: 179 of 360 (90 at the start)
+Balances right on new months: 25 of 120 (24 at the start)
+Wrong money put right on new months: -25%

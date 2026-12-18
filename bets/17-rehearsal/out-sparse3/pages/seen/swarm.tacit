@@ -1,0 +1,37 @@
+// Tacit first names the amounts that the pennies show, and proves what it can, before any worker is asked. Workers name the amounts it cannot see, and facts. A worker's amount is read only once it shows in the pennies too (bets/25-not-drowned): read all at once, the wrong ones among them hide the right ones. Tacit works out which amounts happen and when, and holds what is proven.
+let known = plain("KNOWN.md")
+let places = ["at customer: balance", "at invoice: left"]      // where an amount can go
+let bases = ["left", "full", "paid", "balance"]                // what an amount can be a share of
+let seen = []                        // amounts that Tacit names itself, from the pennies
+let amounts = []                     // candidate amounts from workers, with no condition
+let facts = []                       // what workers think is worth looking at
+let held = []                        // proven
+// What the pennies show. No worker is asked, so no run is spent. A rule that is held clears the view on the others, so four times.
+repeat 4 {
+    seen = [seen, amounts_seen(held, places, bases, 40)]
+    held = prove([held, conditions(held, seen, known, 3)])
+}
+repeat 6 {
+    stop when solved(held) or runs_left() == 0
+    let missing = still_missing(held, [seen, amounts])
+    fork 4 into amounts {
+        leave each measure_each(held, [seen, amounts], ask(text("FIND.md"))).lines
+    }
+    seen = [seen, amounts_seen(held, places, bases, 40, amounts)]
+    held = prove([held, conditions(held, seen, [known, facts], 3)])
+    let open = still_missing(held, seen)
+    fork 2 into facts {
+        let line = if open[worker - 1] == nothing then open[0] else open[worker - 1]
+        repeat 1 {
+            stop when line == nothing
+            let places_of = where_it_happened(held, line, 14, seen)
+            leave ask(text("MORE.md"))
+        }
+    }
+    // a rule that is held clears the view on the others, so twice
+    repeat 2 {
+        seen = [seen, amounts_seen(held, places, bases, 40, amounts)]
+        held = prove([held, conditions(held, seen, [known, facts], 3)])
+    }
+}
+give held
