@@ -60,3 +60,28 @@ If it fails, this bet has failed twice and stops.
 The first build named more right amounts and got fewer balances right. It named the same sum twice, such as `balance -= 40` and `left -= 40`. Those do the same in most balances, so the reading could not tell which had acted. **More amounts named is not more balances right:** with all 20 right amounts given, Tacit found the whole rule for 8.7 of them, so the conditions are what holds it back, not the amounts.
 
 The second mark may be missed again. The first try lost 7 points between practice and the counted run, and practice here is 43%.
+
+## PASSED at the second try (commit 2efb8f6, `result-2.txt`)
+| Six new companies (`DRAW=11`), 20 rules, no model, nobody gives the amounts | Rules with their amount named, among how many | Balances right on new months, of 720 | At the start |
+|---|---|---|---|
+| Rules for 3 of 12 customers, proven lines only | **11.0 of 20, among 16** (needed: 10 among at most 40) | **306 (42.5%)** (needed: 37%) | 162 (22.5%) |
+| the same, with helping lines | | 299 (41.5%) | 162 |
+| Tangled as before (reported) | 2.2 of 20, among 4 | 25 / 23 (3%) | 7 (1%) |
+
+About 8 minutes, $0. Whole rules found: 5.0 of 20 on average.
+
+**Look afterwards, not counted** (`tangled-look.txt`): on the first try's six tangled companies the second try's word gets 41 of 720 balances right, where the first try's word had 59. So on tangled companies the change costs a little, and most of the gap between 59 and 25 is the companies.
+
+**What we learnt**
+- **Tacit can name the candidate amounts itself.** Two in three of the amounts it names are right. Haiku workers named one right amount in ten, and needed 36 runs to name 16 of 20.
+- **With no model at all, Tacit takes these companies from 22.5% of balances right to 42.5% on new months.** Given the right amounts it reached 52% on practice companies, so little is lost by naming them itself.
+- **It needs balances with one rule behind them.** Where rules are tangled (6 behind one wrong balance) it names 2 of 20.
+- **Finding the conditions is what holds Tacit back now, not the amounts.** 11 of 20 amounts were named, and the whole rule was found for 5.
+- The same amount must never be named in two places. Two amounts that do the same in most balances cannot be told apart, and fewer conditions are found.
+
+**What it does not show**
+- Anything about a model, or about Tacit against no Tacit. A worker without Tacit that may write code could work out the same sums.
+- Anything beyond rules that add and take off pennies.
+- Amounts that the bases cannot say (4 of our 37 rules) still need a worker to name the base.
+
+**What follows:** the program for the Tacit side of bet 3 can call `amounts_seen` first. Then the workers' runs go to conditions and to bases Tacit cannot say. Nothing is changed in those programs yet.
