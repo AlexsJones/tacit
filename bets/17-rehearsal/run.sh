@@ -18,7 +18,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."; H=bets/17-rehearsal; OUT="${OUT:-$H/out}"
 for c in cargo curl bwrap python3; do command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }; done
 if [ -z "${ASK:-}" ]; then : "${BASE_URL:?say where the model server is, e.g. BASE_URL=http://localhost:8000/v1}" "${MODEL:?say which model, e.g. MODEL=glm-5.3}"
-  export MAX_TOKENS="${MAX_TOKENS:-64000}"; case "${MODEL:-}" in *[gG][lL][mM]*) export EXTRA="${EXTRA:-{\"chat_template_kwargs\": {\"reasoning_effort\": \"${EFFORT:-high}\"\}\}}" ;; esac; fi
+  THINK_AS='{"chat_template_kwargs": {"reasoning_effort": "'"${EFFORT:-high}"'"}}'
+  export MAX_TOKENS="${MAX_TOKENS:-64000}"; case "${MODEL:-}" in *[gG][lL][mM]*) export EXTRA="${EXTRA:-$THINK_AS}" ;; esac; fi
 echo "building"; cargo build --release --quiet; (cd bets/rig && cargo build --release --quiet); RIG="$PWD/bets/rig/target/release/rig"
 [ -n "${ASK:-}" ] || "$RIG" race-doctor || { echo "The server has to give such an answer first. Nothing was started."; exit 1; }
 mkdir -p "$OUT"; ulimit -n 4096 2>/dev/null || true
