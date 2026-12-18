@@ -181,3 +181,11 @@ pub fn judge_lines(w: &crate::rules::swarm::World, goal: &str, rules: &[Hidden],
     // What the lines that are no rule cost: the same program without them, on new months.
     let new = truth(past + 100, rules); let without: Vec<String> = held.iter().zip(&kinds).filter(|x| *x.1 != 2).map(|x| x.0.clone()).collect(); let real: Vec<String> = held.iter().zip(&kinds).filter(|x| *x.1 == 0).map(|x| x.0.clone()).collect(); println!("   NEW MONTHS all held lines {} | without those that are no rule {} | real rules only {} | of {}", score(held, &new).0, score(&without, &new).0, score(&real, &new).0, score(&[], &new).1); n
 }
+/// A look, no model: how many hidden rules change one balance, as a company has more rules. Draws from 90 on are for looks like this one and never for a counted test.
+pub fn crowd(companies: u64) {
+    println!("rules  balances  wrong at the start  rules behind one wrong balance: on average | 1 | 2 | 3 to 5 | 6 to 10 | more");
+    for n in [3, 5, 10, 20, 40] { let (mut all, mut wrong, mut sum, mut by) = (0, 0, 0, [0usize; 5]); let mut had = 0;
+        for c in 0..companies { let (rules, past) = company(n, 90 + c); had = rules.len(); let m = truth(past, &rules); let ones: Vec<Months> = rules.iter().map(|r| truth(past, &[*r])).collect();
+            for i in 0..m.right.len().min(60) { for (k, v) in &m.right[i] { all += 1; if m.start[i].get(k) == Some(v) { continue } wrong += 1; let b = ones.iter().filter(|o| o.right[i].get(k) != o.start[i].get(k)).count(); sum += b; by[match b { 0 | 1 => 0, 2 => 1, 3..=5 => 2, 6..=10 => 3, _ => 4 }] += 1 } } }
+        let pc = |x: usize| format!("{:.0}%", 100.0 * x as f64 / wrong.max(1) as f64); println!("{had:<6} {all:<9} {:<19} {:.1} | {} | {} | {} | {} | {}", format!("{wrong} ({:.0}%)", 100.0 * wrong as f64 / all.max(1) as f64), sum as f64 / wrong.max(1) as f64, pc(by[0]), pc(by[1]), pc(by[2]), pc(by[3]), pc(by[4])) }
+}
