@@ -626,6 +626,18 @@ mod tests {
         assert!(w.conditions(&[], "rule x at row: w += 6", &f(&["n"]), 2).unwrap().is_empty()); assert_eq!(action("rule x at row: when n > 3 and kind == 2 w += 3% of n").unwrap(), ("row".to_string(), "w += 3% of n".to_string())); assert_eq!(facts_in(&V::List(vec![V::Text("a\nb".into()), V::List(vec![V::Text("so\n```\nb\nc\n```".into())])])), ["a", "b", "c"]);
     }
     /// Kind 2 gets 5, and everything from 100 on gets 3% as well. So 5 is hardly ever missing alone, and the two have to be read together.
+    /// A wrong amount that looks right where two others fire together is dropped, and so is the smaller of two amounts that do the same. An amount that is needed by itself stays, and so does one with a held line.
+    #[test] fn an_amount_that_others_can_stand_in_for_is_dropped() {
+        use std::{collections::HashSet, sync::Arc}; let n = 21; let rows = |row: usize, d: i64| -> Arc<Rows> { Arc::new((0..n).map(|_| vec![(row, String::new(), d)]).collect()) };
+        // 0: 3.00 on the invoice. 1: 2.00 on the invoice. 2: 5.00, which the two make together. 3: 3.00 written another way.
+        let all = vec![rows(0, 300), rows(0, 200), rows(0, 500), rows(1, 300)]; let none = vec![vec![HashSet::new(); n]; 4];
+        let read = |k: usize| -> usize { match k { 0..=4 => 0, 5..=8 => 1, 9..=16 => 2, _ => 3 } }; let out: Vec<(usize, (Vec<(usize, usize, f64)>, bool))> = (0..n).map(|k| (k, ((0..4).map(|a| (a, 0, if a == read(k) { 0.9 } else { 0.01 })).collect(), true))).collect();
+        assert_eq!(stand_ins(&out, &all, &none, &[false; 4]), vec![(3, vec![0], 4, 4), (2, vec![0, 1], 8, 8)]);
+        // with a held line for the 5.00 it stays, whatever the others can make
+        let mut held = none.clone(); held[2][20].insert(7); assert_eq!(stand_ins(&out, &all, &held, &[false; 4]), vec![(3, vec![0], 4, 4)]);
+        // without the 2.00 nothing can stand in for the 5.00
+        assert_eq!(stand_ins(&out, &all, &none, &[false, true, false, false]), vec![(3, vec![0], 4, 4)]);
+    }
     #[test] fn tangled_amounts_are_read_together() {
         let rows: Vec<(String, String, String)> = (1..=60).map(|k| { let n = 90 + k * 10; let kind = k % 3 + 1; let up = n * 3 + if kind == 2 { 500 } else { 0 }; (format!("P{k}"), format!("{n},{kind}"), format!("{}.{:02}", n + up / 100, up % 100)) }).collect(); let all: Vec<_> = rows.iter().map(|r| (r.0.as_str(), r.1.as_str(), r.2.as_str())).collect(); let (w, d) = books(Box::new(|_, _| Err("no".into())), &all);
         let five = "try five at row: w += 5"; assert!(w.marks(&[], five).unwrap().iter().all(|m| !m.yes)); let both = w.together(&[], &[five.into(), "try share at row: w += 3% of n".into()]).unwrap(); let n = |i: usize| both[i].1.iter().filter(|m| m.yes).count(); assert!(n(0) >= 15 && n(1) >= 50, "{} {}", n(0), n(1)); let twice = w.together(&[], &[five.into(), "try five_again at row: w += 5.00".into(), "try share at row: w += 3% of n".into()]).unwrap(); let n = |i: usize| twice[i].1.iter().filter(|m| m.yes).count(); assert!(n(0) >= 15 && n(1) == 0 && n(2) >= 50, "the same amount written twice: {} {} {}", n(0), n(1), n(2)); drop(d);
