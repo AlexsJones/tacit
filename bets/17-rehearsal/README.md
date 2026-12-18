@@ -26,3 +26,15 @@ What the workers were shown is copied into the results folder (`pages`).
 **What it cannot show:** whether Tacit wins. Two companies of each size are too few, the rules are used-up ones, and all three Tacit programs were written by hand.
 
 **Tried out on this machine** with a script in the place of the model: every side runs to the end and the table is printed. With `tacit-seen` added, the same again on one company with 5 rules for some customers: there Tacit held 4 of the 5 rules before the first worker was asked.
+
+## Changed on 2026-12-18, before any run with a model
+- **`tacit-seen` takes a worker's amount only once it shows in the pennies** (`25-not-drowned`). Before, it read every worker's candidate together with Tacit's own. With no model, on six companies with a list such as a swarm leaves behind (16 right amounts among 176 wrong ones), reading all of it got fewer balances right than taking what shows: 40 against 65 of 720 with rules for all customers, 291 against 329 with rules for some.
+- **A sixth column, `tacit-alone`:** the program `seen` with no worker asked. No model. It shows how much the workers bring on top of what Tacit reads from the pennies by itself.
+- **`SIDES`** picks which sides run, for a server with less room. Sides not asked for show as `-`.
+
+**A small rehearsal for a server with a ceiling** (12 swarms, at most 432 questions; the first command matters most):
+
+    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 SPARSE=3 SIZES=20 SIDES="plain code seen" ./bets/17-rehearsal/run.sh
+    BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 SIZES=20 SIDES="plain code seen" ./bets/17-rehearsal/run.sh
+
+Tried out with a script in the place of the model (`SPARSE=3`, 5 rules, companies 9 and 91): the three sides and `tacit-alone` run to the end and both tables are printed.

@@ -40,3 +40,34 @@ Whole rules of 20, proven lines only:
 - The reason is in the rules of this world: **33 of the 37 amounts are flat sums or plain shares, which Tacit's own search already tries.** Only 4 are of another kind. So a worker who names an amount tells Tacit nothing it can test, unless the amount is one of those 4 and shows.
 - So the mark "a help" is not expected to be met. It is also the question of `15-sorting` from another side (find 16 right amounts among 176 wrong ones), and that line failed twice and is stopped. It is run once as set down, and there is no second try on it.
 - The marks are as they were set down.
+
+## The counted run (commit 9363765, `result-1.txt`): "no hindrance" PASSED, "a help" FAILED
+Six new companies (`DRAW=15`), 20 tangled rules, a list of 16 right and 176 wrong amounts each. No model, $0, about 20 minutes.
+
+| How the list is taken in | Whole rules, of 120 (proven only / with helping lines) | Balances right on new months, of 720 (5 at the start) |
+|---|---|---|
+| alone: not at all | 4 / 4 | 26 / 26 |
+| all: read together with Tacit's own | 8 / 3 | 40 / 35 |
+| **shown: only what shows in the pennies** | **10 / 11** | **65 / 64** |
+
+- **No hindrance: PASSED.** `shown` found 10 whole rules where Tacit alone found 4, and no fewer in any company (0, 1, 0, 8, 1, 0 against 0, 1, 0, 2, 1, 0).
+- **A help: FAILED.** It needed 1.5 more whole rules per company. It got 1.0 (1.1 with helping lines), and all of it in one company. In the other five `shown` was the same as Tacit alone. There is no second try: it is the question of `15-sorting`, which is stopped.
+
+**Reported: the same with rules for 3 of 12 customers** (163 of 720 right at the start):
+
+| | Whole rules, of 120 | Balances right, of 720 |
+|---|---|---|
+| alone | 30 | 316 |
+| all | 26 | 291 |
+| shown | 30 | 329 |
+
+**What we learnt**
+- **Reading a swarm's whole list can cost.** With rules for some customers it got 25 balances fewer than Tacit alone. With rules for all customers it got 14 more than alone, so the look at the one recorded swarm (2 whole rules against 5) was not the rule. I had called that the finding of the night from one company. That was too much.
+- **Taking only what shows is never worse than alone in total, and better than reading all in both worlds** (65 against 40, 329 against 291). So the program `seen` of the rehearsal now takes workers' amounts that way.
+- **Workers' amounts bring little either way.** With rules for some customers `shown` and alone find the same 30 rules. The reason is the world: 33 of its 37 amounts are flat sums or plain shares, and Tacit's own search tries all of those.
+
+**What it does not show**
+- What a real swarm's list does. The wrong amounts here come from other companies' workers. A swarm's own wrong guesses are often sums of two real rules, which are harder to tell apart. That needs a model: the rehearsal's columns `tacit-seen` and `tacit-alone` will show it.
+- Anything about Tacit against no Tacit.
+
+**For bet 3.** In this world the workers of the Tacit side can add facts, and 4 kinds of amount. Most of what the Tacit side gets right, Tacit reads from the pennies with words that were written by hand. So a pass of bet 3 here would say more about those words than about a swarm. The column `tacit-alone` is there so that nobody can read it otherwise.

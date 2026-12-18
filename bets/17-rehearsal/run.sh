@@ -5,6 +5,7 @@
 #
 #   BASE_URL=http://HOST:PORT/v1 MODEL=glm-5.3 ./bets/17-rehearsal/run.sh
 #
+# SIDES       which sides to run (default "plain code one many seen"). With less room on the server: SIDES="plain code seen"
 # SIZES       hidden rules in a company (default "3 5 10 20")
 # DRAWS       which companies of each size (default "21 22")
 # AT_ONCE     swarms at work at once (default 8). Each has up to 4 workers asking at a time
@@ -18,7 +19,7 @@
 #             only, and the Tacit programs know the fact `customer`. Left out, the companies are as before. Results go to their own folder
 # ASK         a command that answers in the place of a model, for trying the script out
 set -euo pipefail
-cd "$(dirname "$0")/../.."; H=bets/17-rehearsal; if [ "${SPARSE:-0}" = 0 ]; then unset SPARSE; OUT="${OUT:-$H/out}"; else export SPARSE; OUT="${OUT:-$H/out-sparse$SPARSE}"; fi
+cd "$(dirname "$0")/../.."; H=bets/17-rehearsal; SIDES="${SIDES:-plain code one many seen}"; for s in $SIDES; do case "$s" in plain|code|one|many|seen) ;; *) echo "SIDES are plain, code, one, many and seen"; exit 1 ;; esac; done; if [ "${SPARSE:-0}" = 0 ]; then unset SPARSE; OUT="${OUT:-$H/out}"; else export SPARSE; OUT="${OUT:-$H/out-sparse$SPARSE}"; fi
 for c in cargo curl bwrap python3; do command -v "$c" >/dev/null || { echo "missing: $c"; exit 1; }; done
 if [ -z "${ASK:-}" ]; then : "${BASE_URL:?say where the model server is, e.g. BASE_URL=http://localhost:8000/v1}" "${MODEL:?say which model, e.g. MODEL=glm-5.3}"
   THINK_AS='{"chat_template_kwargs": {"reasoning_effort": "'"${EFFORT:-high}"'"}}'
@@ -40,17 +41,22 @@ many() { PROGRAM="$PP/many" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit
 seen() { PROGRAM="$PP/seen" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-seen" > "$OUT/n$1-d$2-tacit-seen.txt" 2>&1 || true; }
 plain() { PAGE="$PP/PLAIN.md" "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain" > "$OUT/n$1-d$2-plain.txt" 2>&1 || true; }
 code() { TURNS=3 PAGE="$PP/PLAIN-CODE.md" "$RIG" plain "$1" "$2" "${OUT#bets/}/n$1-d$2-plain-code" > "$OUT/n$1-d$2-plain-code.txt" 2>&1 || true; }
-export -f one many seen plain code; export RIG OUT PP
-for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do for side in plain code one many seen; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-8}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
-echo; echo "Balances right on new months, of 120"; printf '%-6s %-8s %-6s %-8s %-11s %-10s %-11s %-10s\n' rules company start plain plain-code tacit-one tacit-many tacit-seen
+# The program `seen` with no worker asked: what Tacit reads from the pennies by itself. No model. It shows how much the workers bring on top.
+alone() { RUNS=0 ASK=false PROGRAM="$PP/seen" "$RIG" tangled "$1" "$2" "${OUT#bets/}/n$1-d$2-tacit-alone" > "$OUT/n$1-d$2-tacit-alone.txt" 2>&1 || true; }
+export -f one many seen plain code alone; export RIG OUT PP
+for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do for side in $SIDES alone; do echo "$side $n $d"; done; done; done | xargs -P "${AT_ONCE:-8}" -L 1 bash -c '"$0" "$1" "$2"; echo "done: $0, $1 rules, company $2"'
+# One column for each side. "-" is a side that was not asked for, "none" one that did not finish.
+ran() { case "$1" in plain) w=plain ;; plain-code) w=code ;; tacit-one) w=one ;; tacit-many) w=many ;; tacit-seen) w=seen ;; *) return 0 ;; esac; case " $SIDES " in *" $w "*) return 0 ;; esac; return 1; }
+COLS="plain plain-code tacit-one tacit-many tacit-seen tacit-alone"
+echo; echo "Balances right on new months, of 120. tacit-alone is the program seen with no worker asked"; { printf '%-6s %-8s %-6s' rules company start; for c in $COLS; do printf ' %-11s' "$c"; done; echo; } | sed 's/  *$//'
 for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do
   get() { sed -n 's/^Balances right on new months: \([0-9]*\) of [0-9]* (\([0-9]*\) at the start).*/\1 \2/p' "$OUT/n$n-d$d-$1.txt" 2>/dev/null | tail -1; }
-  p=($(get plain)); c=($(get plain-code)); a=($(get tacit-one)); b=($(get tacit-many)); e=($(get tacit-seen)); printf '%-6s %-8s %-6s %-8s %-11s %-10s %-11s %-10s\n' "$n" "$d" "${p[1]:-${a[1]:-?}}" "${p[0]:-none}" "${c[0]:-none}" "${a[0]:-none}" "${b[0]:-none}" "${e[0]:-none}"
-done; done | tee "$OUT/table.txt"
+  a=($(get tacit-alone || true)); printf '%-6s %-8s %-6s' "$n" "$d" "${a[1]:-?}"; for c in $COLS; do v=($(get "$c" || true)); if ran "$c"; then printf ' %-11s' "${v[0]:-none}"; else printf ' %-11s' "-"; fi; done; echo
+done; done | sed 's/  *$//' | tee "$OUT/table.txt"
 # With many rules hardly any balance is right to the penny on either side. So the wrong money that each side puts right is shown as well: 100 is all of it, 0 is none, less than 0 is worse than the start.
-echo; echo "Wrong money put right on new months, in percent"; printf '%-6s %-8s %-8s %-11s %-10s %-11s %-10s\n' rules company plain plain-code tacit-one tacit-many tacit-seen
+echo; echo "Wrong money put right on new months, in percent"; { printf '%-6s %-8s' rules company; for c in $COLS; do printf ' %-11s' "$c"; done; echo; } | sed 's/  *$//'
 for n in ${SIZES:-3 5 10 20}; do for d in ${DRAWS:-21 22}; do
   get() { sed -n 's/^Wrong money put right on new months: \(-\{0,1\}[0-9]*\)%.*/\1/p' "$OUT/n$n-d$d-$1.txt" 2>/dev/null | tail -1; }
-  printf '%-6s %-8s %-8s %-11s %-10s %-11s %-10s\n' "$n" "$d" "$(get plain || true)" "$(get plain-code || true)" "$(get tacit-one || true)" "$(get tacit-many || true)" "$(get tacit-seen || true)"
+  printf '%-6s %-8s' "$n" "$d"; for c in $COLS; do v="$(get "$c" || true)"; if ran "$c"; then printf ' %-11s' "${v:-none}"; else printf ' %-11s' "-"; fi; done; echo
 done; done | sed 's/  *$//' | tee "$OUT/money.txt"
 echo; echo "\"none\" means that side did not finish: see its file in $OUT. To send it back:  git add $OUT && git commit -m \"Rehearsal for bet 3\" && git push"
