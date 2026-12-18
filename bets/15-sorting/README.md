@@ -44,3 +44,12 @@ About 28 minutes from the test set down to the result, $0, no model. It was expe
 
 If it fails, this bet has failed twice and stops here.
 
+**Practice, not counted** (`DRAW=9`, three companies, whole of 20, proven only / with helping lines):
+
+| | |
+|---|---|
+| Before the change | 1.3 / 1.7 |
+| With the change: **frozen** | 1.0 / 1.7 |
+
+The change does what it says: over the three companies it dropped 10 amounts and every one was a wrong one, such as `balance += 25` where a rule of -25 and one of +50 fire together. But it finds no more rules. After a first reading only about 16 of 165 candidates are read in 4 balances or more, and most right amounts are not among them, so there is little for a wrong amount to be made up from. `5% of balance` stayed in two companies for that reason. The second try is run as it is, and is expected to fail.
+
