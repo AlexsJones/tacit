@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tacit · the recording · design language</title>
+<style>
+/*FONTS*/
+/*CSS*/
+body { width: 1600px; }
+.sheet { max-width: none; width: 1600px; min-height: 1000px; padding: 0 var(--sprocket); }
+.sheet .wrap { position: relative; z-index: 2; display: grid; grid-template-columns: 430px 1fr 1fr; gap: 0 56px; padding: 26px 56px 40px 52px; }
+.sheet h1 { font-size: 84px; }
+.sheet .sum { font: 650 25px/1.3 var(--sans); letter-spacing: -.01em; margin: 18px 0 30px; max-width: 18em; }
+.lab { font: 500 11.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 10px; }
+.sw { display: grid; grid-template-columns: 54px 1fr; gap: 10px 14px; align-items: center; margin-bottom: 30px; }
+.sw i { display: block; height: 40px; border: 1px solid rgba(19,32,26,.35); }
+.sw span { font: 400 13px/1.35 var(--mono); color: var(--ink); }
+.sw b { font-weight: 600; }
+.ty p { margin: 0 0 4px; }
+.ty .a { font: 600 40px/1.1 var(--mono); letter-spacing: -.04em; }
+.ty .b { font: 450 19px/1.45 var(--sans); }
+.ty .c { font: italic 430 23px/1.3 var(--speech); color: var(--pen); }
+.ty .m { font: 400 12.5px var(--mono); color: var(--ink-2); margin-bottom: 18px; }
+.piece { margin-bottom: 34px; }
+.sheet .code { font-size: 14px; }
+</style>
+</head>
+<body>
+<main class="tape sheet">
+  <p class="printhead"><span>sheet 01</span><span>design language</span><span>the recording</span></p>
+  <div class="wrap">
+    <div>
+      <h1>Tacit</h1>
+      <p class="sum">The page is the recording of one run: a pen wanders across recorder paper, the ruled goal line never moves, and a cut tape carries on from what was written.</p>
+      <p class="lab">Palette</p>
+      <div class="sw">
+        <i style="background:#e5ece3"></i><span><b>Paper</b> #e5ece3 · printed grid, quiet under text</span>
+        <i style="background:#c3cfc0"></i><span><b>Platen</b> #c3cfc0 · the bed and sprocket holes</span>
+        <i style="background:#13201a"></i><span><b>Ink</b> #13201a · words, the ruled goal line, cuts</span>
+        <i style="background:#1b43a2"></i><span><b>Pen</b> #1b43a2 · the trace, and questions to the agent</span>
+        <i style="background:#a2231a"></i><span><b>Refused</b> #a2231a · refusals and limits</span>
+      </div>
+      <p class="lab">Type</p>
+      <div class="ty">
+        <p class="a">Plex Mono leads</p><p class="m">IBM Plex Mono 400–600 · the machine voice: headings, stamps, code</p>
+        <p class="b">Hanken Grotesk for reading, plain and even.</p><p class="m">Hanken Grotesk variable · body text</p>
+        <p class="c">“Which team owns {component}?”</p><p class="m">Newsreader italic, in pen · questions put to an agent read as speech</p>
+      </div>
+    </div>
+    <div>
+      <div class="piece">
+        <p class="lab">Figure · a run, cut and carried on</p>
+        <svg viewBox="0 0 470 200" width="470" height="200" class="strip-svg" aria-hidden="true">
+          <line x1="0" x2="470" y1="106" y2="106" stroke="#13201a" stroke-width="1.4"/>
+          <text x="0" y="98">goal</text>
+          <path d="M30,160 C60,150 70,120 80,128 S110,40 130,50 S160,95 180,92 S210,130 230,124 S250,150 262,140" fill="none" stroke="rgba(27,67,162,.19)" stroke-width="10" stroke-linecap="round"/>
+          <path d="M30,160 C60,150 70,120 80,128 S110,40 130,50 S160,95 180,92 S210,130 230,124 S250,150 262,140 S300,70 330,76 S370,120 390,110 S420,96 440,106" fill="none" stroke="#1b43a2" stroke-width="2.1"/>
+          <path d="M262,0 L258.5,7 L265.5,14 L258.5,21 L265.5,28 L258.5,35 L265.5,42 L258.5,49 L265.5,56 L258.5,63 L265.5,70 L258.5,77 L265.5,84 L258.5,91 L265.5,98 L258.5,105 L265.5,112 L258.5,119 L265.5,126 L258.5,133 L265.5,140 L258.5,147 L265.5,154 L258.5,161 L265.5,168 L258.5,175" fill="none" stroke="#13201a" stroke-width="1.5"/>
+          <text x="270" y="12" class="t-ink">kill</text>
+          <path d="M125,45 L135,55 M135,45 L125,55" stroke="#a2231a" stroke-width="2.2"/>
+          <text x="140" y="44" class="t-red">refused</text>
+          <circle cx="440" cy="106" r="7.5" fill="none" stroke="#1b43a2" stroke-width="2"/><circle cx="440" cy="106" r="3.2" fill="#1b43a2"/>
+          <line x1="440" x2="440" y1="115" y2="138" stroke="#1b43a2" stroke-width="1"/><text x="446" y="150" text-anchor="end" class="t-pen">reached · same mark</text>
+        </svg>
+      </div>
+      <div class="piece">
+        <p class="lab">Code · set on the paper, wraps under its own indent</p>
+        <pre class="code"><code><span class="l" style="--i:4;--j:2"><span class="n">11</span><span class="kw">reach</span> diagnosed {</span><span class="l" style="--i:8;--j:4"><span class="n">12</span><span class="kw">waypoint</span> component <span class="speech">"Which component failed first? The earliest ERROR line names the root cause."</span></span><span class="l" style="--i:8;--j:4"><span class="n">13</span><span class="kw">waypoint</span> deploy <span class="speech">"Which deploy id most recently changed <span class="hole">{component}</span>?"</span> <span class="kw">after</span> component</span><span class="l" style="--i:8;--j:4"><span class="n">14</span><span class="kw">waypoint</span> owner <span class="speech">"Which team owns <span class="hole">{component}</span>?"</span> <span class="kw">after</span> component</span><span class="l" style="--i:4;--j:2"><span class="n">15</span>}</span></code></pre>
+      </div>
+    </div>
+    <div>
+      <div class="piece">
+        <p class="lab">Answer line · on a ruled line, a mark at the end</p>
+        <p class="answer" style="margin-top:0">The finish cannot be moved.</p>
+      </div>
+      <div class="piece">
+        <p class="lab">Claim and limit · the same size, side by side</p>
+        <p class="tested" style="font-size:16px"><strong>What we tested.</strong> Four programs were stopped at 200 random moments…</p>
+        <p class="limit" style="font-size:16px"><strong>Not tested yet:</strong> loss of power, tools that reach outside the workspace, and a program that was changed between the stop and the restart.</p>
+      </div>
+      <div class="piece">
+        <p class="lab">Entry stamp · every section is an entry on the tape</p>
+        <p class="stamp" style="margin:0"><span class="no">03</span><span class="t">00:00:41</span><span class="k">entry</span></p>
+      </div>
+      <div class="piece">
+        <p class="lab">Motion</p>
+        <p style="font-size:16px;margin:0">The pen writes once; the tape feeds as you scroll and the pen stays put. Nothing loops for its own sake. Reduced motion shows finished, still figures.</p>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

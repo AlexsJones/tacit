@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tacit: goals as code for AI agents</title>
+<meta name="description" content="People write the goal, and what counts as reaching it. An agent finds the way. Tacit holds the agent to the goal, records every step, and carries on after a crash.">
+<style>
+/*FONTS*/
+/*CSS*/
+</style>
+</head>
+<body>
+<a class="skip" href="#s3">Skip to the figure: stop a run and watch it carry on</a>
+<main class="tape" id="tape">
+  <svg class="trace" id="trace" aria-hidden="true"></svg>
+  <div class="nib" id="nib" aria-hidden="true"></div>
+
+  <p class="printhead" aria-hidden="true"><span>chart 01</span><span>run diagnose(i)</span><span>goal diagnosed</span><span class="lim">within 12 steps, 5 minutes, 30000 tokens</span></p>
+
+  <header class="entry opening" id="top">
+    <p class="stamp" aria-hidden="true"><span class="no">00</span><span class="t">00:00:00</span><span class="k">pen down</span></p>
+    <div class="body">
+      <h1>Tacit</h1>
+      <p class="tag">Goals as code for AI agents.</p>
+      <p class="lede">People write the goal, and what counts as reaching it. An agent finds the way. Tacit holds the agent to the goal, records every step, and carries on after a crash.</p>
+      <p class="proto">A working prototype.</p>
+    </div>
+    <figure class="strip wide hero-strip" id="hero-fig">
+      <svg class="strip-svg" role="img" aria-label="Illustration: a pen draws a wandering line toward a ruled goal line. Partway, the tape is cut and the pen stops. A faint replay runs fast over what was already written, and the pen carries on from the same point to the goal line."></svg>
+      <figcaption class="figcap"><span>Illustration: a run, cut and carried on.</span> <button type="button" class="linkish" id="hero-again" hidden>Play it again</button></figcaption>
+    </figure>
+  </header>
+
+  <section class="entry" id="s1" aria-labelledby="h1-why">
+    <p class="stamp" aria-hidden="true"><span class="no">01</span><span class="t">00:00:07</span><span class="k">entry</span></p>
+    <div class="body">
+      <h2 id="h1-why">Why should a harness be code?</h2>
+      <p class="claim">Because today the goal lives in a prompt, and only the model reads it.</p>
+      <p>Most agent harnesses are a loop around a model. The goal is a paragraph of text. Whether it was reached is the model's word. If the process dies, the work dies with it. And nothing can be tested without calling the model.</p>
+      <p>Tacit makes each of those a part of the program:</p>
+      <ul class="parts">
+        <li><strong>A goal:</strong> what people want, the checks they accept, and how much it may cost. Agents cannot change it.</li>
+        <li><strong>A waypoint:</strong> a place on the way. The agent chooses how to get there.</li>
+        <li><strong>A tool:</strong> something the agent may do, and what it is allowed to change.</li>
+        <li><strong>A recording:</strong> every answer and every change, written down as the run goes.</li>
+      </ul>
+      <p class="answer">The program decides when the work is done. Never the model.</p>
+    </div>
+  </section>
+
+  <section class="entry" id="s2" aria-labelledby="h2-goal">
+    <p class="stamp" aria-hidden="true"><span class="no">02</span><span class="t">00:00:19</span><span class="k">entry</span></p>
+    <div class="body">
+      <h2 id="h2-goal">A goal is a structure</h2>
+      {{code:goal}}
+      <p><code>diagnosed</code> is the goal, and people wrote it. It says what they get back, the four checks they accept, and the limits of the run.</p>
+      <p><code>diagnose</code> is the way. Each waypoint is only a question. The agent chooses what to read, and in what order.</p>
+      <p>A wrong answer is refused the moment it can be checked. An agent can make its way stricter, never easier.</p>
+      <p class="answer">The finish cannot be moved.</p>
+    </div>
+  </section>
+
+  <section class="entry" id="s3" aria-labelledby="h3-stop">
+    <div class="splice" aria-hidden="true"><svg class="splice-svg"></svg><span class="splice-lab">killed here · carried on from the recording</span></div>
+    <p class="stamp" aria-hidden="true"><span class="no">03</span><span class="t">00:00:41</span><span class="k">entry</span></p>
+    <div class="body">
+      <h2 id="h3-stop">Stop anywhere, carry on</h2>
+      <p class="claim">A run can be killed at any moment and carried on, with nothing lost.</p>
+    </div>
+    <figure class="strip wide demo" id="demo-fig">
+      <div class="demo-head">
+        <p class="legend" aria-hidden="true"><span class="li"><span class="lg lg-ref"></span>the uncut run</span> <span class="li"><span class="lg lg-pen"></span>this run</span> <span class="li"><span class="lg lg-ghost"></span>replayed, no model</span> <span class="li"><span class="lg lg-cut"></span>kill</span></p>
+        <div class="controls">
+          <button type="button" class="btn" id="demo-btn">Start the run</button>
+          <label class="rm-only" for="demo-kill">Kill during event
+            <select id="demo-kill"></select>
+          </label>
+        </div>
+      </div>
+      <svg class="strip-svg" role="img" aria-label="Strip chart of the run. The faint wide line is the uncut run; the pen line is this run."></svg>
+      <p class="readout" id="demo-status" aria-live="polite">Press Start, then kill the process whenever you like.</p>
+      <div class="rec">
+        <p class="rec-h">The recording</p>
+        <ol class="reclist" id="demo-list"></ol>
+      </div>
+      <figcaption class="figcap">Illustration of how carrying on works, not a live run. The events come from a real recording of the goal in section 2, made with a stand-in model giving fixed replies, so the cut run can be compared with the uncut one.</figcaption>
+    </figure>
+    <div class="body">
+      <p>The recording is the state. Carrying on means replaying it with no model, putting the files back as they were, and picking up where it stopped. Each answer is written down the moment it arrives.</p>
+      <div class="pair">
+        <p class="tested"><strong>What we tested.</strong> Four programs were stopped at 200 random moments: 140 kills of the whole process, some inside a tool and some while carrying on from an earlier kill, and 60 recordings cut off in the middle of a write. All 200 ended with the same recording and the same files as a run that nobody stopped.</p>
+        <p class="limit"><strong>Not tested yet:</strong> loss of power, tools that reach outside the workspace, and a program that was changed between the stop and the restart.</p>
+      </div>
+      <p class="answer">Long work is as reliable as its recording, not its machine.</p>
+    </div>
+  </section>
+
+  <section class="entry" id="s4" aria-labelledby="h4-test">
+    <p class="stamp" aria-hidden="true"><span class="no">04</span><span class="t">00:01:03</span><span class="k">entry</span></p>
+    <div class="body">
+      <h2 id="h4-test">Test every part, without a model</h2>
+      {{code:test}}
+      <ul class="parts">
+        <li><strong>A goal alone.</strong> Give it a state of the world and some answers. It says reached or refused, with no model and no agent.</li>
+        <li><strong>A whole run, scripted.</strong> Every reply the model would give is written in the test.</li>
+        <li><strong>Checks are attacked.</strong> <code>tacit audit</code> deletes each check in turn and asks whether any test notices. <code>tacit break</code> looks for wrong answers that get through.</li>
+        <li><strong>Any run replays exactly,</strong> with no model, years later.</li>
+      </ul>
+      <p class="answer">If a part can only be tested with a model, it is only tested by luck.</p>
+    </div>
+  </section>
+
+  <section class="entry" id="s5" aria-labelledby="h5-world">
+    <p class="stamp" aria-hidden="true"><span class="no">05</span><span class="t">00:01:22</span><span class="k">entry</span></p>
+    <div class="body">
+      <h2 id="h5-world">Nothing changes the world without saying so</h2>
+      {{code:tools}}
+      <p>Each tool says beforehand what it may change, and runs in a sandbox that holds it to that. A tool that needs approval waits for a person. This is also what makes carrying on safe: the workspace can be put back exactly.</p>
+      <p class="limit"><strong>Today a tool can change only files in its workspace.</strong> Reaching outside is where restarting gets hard, and it is next.</p>
+    </div>
+  </section>
+
+  <section class="entry" id="s6" aria-labelledby="h6-where">
+    <p class="stamp" aria-hidden="true"><span class="no">06</span><span class="t">00:01:40</span><span class="k">entry</span></p>
+    <div class="body">
+      <h2 id="h6-where">Where it is heading</h2>
+      <ol class="road">
+        <li class="now"><span class="road-k" aria-hidden="true">written</span><strong>Now: one agent, one goal.</strong> Goals are structures with checks and limits, tested alone. A run survives a kill.</li>
+        <li><span class="road-k" aria-hidden="true">not yet</span><strong>Next: time and waiting.</strong> A run that waits for a person or a date, and still carries on after a restart. Time is recorded like any other uncertain thing.</li>
+        <li><span class="road-k" aria-hidden="true">not yet</span><strong>Then: tools that reach outside.</strong> Each says what it is about to do before doing it, so a restart never does it twice.</li>
+        <li><span class="road-k" aria-hidden="true">not yet</span><strong>Later: goals that rest on goals.</strong> Long work split into goals that people own, each with its own checks and limits.</li>
+      </ol>
+      <p class="status">Tacit is a working prototype. "Now" is built, and tested on small programs. Everything from "Next" on is where it is going, not where it is.</p>
+    </div>
+  </section>
+
+  <section class="entry" id="s7" aria-labelledby="h7-stands">
+    <p class="stamp" aria-hidden="true"><span class="no">07</span><span class="t">00:01:58</span><span class="k">entry</span></p>
+    <div class="body">
+      <h2 id="h7-stands">What it stands on</h2>
+      <p class="claim">If one of these goes, the rest cannot be trusted.</p>
+      <ol class="laws">
+        <li class="heavy">The program decides arrival, never the model.</li>
+        <li class="heavy">A goal is a structure that people own. The finish cannot be moved.</li>
+        <li class="heavy">Everything uncertain is recorded, and the recording is the state.</li>
+        <li class="heavy">A run can stop anywhere and carry on.</li>
+        <li>Every answer remembers what it rests on.</li>
+        <li>Nothing changes the world without saying so beforehand.</li>
+        <li>Every part can be tested alone, with no model.</li>
+        <li>Checks are attacked from both sides: wrong answers that pass, right ones that are refused.</li>
+        <li>Limits are part of the goal, and running out is an outcome.</li>
+        <li>No agent can change the kernel.</li>
+      </ol>
+    </div>
+  </section>
+
+  <footer class="entry foot">
+    <p class="stamp" aria-hidden="true"><span class="no">end</span><span class="t">00:02:11</span><span class="k">reached</span></p>
+    <div class="body"><p class="endmark" id="endmark">Tacit · 2026 · a working prototype</p></div>
+  </footer>
+</main>
+<script>
+/*JS*/
+</script>
+</body>
+</html>

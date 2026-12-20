@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Tacit: design language (the specification)</title>
+<style>
+{{FONTS}}
+{{CSS}}
+body { width: 1600px; }
+.sheet { padding: 48px 64px 56px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 40px 56px; }
+.sheet > header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid var(--ink); padding-bottom: 10px; }
+.sheet h1 { font-size: 64px; margin: 0; line-height: 1; }
+.sum { grid-column: 1 / -1; font-size: 30px; line-height: 1.3; font-style: italic; margin: 0; max-width: 60rem; }
+.cell { min-width: 0; }
+.cell > .sc.lab { display: block; color: var(--ink2); border-top: 1px solid var(--ink); padding-top: 6px; margin-bottom: 14px; font-size: 17px; }
+.sw { display: grid; grid-template-columns: 64px 1fr; gap: 10px 14px; align-items: center; font-size: 17px; }
+.sw i { display: block; height: 40px; border: 1px solid var(--rule); }
+.sw code { color: var(--ink2); }
+.spec-big { font-size: 88px; font-weight: 300; line-height: .9; letter-spacing: -.02em; margin: 0 0 10px; }
+.spec-sub { font-size: 28px; font-weight: 480; margin: 0 0 12px; }
+.spec-row { font-size: 17px; color: var(--ink2); margin: 0 0 4px; }
+
+.mini { position: relative; }
+.mini .scar { top: 0; }
+.sheet .answer { font-size: 26px; margin-top: 18px; }
+.sheet .n { padding: 0; border: 0; }
+.sheet .articles { margin-left: 22px; }
+.sheet .articles .load { font-size: 19px; }
+.sheet .listing { margin: 0; }
+.sheet .form .cl::before { display: none; }
+.sheet .code { font-size: 13.5px; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header><h1>Tacit · the specification</h1><span class="sc" style="font-size:20px;color:var(--ink2)">Design language · harness round · option 3</span></header>
+  <p class="sum">A harness is a promise written down, so the page is set like a standard: one ink on cool paper, numbered and ruled, code set as carefully as the prose, and a single red kept for what is struck, refused or limited.</p>
+
+  <div class="cell">
+    <span class="sc lab">Palette</span>
+    <div class="sw">
+      <i style="background:#f1f3f4"></i><span>Paper <code>#f1f3f4</code> · cool, never cream</span>
+      <i style="background:#16202b"></i><span>Ink <code>#16202b</code> · the one ink (14.8 : 1)</span>
+      <i style="background:#48525e"></i><span>Second ink <code>#48525e</code> · notes, numbers (7.1 : 1)</span>
+      <i style="background:#aab3bc"></i><span>Rule <code>#aab3bc</code> · hair <code>#d3d9de</code></span>
+      <i style="background:#b8262b"></i><span>Marker <code>#b8262b</code> · struck, refused, limited (5.6 : 1)</span>
+    </div>
+  </div>
+
+  <div class="cell">
+    <span class="sc lab">Type</span>
+    <p class="spec-big">Tacit</p>
+    <p class="spec-sub">Newsreader, for reading.</p>
+    <p class="spec-row">Optical sizes, old-style figures in prose, lining in tables; <span class="sc" style="color:var(--ink)">small caps for labels</span>; <em>italic for speech and answers.</em></p>
+    <p class="spec-row" style="font-family:var(--mono);font-size:15px;margin-top:10px;color:var(--ink)">IBM Plex Mono, for code: <b style="font-weight:600">goal</b> accept within</p>
+  </div>
+
+  <div class="cell">
+    <span class="sc lab">Code: a question is speech</span>
+    <div class="listing">{{GOAL_WAY}}</div>
+  </div>
+
+  <div class="cell">
+    <span class="sc lab">A goal is a form people own</span>
+    <div class="form">
+      <div class="form-head"><span class="sc">The goal</span><span class="sc">written by people</span></div>
+      {{GOAL_FORM}}
+      <div class="form-foot">
+        <span class="sign"><span class="sc">Owned by</span><span class="signline">people</span></span>
+        <span class="noedit"><span class="sc">The agent cannot write on this</span></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="cell">
+    <span class="sc lab">A run, struck and carried on</span>
+    <div class="f3-col live mini" id="miniLive">
+      <ol class="rec">
+        <li><span class="ck">✓</span><span class="ln">08</span><span class="ev">turn 3  </span><span class="wh">the model claims deploy = "d-1001"</span></li>
+        <li data-kind="refused"><span class="ck">✓</span><span class="ln">09</span><span class="ev">refused </span><span class="wh">deploy = "d-1001"<span class="nt">failed: mentions(last(grep(i.deploys, component)), deploy)</span></span></li>
+        <li class="go"><span class="ck">→</span><span class="ln">10</span><span class="ev">turn 4  </span><span class="wh">the model claims deploy = "d-1002"</span></li>
+        <li><span class="ck"></span><span class="ln">11</span><span class="ev">accepted</span><span class="wh">deploy = "d-1002"</span></li>
+      </ol>
+      <div class="scar old" style="width:105%;top:122px;transform:rotate(-4deg)"></div>
+    </div>
+    <div class="f3-key"><span><span class="k-cut"></span>struck</span><span><span class="k-chk">✓</span>read back, no model</span><span><span class="k-go">→</span>carries on here</span></div>
+    <p class="answer">Long work is as reliable as its recording, not its machine.</p>
+  </div>
+
+  <div class="cell">
+    <span class="sc lab">Limits stand beside their claims</span>
+    <aside class="n limit">
+      <p class="nlab sc">Limit</p>
+      <p><strong>Not tested yet:</strong> loss of power, tools that reach outside the workspace, and a program that was changed between the stop and the restart.</p>
+    </aside>
+    <ol class="articles" style="margin-top:22px">
+      <li class="load"><span class="an">1</span><strong>The program decides arrival, never the model.</strong></li>
+      <li class="load"><span class="an">4</span><strong>A run can stop anywhere and carry on.</strong></li>
+      <li><span class="an">5</span>Every answer remembers what it rests on.</li>
+    </ol>
+  </div>
+</div>
+</body>
+</html>
