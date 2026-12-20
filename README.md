@@ -28,22 +28,35 @@ agent diagnose(i: Incident) {
 }
 ```
 
-## Try it
+## Get started
 
+It needs [Rust](https://rustup.rs), and for a real model, [llama.cpp](https://github.com/ggml-org/llama.cpp).
+
+    git clone https://github.com/AlexsJones/tacit
+    cd tacit
     cargo build --release
-    target/release/tacit test examples/diagnosed.tac      # the goal alone, and the agent with scripted replies; no model
-    target/release/tacit run examples/diagnosed.tac --model http://HOST:PORT --out run.log
-    target/release/tacit status run.log                   # what became of the goal, each result, what was spent
-    target/release/tacit run examples/diagnosed.tac --model http://HOST:PORT --resume run.log   # after a crash
+    export PATH=$PWD/target/release:$PATH
 
-`--model` is any server with an OpenAI-style `/v1/chat/completions` that supports tool calls (llama.cpp, vLLM and others).
+    tacit test examples/diagnosed.tac        # the goal alone, and the agent with scripted replies; no model
 
-Other commands: `check`, `audit` (delete each check; does a test notice?), `replay` (re-run recordings with no model), `why` (how a run got there), `fork` (go back to a turn and choose differently), `plan`, `id`, `compare`, `without`, `call`, `attack`. Run `target/release/tacit` for the list.
+In a second shell, a 4B model that runs on a laptop's CPU (the first start downloads about 3.5 GB):
+
+    llama-server -hf unsloth/Qwen3.5-4B-GGUF:Q4_K_M --jinja -c 16384 --port 8080
+
+Then run the goal, see what became of it, and carry on after a Ctrl-C:
+
+    tacit run examples/diagnosed.tac --model http://127.0.0.1:8080 --out run.log
+    tacit status run.log
+    tacit run examples/diagnosed.tac --model http://127.0.0.1:8080 --resume run.log
+
+`--model` is any server with an OpenAI-style `/v1/chat/completions` that supports tool calls. If a slow machine runs out of time, `tacit status` says so: raise the minutes in the goal's `within` line.
+
+Other commands: `check`, `audit` (delete each check; does a test notice?), `replay` (re-run recordings with no model), `why` (how a run got there), `fork` (go back to a turn and choose differently), `plan`, `id`, `compare`, `without`, `call`, `attack`. Run `tacit` for the list.
 
 ## What has been shown
 
 - **Restart** ([`bets/29-kill-anywhere`](bets/29-kill-anywhere/README.md)): four programs killed or cut off at 200 random moments, with a stand-in for the model. All 200 carried on to the same recording and the same files as a run nobody stopped. Since an answer is now written down the moment it arrives, a kill inside a tool costs no model call. The goal programs were also killed at 100 random moments: 100 of 100.
-- **Not shown yet:** loss of power (the recording is not forced to disk), tools that reach outside the workspace, a program changed between the stop and the restart, and a long run on a real model with goal blocks.
+- **A real model:** from a fresh clone, Qwen3.5 4B on the CPU reached the goal in under a minute, and runs stopped with Ctrl-C or killed outright carried on to it.
 
 ## Layout
 
