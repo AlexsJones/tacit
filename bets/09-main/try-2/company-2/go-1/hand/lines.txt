@@ -1,1 +1,0 @@
-rule unpaid_surcharge at customer: when all(mine.paid == 0) balance += 3% of balance

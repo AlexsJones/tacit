@@ -1,4 +1,0 @@
-rule foreign_fee at invoice: when currency != "GBP" left += 0.75% of full
-rule overpaid_very_late_fee at invoice: when left < 0 and last(payments.date) - date >= 45 left += 1% of left
-rule late_paid_gbp_fee at invoice: when kind == 40 and currency == "GBP" and paid > 0 and left > 0 and any(payments.date > date + 30 days) left += 1% of left
-rule overpaid_late_fee_31 at invoice: when left < 0 and last(payments.date) - date > 30 and last(payments.date) - date < 45 left += 1% of left

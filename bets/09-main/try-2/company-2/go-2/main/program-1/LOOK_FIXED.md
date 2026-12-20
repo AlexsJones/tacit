@@ -1,1 +1,0 @@
-Rules with a FIXED amount in pounds. Look for differences that are round sums, that come back the same in several balances, or that are a multiple of one sum, such as one fee for each invoice of some sort. Look also for invoices that should not count at all or count differently: the difference is then exactly what is left on one invoice, or a simple part of it.

@@ -1,46 +1,55 @@
 # Tacit
 
-Tacit is a language for running AI agents as code: a harness. People write the goal, the checks they accept and its limits; an agent finds the way; the program decides arrival; every step is recorded, so a run can be killed and carried on, and every part can be tested with no model. Early prototype. Design notes live in Obsidian under `creation/Tacit` ("Tacit — Code Harness Thread").
+Tacit is a small language for running AI agents as code: a harness.
+
+- **People write the goal:** what they want back, the checks they accept, and its limits in steps, time and tokens. Agents cannot change it.
+- **An agent finds the way,** through waypoints that are only questions. The program, not the model, decides when the work is done.
+- **Every step is recorded,** and the recording is the state. A run can be killed at any moment and carried on from it. Only the step that was in flight is done again.
+- **Every part can be tested with no model:** a goal alone, a whole run with scripted replies, and any old run replayed exactly.
+
+An early prototype, in Rust. The whole language is in [`LANGUAGE.md`](LANGUAGE.md).
+
+```tacit
+goal diagnosed(i: Incident) "We know what failed first, which deploy last changed it, and which team owns it" {
+    gives component: Text, deploy: Text, owner: Text
+    accept mentions(i.config, component),
+           mentions(first(grep(i.logs, "ERROR")), component),
+           mentions(last(grep(i.deploys, component)), deploy),
+           mentions(grep(i.config, "{component}.owner"), owner)
+    within 12 steps, 5 minutes, 30000 tokens
+}
+
+agent diagnose(i: Incident) {
+    reach diagnosed {
+        waypoint component "Which component failed first? The earliest ERROR line names the root cause."
+        waypoint deploy "Which deploy id most recently changed {component}?" after component
+        waypoint owner "Which team owns {component}?" after component
+    }
+}
+```
+
+## Try it
 
     cargo build --release
-    target/release/tacit                               # lists the commands
-    target/release/tacit test examples/diagnosed.tac   # a goal block, its agent, and tests of the goal alone
-    target/release/tacit status run.log                # what became of each goal in a recording
-    cargo test --release
+    target/release/tacit test examples/diagnosed.tac      # the goal alone, and the agent with scripted replies; no model
+    target/release/tacit run examples/diagnosed.tac --model http://HOST:PORT --out run.log
+    target/release/tacit status run.log                   # what became of the goal, each result, what was spent
+    target/release/tacit run examples/diagnosed.tac --model http://HOST:PORT --resume run.log   # after a crash
 
-**Now (since 2026-12-20, branch `harness`):** goal blocks (`LANGUAGE.md`, `examples/diagnosed.tac`), and restart tested by killing runs at random moments (`bets/29-kill-anywhere`).
+`--model` is any server with an OpenAI-style `/v1/chat/completions` that supports tool calls (llama.cpp, vLLM and others).
 
-**Parked (2026-12-18): swarms.** Everything below is the earlier question, whether a swarm run by a Tacit program does better than the same swarm without it. It is kept as it was, and nothing below runs unless someone chooses to.
+Other commands: `check`, `audit` (delete each check; does a test notice?), `replay` (re-run recordings with no model), `why` (how a run got there), `fork` (go back to a turn and choose differently), `plan`, `id`, `compare`, `without`, `call`, `attack`. Run `target/release/tacit` for the list.
 
-**Parked: does a swarm run by a Tacit program get better outcomes than the same swarm without Tacit?** The goal has five bets. What runs on a large model server, in this order:
+## What has been shown
 
-    # 1. the second rehearsal, which does not count. First a look of about 15 minutes at which effort lets a worker
-    #    finish its answer, then two new companies at that effort. (In the first rehearsal, on 18 December, most answers
-    #    on every side used all their tokens and said nothing: bets/17-rehearsal/README.md)
-    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 ./bets/17-rehearsal/second.sh
-    # 2. bet 3, which counts. Only after the rehearsal was read, and at the effort that it ran at
-    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 SPARSE=3 EFFORT=... ./bets/24-bet3/run.sh
-    # 3. bet 4, which counts: the main agent improves the program. Only after bet 3
-    BASE_URL=http://HOST:PORT/v1 MODEL=zai-org/GLM-5.3 SPARSE=3 ./bets/27-bet4/run.sh
+- **Restart** ([`bets/29-kill-anywhere`](bets/29-kill-anywhere/README.md)): four programs killed or cut off at 200 random moments, with a stand-in for the model. All 200 carried on to the same recording and the same files as a run nobody stopped. Since an answer is now written down the moment it arrives, a kill inside a tool costs no model call. The goal programs were also killed at 100 random moments: 100 of 100.
+- **Not shown yet:** loss of power (the recording is not forced to disk), tools that reach outside the workspace, a program changed between the stop and the restart, and a long run on a real model with goal blocks.
 
-Each folder has a README with what it tests, the pass mark and what it cannot show: [`bets/17-rehearsal`](bets/17-rehearsal/README.md), [`bets/24-bet3`](bets/24-bet3/README.md), [`bets/27-bet4`](bets/27-bet4/README.md). Every script can be stopped and run again, and sends nothing anywhere but to the model server.
+## Layout
 
-**Do not run `bets/06-race/run.sh`.** It is the test of an older goal, which this one replaced. Its files are still used by the scripts above. The small bets are in `bets/01-read` to `bets/26-shown-then-all`, each with what it tested and what it did not show. The older and much bigger experiment in [`evolution/`](evolution/README.md) is on hold. Do not run that one by mistake.
+- `src/`: the language: parser and checker (`syntax.rs`, `check.rs`), the runtime (`run.rs`, `reach.rs`, `world.rs`), the model and its recording (`model.rs`), and explaining and comparing runs (`why.rs`, `compare.rs`).
+- `examples/`: programs with their tests. `diagnosed.tac` is the one to read first.
+- `bets/29-kill-anywhere/`: the restart test.
+- `site/`: the website.
 
-A swarm program is written in Tacit. It sends out workers, reads what they bring back, and holds only lines that the proof lets through. It can make words of its own:
-
-    word read_twice(held, shown, named, facts) {
-        let first = prove([held, conditions(held, shown, facts, 3)])
-        give prove([first, conditions(first, [shown, named], facts, 3)])
-    }
-
-[`bets/27-bet4/texts/SWARM.md`](bets/27-bet4/texts/SWARM.md) is the page about it that an agent gets, and [`bets/17-rehearsal/seen/swarm.tacit`](bets/17-rehearsal/seen/swarm.tacit) is the program that bet 3 runs.
-
-Improve a program by itself (make the incidents first with `bench/make.py bench/cases 16 1000 bench/goals`):
-
-    bench/serve.sh 2B &                           # local model on port 8123, GPU; add `cpu` for CPU
-    target/release/tacit evolve bench/weak.tac bench/goals/incident.goal --cases bench/cases --want bench/goals \
-      --learn 00,01,02,03,04,05 --confirm 06,07,08,09,10,11,12,13,14,15 --model http://127.0.0.1:8123 --out runs/evo
-    python3 -I bench/exam.py runs/evo runs/exam http://127.0.0.1:8123   # freeze, then test on 20 new incidents
-
-Interrupted runs resume when you repeat the command. `evolved/iteration-1` holds the first evolved program, its lineage, report and exam result. Recordings stay in `runs/`, which is not committed.
+The earlier swarm and self-evolution experiments were removed on 2026-12-20. They are in git history at the tag `swarm-era`.

@@ -1,3 +1,0 @@
-rule flat_fee at invoice: left += 7.50
-rule small_payments_not_counted at invoice: left += sum(payments.amount where payments.amount < 10)
-rule ten_and_fifty_discount at customer: when any(mine.kind == 10) and any(mine.kind == 50) balance -= 40

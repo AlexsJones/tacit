@@ -1,4 +1,0 @@
-rule unpaid_customer_surcharge at customer: when sum(mine.paid) == 0 balance += 2% of balance
-rule large_open_invoice_fee at invoice: when full >= 5000 and left > 0   left += 30
-rule first_of_month_discount at invoice: when day(date) == 1 left -= 0.5% of full
-rule late_payment_fee at invoice: when kind == 40 and left == 0 and any(payments.date - date >= 30) left += 2% of full

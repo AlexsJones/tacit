@@ -1,1 +1,0 @@
-Rules about a customer as a whole, at the waypoint `customer`. Look at the whole balance, at all invoices of the customer together, at how many there are, and at who the customer is. Does the difference come once for each customer, and not once for each invoice? Is there a size of the balance from which it begins, or below which it stops?

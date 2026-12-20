@@ -1,1 +1,0 @@
-The kind and the currency of an invoice, at `waypoint invoice`. Is an invoice of a certain kind, or in a certain currency, treated differently from the others: counted only in part, with something added, or not at all?

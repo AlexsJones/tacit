@@ -1,1 +1,0 @@
-Rules about the customer as a whole. Look at how many invoices there are, the total invoiced, the total still open, the age of the oldest open invoice, whether everything is paid, which customer it is, and which month of the year. Also look for balances where two rules could be partly cancelling each other out.

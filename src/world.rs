@@ -71,7 +71,7 @@ impl World {
         if let Some(f) = writes.filter(|f| !t.changes.contains(f)) { return Err(format!("KERNEL: `{}` would change {f:?} without saying so", t.name)) }
         // The same name and arguments mean nothing if the tool behind them has changed.
         // So does code that may use other words.
-        let key = if matches!(t.body, Body::Python(_)) && !self.words.is_empty() { json!([t.name, args, crate::grow::id(&show_tool(t)), self.vocabulary()]) } else if self.kernel >= 2 { json!([t.name, args, crate::grow::id(&show_tool(t))]) } else { json!([t.name, args]) };
+        let key = if matches!(t.body, Body::Python(_)) && !self.words.is_empty() { json!([t.name, args, crate::model::id(&show_tool(t)), self.vocabulary()]) } else if self.kernel >= 2 { json!([t.name, args, crate::model::id(&show_tool(t))]) } else { json!([t.name, args]) };
         if let Some(e) = self.next("act", &key)? {
             let wrote: BTreeMap<String, String> = e["wrote"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").into())).collect();
             // Resuming: put the workspace back to where the recording left it.
@@ -108,7 +108,7 @@ impl World {
         let (ok, out) = self.perform(&t, &[("word", name.to_string()), ("start", start.to_string()), ("tries", tries.to_string())].map(|(k, v)| (k.to_string(), v)).into())?;
         out.lines().rev().find(|l| l.starts_with('{')).filter(|_| ok).and_then(|l| serde_json::from_str(l).ok()).ok_or(out)
     }
-    pub fn vocabulary(&self) -> String { if self.words.is_empty() { String::new() } else { crate::grow::id(&self.words.iter().map(show_tool).collect::<String>()) } }
+    pub fn vocabulary(&self) -> String { if self.words.is_empty() { String::new() } else { crate::model::id(&self.words.iter().map(show_tool).collect::<String>()) } }
     fn files(&self, t: &Tool) -> BTreeMap<String, String> { t.changes.iter().map(|f| (f.clone(), std::fs::read_to_string(self.dir.join(f)).unwrap_or_default())).collect() }
     fn perform(&self, t: &Tool, args: &BTreeMap<String, String>) -> Result<(bool, String), String> {
         // Two versions, written apart. Where they differ, at least one is wrong and nobody knows which.

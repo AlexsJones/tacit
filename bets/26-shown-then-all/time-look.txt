@@ -1,4 +1,0 @@
-TIMING LOOK, practice company 9, 20 rules for some customers, reading twice, one company alone on the machine
-== 16 right and 60 wrong candidates:    company 1, proven lines only: 9 of 20 whole, 24 lines held, 6 of them with a wrong amount, 79 of 120 right on new months (38 at the start), 4 rounds, 172 s
-== 16 right and 241 wrong candidates:    company 1, proven lines only: 8 of 20 whole, 26 lines held, 6 of them with a wrong amount, 77 of 120 right on new months (38 at the start), 7 rounds, 387 s
-Fri 18 Dec 10:46:06 GMT 2026

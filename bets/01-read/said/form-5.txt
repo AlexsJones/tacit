@@ -1,5 +1,0 @@
-INV-7 is listed in the missing list (goods never arrived), so the `never_came` rule fires and the invoice is skipped.
-
-No other invoices exist.
-
-OWES 0.00

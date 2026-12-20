@@ -1,3 +1,0 @@
-rule lone_kind10_fee at invoice: when kind == 10 and count(mine) == 1 left += 15% of full
-rule latest_kind50_half at invoice: when kind == 50 and count(mine where mine.kind == 50) >= 2 and count(mine where mine.kind == 50 and mine.date > date) == 0  left -= 50% of full
-rule big_kind50_credit at invoice: when kind == 50 and full > 15000 and left > 0 left -= 150

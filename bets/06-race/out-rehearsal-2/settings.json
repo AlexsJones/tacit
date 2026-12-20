@@ -1,1 +1,0 @@
-{"seed":"rehearsal","model":"zai-org/GLM-5.3","max_tokens":"64000","extra":"{\"chat_template_kwargs\": {\"reasoning_effort\": \"high\"}}"}

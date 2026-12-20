@@ -1,1 +1,0 @@
-Rules that add or take off a PERCENTAGE. Divide the difference by what is left on an invoice, by its full amount, and by the whole balance. Look for a round percentage that comes back in several balances. Then find out which invoices or which customers it applies to, for example by age, kind, currency or size, or by something about the customer's other invoices.

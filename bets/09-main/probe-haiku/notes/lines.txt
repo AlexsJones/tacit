@@ -1,1 +1,0 @@
-rule overpaid_non_gbp_fee at invoice: when currency != "GBP" and paid > full   left -= 0.5% of full

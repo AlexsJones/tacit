@@ -1,2 +1,0 @@
-{{how.says}}
-Think again, in a few short lines. Make your line better, or look for another rule if this one leads nowhere. If you are sure that your line is the whole of one house rule, give the same line again. Give one line in a code block.

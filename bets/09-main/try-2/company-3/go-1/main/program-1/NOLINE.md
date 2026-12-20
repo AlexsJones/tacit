@@ -1,1 +1,0 @@
-There was no line that runs. Read again how rules are written and which names there are at each waypoint. Keep your idea if you still believe in it, but write it in the simplest form that the rules allow, as one line in one code block.

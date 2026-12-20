@@ -1,1 +1,0 @@
-The customer as a whole, at `waypoint customer`. Does something depend on how many invoices the customer has, on what they add up to, on how many are open or old, or on what is known about the customer? Compare customers with wrong balances with those whose balances are right.

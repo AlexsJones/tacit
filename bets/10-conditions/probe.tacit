@@ -1,8 +1,0 @@
-// The line has the right amount and no condition. Two workers see where it happened and name facts. Tacit looks for the condition.
-let line = plain("LINE.md")
-let places = where_it_happened([], line, 14)
-let found = []
-fork 2 into found { leave ask(text("MORE.md")) }
-let lines = []
-fork 1 into lines { leave each conditions([], line, [plain("KNOWN.md"), found], 3) }
-give []

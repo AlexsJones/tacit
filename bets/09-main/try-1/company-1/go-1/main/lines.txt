@@ -1,4 +1,0 @@
-rule settled_fee at customer: when any(mine.paid > 0 and mine.left <= 0) balance -= 25
-rule kind50_over_5000 at invoice: when kind == 50 and full > 5000 and paid == 0 left -= (full - 5000) * 0.04
-rule kind20_foreign_3pct at invoice: when kind == 20 and currency != "GBP" and paid == 0 and month_end - date < 10 left -= 3% of full
-rule kind40_over_5000 at invoice: when kind == 40 and full > 5000 and paid == 0 left -= (full - 5000) * 0.04

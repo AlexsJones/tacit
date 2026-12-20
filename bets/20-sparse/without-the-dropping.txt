@@ -1,8 +1,0 @@
-Fri 18 Dec 03:18:50 GMT 2026
-37 rules at once, 319 facts
-37 rules, proven lines only: 5.7 whole on average, 62 of 360 balances right, 25 at the start
-37 rules, with helping lines: 6.3 whole on average, 65 of 360 balances right, 25 at the start
-20 rules at once, 319 facts
-20 rules, proven lines only: 8.7 whole on average, 189 of 360 balances right, 82 at the start
-20 rules, with helping lines: 9.0 whole on average, 183 of 360 balances right, 82 at the start
-Fri 18 Dec 03:26:35 GMT 2026

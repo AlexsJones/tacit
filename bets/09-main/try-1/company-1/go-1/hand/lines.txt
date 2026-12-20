@@ -1,3 +1,0 @@
-rule settled_fee at customer: when any(mine.paid >= mine.full) balance -= 25
-rule kind20_few_invoices_surcharge at invoice: when kind == 20 and currency != "GBP" and count(mine) <= 2 left -= 3% of full
-rule kind20_paid_in_full_three_percent at invoice: when kind == 20 and paid == full left -= 3% of full

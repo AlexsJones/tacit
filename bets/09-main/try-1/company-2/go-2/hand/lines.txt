@@ -1,2 +1,0 @@
-rule foreign_charge at invoice: when currency != "GBP" left += 0.75% of full
-rule late_payment at invoice: when any(payments.date > date + 30 days) left += 1% of left

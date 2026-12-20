@@ -1,7 +1,0 @@
-// Before a run: eight real first questions, four from each side. Does the model get to an answer at all? What it says is not used.
-let left = []
-let held = []
-let notes = []
-let said = []
-fork 8 into said { leave ask(text(if worker <= 4 then "find.md" else "find-notes.md")) }
-give []

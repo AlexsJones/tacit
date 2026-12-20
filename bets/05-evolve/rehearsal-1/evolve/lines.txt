@@ -1,5 +1,0 @@
-rule USD_ADJUSTMENT at invoice: when currency == "USD" left += 8
-rule KIND10_KIND50 at customer: when any(mine.kind == 10) and any(mine.kind == 50) balance -= 40
-rule PAID_BY_15TH_DISCOUNT at invoice: when paid >= full and all(payments.date <= add_months(first_of_month(date), 1) + 14 days) left -= 0.5% of full
-rule DEADLINE_DISCOUNT_CORRECTION at invoice: when paid >= full and count(payments) > 0 and all(payments.date == add_months(first_of_month(date), 1) + 14 days) left += 0.5% of full
-rule TIMELY_COVER_DISCOUNT at invoice: when any(payments.date > add_months(first_of_month(date), 1) + 14 days) and sum(payments.amount where payments.date <= add_months(first_of_month(date), 1) + 14 days) >= full left -= 0.5% of full

@@ -1,3 +1,0 @@
-rule share3bal at customer: when month_end - max(mine.date) >= 62 and sum(mine.paid) == 0 balance += 3% of balance
-rule r_fee_k30 at invoice: when sum(mine.left where mine.date >= month_start) >= 40 and sum(mine.left where mine.date >= month_start) <= 820 and month(date) in [11, 6] left += 0.25% of full
-rule r_fixed_50 at customer: when month_end - max(mine.date) >= 50 balance += 50

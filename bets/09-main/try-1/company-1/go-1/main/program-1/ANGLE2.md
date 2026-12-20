@@ -1,1 +1,0 @@
-The customer as a whole: the balance before any rule, the sum of all the invoices, how many invoices there are, how many are open, whether the balance is below zero or above a limit. Look for differences that come once for each customer, such as a round sum, or a rate on the whole balance or on the part of it above a limit.

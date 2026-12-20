@@ -1,2 +1,0 @@
-rule unpaid_fee at customer: when all(mine.paid == 0) balance += 3% of balance
-rule partpaid_old_fee at customer: when any(mine.paid > 0 and mine.left > 0 and month_end - mine.date > 90) and all(mine.left >= 0) balance += 3% of sum(mine.left where mine.paid > 0 and mine.left > 0)

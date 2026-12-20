@@ -1,4 +1,0 @@
-rule invoice_fee at invoice: left += 7.50
-rule small_payments_ignored at invoice: when paid < 10 left += paid
-rule mixed_kind_credit at customer: when any(mine.kind == 10) and any(mine.kind == 50) balance -= 40
-rule small_part_payments at invoice: when paid >= 10 left += sum(payments.amount where payments.amount < 10)

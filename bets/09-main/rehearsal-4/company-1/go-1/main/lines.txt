@@ -1,3 +1,0 @@
-rule settled_credit at customer: when any(mine.left <= 0) balance -= 25.00
-rule above_limit_charge at customer: when balance > 5000 balance -= 4% of (balance - 5000)
-rule kind20_charge at invoice: when kind == 20 and day(date) > 15 left -= 3% of full

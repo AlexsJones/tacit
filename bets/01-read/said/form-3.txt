@@ -1,5 +1,0 @@
-INV-7: kind is 30 → rule `kind_30` fires → skip.
-
-Nothing else to process.
-
-OWES 0.00

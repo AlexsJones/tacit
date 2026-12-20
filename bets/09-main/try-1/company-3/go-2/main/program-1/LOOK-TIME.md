@@ -1,1 +1,0 @@
-Time, at `waypoint invoice`. Does something happen to an invoice that is old or very new at the month end, or that is dated in a certain part of the month or year? Compare the dates of invoices in wrong balances with those in right ones.

@@ -1,3 +1,0 @@
-rule fx_fee at invoice: when currency != "GBP" left += 0.75% of full
-rule late at invoice: when any(payments.date > date + 30 days) left += 1% of left
-rule kind20_discount at invoice: when kind == 20 and full > 3000 left -= (full - 3000) * 0.07

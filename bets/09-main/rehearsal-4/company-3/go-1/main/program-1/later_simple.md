@@ -1,1 +1,0 @@
-The simplest balances that are still wrong. Take those with the fewest invoices and explain each gap fully. Then look for the same amount, or the same percentage, in the others. Choose the rule that explains the most of them.

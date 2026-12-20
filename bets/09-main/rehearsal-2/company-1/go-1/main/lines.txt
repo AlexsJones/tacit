@@ -1,3 +1,0 @@
-rule settled_fee at customer: when any(mine.paid > 0 and mine.left <= 0) balance -= 25
-rule small_kind20_fee at invoice: when kind == 20 and full < 10 and (currency != "GBP" or paid > 0) left -= 3% of full
-rule paid_kind20_discount at invoice: when kind == 20 and left == 0 and full >= 10 left -= 3% of full

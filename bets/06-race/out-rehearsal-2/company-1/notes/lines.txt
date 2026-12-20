@@ -1,5 +1,0 @@
-rule bank_fee at invoice: left -= count(payments) * 3.25
-rule kind10_discount at invoice: when kind == 10 left -= 5% of full
-rule small_foreign_fee at invoice: when currency != "GBP" and full < 100 and count(mine where mine.currency != "GBP") == 1 left += 10
-rule dom_fee at invoice: when day(date) in [1, 15] and kind != 10 left += 8
-rule loyalty_credit at customer: when count(mine where mine.kind == 20 and mine.left > 0) >= 2 or count(mine where mine.kind == 30 and mine.left > 0) >= 2 or count(mine where mine.kind == 50 and mine.left > 0) >= 2 balance -= 20

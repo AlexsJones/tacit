@@ -1,1 +1,0 @@
-The simplest cases, at either waypoint. Take the wrong balances with only one or two invoices, and those with the smallest differences. Work out to the penny how each difference comes about, and look for the calculation that comes back in more than one of them. Prefer a rule that is not the most obvious one, since others will find that.

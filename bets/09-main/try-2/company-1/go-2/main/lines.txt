@@ -1,1 +1,0 @@
-rule dormant_fee at customer: when month_end - max(mine.date) > 90 balance += 150

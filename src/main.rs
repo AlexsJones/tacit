@@ -1,4 +1,4 @@
-mod check; mod compare; mod evolve; mod grow; mod model; mod reach; mod rules; mod run; mod syntax; mod why; mod world;
+mod check; mod compare; mod model; mod reach; mod run; mod syntax; mod why; mod world;
 use model::Model; use run::*; use serde_json::{json, Value}; use std::{collections::BTreeMap, path::{Path, PathBuf}, process::exit}; use syntax::*;
 
 const HELP: &str = "tacit check FILE            compile-time checks
@@ -17,34 +17,14 @@ tacit id FILE               what exactly this language is: one fingerprint for t
 tacit compare FILE FILE2    what changed between two versions  [--json]
 tacit without FILE WORD     the program with one word taken out, and whatever was built from it
 tacit call FILE WORD [ARG..] run one word with no model  [--data DIR]
-tacit rules FILE            run rules written in Tacit itself, with no model  [--data DIR] [--given JSON] [--with LINES, rules others left behind, joined to it]
-tacit swarm FILE            run a program that improves a program   --goal START --show SHOW --past DIR --out DIR --ask COMMAND [--minutes 60] [--replay LOG] [--resume yes]
-tacit learn FILE LINE       measure one rule on past months, and take it in only if it puts something right and spoils nothing  --with LINES --past DIR  [--from LINES, what another swarm left behind, in place of LINE]
 tacit attack FILE [WORD..]   try what each signature promises on many awkward values, with no model, then see whether its rules would notice a wrong answer
                             [--data DIR] [--start JSON] calls to start from  [--tries N] [--json]
 tacit replay LOG [FILE]     re-run a recording with no model; names the first thing that would change
 tacit replay LOG...         check that many recordings replay exactly
-tacit compile LOG...        learn which reads to hoist into each prompt; prints a plan
-tacit mutate FILE EDIT      apply one typed edit (JSON) and print the new program, or refuse it
-tacit break FILE GOALS      hunt for wrong answers that pass the checks  --cases DIR --want DIR [--only 00,01]
-tacit judge FILE GOALS LOG... score recordings against the goals         --want DIR
-tacit evolve FILE GOALS     improve a program by itself, generation after generation
-                            --cases DIR --want DIR --learn 00,01 --confirm 02,03 --model URL --out DIR [--generations 8]
-                            [--suggest EDITS] one JSON edit per line; they face the same gate
-tacit propose FILE GOALS    what evolve would try next, with no model   --cases DIR --want DIR --learn 00,01
-tacit undo DIR              take back the last kept edit, exactly
-tacit report DIR            one page: what changed, why, and what it was worth";
+tacit compile LOG...        learn which reads to hoist into each prompt; prints a plan";
 
-/// Whoever answers the questions of a swarm: a command that gets who asks and the talk so far, and gives the answer.
-fn asker(c: String) -> rules::swarm::Asker {
-    Box::new(move |who, talk| {
-                let mut w = c.split_whitespace(); let mut p = std::process::Command::new(w.next().unwrap_or("")).args(w).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().map_err(|e| format!("{c}: {e}"))?;
-                std::io::Write::write_all(&mut p.stdin.take().unwrap(), json!({"who": who, "talk": talk}).to_string().as_bytes()).map_err(|e| e.to_string())?; let out = p.wait_with_output().map_err(|e| e.to_string())?; let v: Value = serde_json::from_slice(&out.stdout).map_err(|_| "there was no answer".to_string())?;
-                match v["text"].as_str() { Some(t) => Ok(rules::swarm::Said { text: t.into(), tokens: v["tokens"].as_u64().unwrap_or(0), seconds: v["seconds"].as_f64().unwrap_or(0.0) }), None => Err(v["error"].as_str().unwrap_or("there was no answer").into()) } })
-}
 fn die(m: &str) -> ! { eprintln!("error: {m}"); exit(2) }
-fn load(f: &str) -> (String, Program) { let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}"))); let p = parse(&s).unwrap_or_else(|e| die(&format!("{f}: {e}"))); if !p.goals.is_empty() { die(&format!("{f}: goals belong to people and live in their own file")) } (s, p) }
-fn goals(f: &str) -> Vec<Goal> { let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}"))); parse(&s).unwrap_or_else(|e| die(&format!("{f}: {e}"))).goals }
+fn load(f: &str) -> (String, Program) { let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}"))); let p = parse(&s).unwrap_or_else(|e| die(&format!("{f}: {e}"))); (s, p) }
 fn report(f: &str, p: &Program, quiet: bool) -> bool {
     let d = check::check(p);
     for x in &d { if !quiet || x.error { println!("{f}:{}: {} {}{}", x.line, x.code, x.msg, if x.fix.is_empty() { String::new() } else { format!("\n    fix: {}", x.fix) }) } }
@@ -171,43 +151,6 @@ fn main() {
             } }
             if weak > 0 { exit(1) }
         }
-        "rules" => {
-            let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}"))); let given = o("given").map_or(json!({}), |g| serde_json::from_str(g).unwrap_or_else(|e| die(&format!("--given: {e}"))));
-            let left = o("with").map_or(String::new(), |w| std::fs::read_to_string(&w).unwrap_or_else(|e| die(&format!("{w}: {e}")))); let go = || { let p = rules::parse(&rules::join(&s, &left.lines().collect::<Vec<_>>())?)?; let mut r = rules::Run::new(&dir(f), &given)?; let v = r.run(&p)?; Ok::<_, String>(json!({"gives": v, "fired": r.fired.iter().map(|(k, n)| (k.clone(), json!(n))).collect::<serde_json::Map<_, _>>()})) };
-            match go() { Ok(v) => println!("{v}"), Err(e) => die(&e) }
-        }
-        "swarm" => {
-            // The goal, the past months and the limit are given here, by a person. The program can read them, and change none of them.
-            let need = |k: &str| o(k).map(|s| s.to_string()).unwrap_or_else(|| die(&format!("--{k} is missing"))); let file = |p: &str| std::fs::read_to_string(p).unwrap_or_else(|e| die(&format!("{p}: {e}")));
-            let ask: rules::swarm::Asker = match o("replay") { Some(l) => rules::swarm::recorded(&file(&l)), None => asker(need("ask")) };
-            // --resume yes keeps every answer, and the same command carries on where it was. Then a server that is away stops everything, and costs no worker.
-            let again = o("resume").is_some(); let out = std::path::PathBuf::from(need("out")); let runs = o("runs").map_or(usize::MAX, |r| r.parse().unwrap_or_else(|_| die("--runs needs a number"))); let ask = if o("replay").is_some() { ask } else { rules::swarm::limited(ask, runs, if again { rules::swarm::answers(&out.join("answers.jsonl")) } else { 0 }) }; let ask = if again { std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string())); let _ = std::fs::remove_file(out.join("log.jsonl")); rules::swarm::kept(&out.join("answers.jsonl"), ask).unwrap_or_else(|e| die(&e)) } else { ask };
-            let go = || { let mut w = rules::swarm::World::new(dir(f), file(&need("goal")), file(&need("show")), rules::past(Path::new(&need("past")))?, ask, Path::new(&need("out")), o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0)?; w.strict = again; w.unproven = o("unproven").is_some(); w.most = runs; rules::swarm::run(std::sync::Arc::new(w), &file(f)) };
-            match go() { Ok(v) => for l in v { println!("{l}") }, Err(e) => die(&e) }
-        }
-        "lead" => {
-            // The main agent gets the goal and writes the program. A person gives the goal, the past months, the texts and the limits, and no agent can change them.
-            let need = |k: &str| o(k).map(|s| s.to_string()).unwrap_or_else(|| die(&format!("--{k} is missing"))); let file = |p: &str| std::fs::read_to_string(p).unwrap_or_else(|e| die(&format!("{p}: {e}"))); let out = PathBuf::from(need("out")); std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string()));
-            let runs: usize = need("runs").parse().unwrap_or_else(|_| die("--runs needs a number")); let keep = |f: &str, c: String, most: usize| { let f = out.join(f); rules::swarm::kept(&f, rules::swarm::limited(asker(c), most, rules::swarm::answers(&f))).unwrap_or_else(|e| die(&e)) };
-            let go = || rules::swarm::Job { goal: file(&need("goal")), show: file(&need("show")), past: rules::past(Path::new(&need("past")))?, texts: PathBuf::from(need("texts")), out: out.clone(), runs, seconds: o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0 }.lead(&file(f), &keep("answers-main.jsonl", need("ask"), 3), keep("answers.jsonl", need("ask"), runs));
-            // --write yes: the main agent only writes. Its program is tried out with workers that pretend, no worker is asked, and the folder with the program is printed.
-            if o("write").is_some() { match (|| rules::swarm::Job { goal: file(&need("goal")), show: file(&need("show")), past: rules::past(Path::new(&need("past")))?, texts: PathBuf::from(need("texts")), out: out.clone(), runs, seconds: o("minutes").and_then(|m| m.parse::<f64>().ok()).unwrap_or(60.0) * 60.0 }.write(&file(f), &keep("answers-main.jsonl", need("ask"), 3)))() { Ok(d) => println!("{}", d.display()), Err(e) => die(&e) } return }
-            match go() { Ok(v) => for l in v { println!("{l}") }, Err(e) => die(&e) }
-        }
-        "learn" => {
-            // Measured first. Only a line that puts something right and spoils nothing is added to the lines that are held.
-            let (lines, past) = match (o("with"), o("past")) { (Some(l), Some(p)) => (l.to_string(), p.to_string()), _ => die("tacit learn FILE \"rule NAME at WAYPOINT: ...\" --with LINES --past DIR") }; let s = std::fs::read_to_string(f).unwrap_or_else(|e| die(&format!("{f}: {e}")));
-            if let Some(from) = o("from") {
-                let read = |p: &str| -> Vec<String> { std::fs::read_to_string(p).unwrap_or_default().lines().map(|l| l.to_string()).collect() }; let held = read(&lines);
-                let (now, no) = rules::past(Path::new(&past)).and_then(|m| rules::gather(&s, &held, &read(from), &m)).unwrap_or_else(|e| die(&e)); std::fs::write(&lines, now.iter().map(|l| format!("{l}\n")).collect::<String>()).unwrap_or_else(|e| die(&format!("{lines}: {e}")));
-                for l in now.iter().filter(|l| !held.contains(l)) { println!("taken in  {l}") } for (l, why) in &no { println!("refused   {l}\n          {why}") } return
-            }
-            let line = pos.get(2).map(|l| l.trim().to_string()).unwrap_or_else(|| die("which line?")); let held = std::fs::read_to_string(&lines).unwrap_or_default(); let held: Vec<&str> = held.lines().collect();
-            match rules::past(Path::new(&past)).and_then(|m| rules::prove(&s, &held, &line, &m)) {
-                Err(e) => die(&format!("not taken in. {e}")),
-                Ok(p) => { println!("puts right {} of the {} balances that were wrong, and spoils {} of the {} that were right", p.fixed, p.wrong, p.spoiled, p.fine); if !p.earned() { die("not taken in. A line has to put something right and spoil nothing") } let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&lines).unwrap_or_else(|e| die(&format!("{lines}: {e}"))); use std::io::Write; writeln!(f, "{line}").unwrap(); println!("taken in") }
-            }
-        }
         "run" | "plan" | "fork" => {
             // A fork is a recording up to one turn, a different choice there, and then whatever follows.
             let (mut f, mut fork, mut parent, mut data) = (f.clone(), Value::Null, vec![], None);
@@ -220,11 +163,11 @@ fn main() {
                     if !parent[at]["tool"].as_str().unwrap_or("").starts_with("arrive_") { die(&format!("turn {n} was not an answer, so give the whole choice: {{\"tool\": ..., \"args\": {{...}}}}")) }
                     json!({"tool": parent[at]["tool"], "args": {"value": c}})
                 }));
-                fork = json!({"of": grow::id(&lines(&parent)), "turn": n, "was": was, "now": choice});
+                fork = json!({"of": model::id(&lines(&parent)), "turn": n, "was": was, "now": choice});
                 f = parent[0]["program"].as_str().unwrap_or("").into();
                 let mut cut = parent[..at].to_vec();
                 if let Some(c) = choice { cut.push(json!({"event": "turn", "ask": parent[at]["ask"], "request": parent[at]["request"], "tool": c["tool"], "args": c["args"], "forced": true})) }
-                if cut[0]["by"]["program"].as_str().is_some_and(|i| i != grow::id(&syntax::show(&load(&f).1))) { die("the program has changed since this was recorded") }
+                if cut[0]["by"]["program"].as_str().is_some_and(|i| i != model::id(&syntax::show(&load(&f).1))) { die("the program has changed since this was recorded") }
                 data = Some(PathBuf::from(parent[0]["data"].as_str().unwrap_or(".")));
                 parent = cut;
             }
@@ -243,7 +186,7 @@ fn main() {
             let model = if past.is_empty() { Model::Live { url, seed, temp } } else { Model::Resume { past: of(&["turn"]).into(), url, seed, temp } };
             // Carrying on from a recording means keeping the rules it was made under.
             let kernel = past.first().map_or(0, |h| h["kernel"].as_u64().unwrap_or(1));
-            let by = head.map_or_else(|| if reach::has_reach(&p.agents[0].body) { json!({"model": model::name(&at), "seed": seed, "temp": temp, "program": grow::id(&syntax::show(&p))}) } else { Value::Null }, |h| h["by"].clone());
+            let by = head.map_or_else(|| if reach::has_reach(&p.agents[0].body) { json!({"model": model::name(&at), "seed": seed, "temp": temp, "program": model::id(&syntax::show(&p))}) } else { Value::Null }, |h| h["by"].clone());
             let x = Extra { past: of(&["file", "act"]), by, fork, kernel, replay: false, planning: pos[0] == "plan", work: o("work").map(PathBuf::from), approved: o("approve").map_or(vec![], |s| s.split(',').map(String::from).collect()), sink: o("out").or(o("resume")).map(PathBuf::from) };
             let (log, r, res) = record(f, &p, model, pol, plan, data.unwrap_or_else(|| dir(f)), x).unwrap_or_else(|e| die(&e));
             if pos[0] == "plan" {
@@ -356,7 +299,7 @@ fn main() {
             let rec = read_log(f).unwrap_or_else(|e| die(&e));
             let h = rec.first().cloned().unwrap_or_else(|| die("empty recording"));
             let (_, p) = load(h["program"].as_str().unwrap_or(""));
-            if h["by"]["program"].as_str().is_some_and(|i| i != grow::id(&syntax::show(&p))) { die("the program has changed since this was recorded") }
+            if h["by"]["program"].as_str().is_some_and(|i| i != model::id(&syntax::show(&p))) { die("the program has changed since this was recorded") }
             // Replaying it fills in what each step rested on, and proves the recording is whole.
             let of = |k: &[&str]| rec.iter().filter(|e| k.contains(&e["event"].as_str().unwrap_or(""))).cloned().collect::<Vec<_>>();
             let x = Extra { past: of(&["file", "act"]), replay: true, kernel: h["kernel"].as_u64().unwrap_or(1), approved: h["approved"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect(), ..Extra::default() };
@@ -378,32 +321,6 @@ fn main() {
             let plan: serde_json::Map<_, _> = seen.into_iter().map(|(site, m)| (site, json!(m.into_iter().filter(|(_, c)| *c * 2 >= n).map(|((name, tool, key), c)| if tool == "open" { json!({"tool": tool, "name": name, "line": key.parse::<u64>().unwrap_or(1), "seen": format!("{c}/{n}")}) } else { json!({"tool": tool, "name": name, "pattern": key, "seen": format!("{c}/{n}")}) }).collect::<Vec<_>>()))).collect();
             println!("{}", serde_json::to_string_pretty(&plan).unwrap());
         }
-        "mutate" => {
-            let (_, p) = load(f);
-            let e: Value = serde_json::from_str(pos.get(2).unwrap_or_else(|| die("mutate FILE EDIT"))).unwrap_or_else(|e| die(&format!("edit is not JSON: {e}")));
-            print!("{}", evolve::mutate(&p, &e).unwrap_or_else(|e| die(&e)));
-        }
-        "break" => {
-            let (_, p) = load(f); let g = goals(pos.get(2).unwrap_or_else(|| die("break FILE GOALS")));
-            let (cases, want) = (PathBuf::from(o("cases").unwrap_or_else(|| die("--cases DIR"))), PathBuf::from(o("want").unwrap_or_else(|| die("--want DIR"))));
-            let only: Vec<&str> = o("only").map_or(vec![], |s| s.split(',').collect());
-            println!("{}", evolve::hunt(&p, &g, &cases, &want, &only).unwrap_or_else(|e| die(&e)));
-        }
-        "judge" => {
-            let (_, p) = load(f); let g = goals(pos.get(2).unwrap_or_else(|| die("judge FILE GOALS LOG...")));
-            for l in &pos[3..] { println!("{}", evolve::judge(&p, &g, Path::new(o("want").unwrap_or_else(|| die("--want DIR"))), l).unwrap_or_else(|e| die(&e))) }
-        }
-        "evolve" | "propose" => {
-            let need = |k: &str| o(k).unwrap_or_else(|| die(&format!("--{k} is required"))).to_string();
-            let list = |k: &str| need(k).split(',').map(String::from).collect::<Vec<_>>();
-            let (_, p) = load(f); if !report(f, &p, true) { exit(1) }
-            let lab = grow::Lab { goals: goals(pos.get(2).unwrap_or_else(|| die("evolve FILE GOALS"))), cases: need("cases").into(), want: need("want").into(), out: if pos[0] == "propose" { PathBuf::new() } else { need("out").into() }, url: if pos[0] == "propose" { String::new() } else { need("model") }, learn: list("learn"), confirm: o("confirm").map_or(vec![], |_| list("confirm")), generations: o("generations").and_then(|s| s.parse().ok()).unwrap_or(8),
-                suggest: o("suggest").map_or(vec![], |f| read_log(f).unwrap_or_else(|e| die(&e))) };
-            if lab.learn.iter().any(|c| lab.confirm.contains(c)) { die("an incident cannot be used both to learn and to confirm") }
-            if pos[0] == "propose" { lab.preview(f) } else { lab.grow(f) }.unwrap_or_else(|e| die(&e));
-        }
-        "undo" => println!("{}", grow::undo(Path::new(f)).unwrap_or_else(|e| die(&e))),
-        "report" => { let r = grow::report(Path::new(f)).unwrap_or_else(|e| die(&e)); grow::put(&Path::new(f).join("report.md"), &r).unwrap_or_else(|e| die(&e)); print!("{r}") }
         _ => { println!("{HELP}"); exit(2) }
     }
 }

@@ -1,7 +1,0 @@
-**Step-by-step:**
-
-1. **INV-7** is listed in the `missing` set (goods never arrived), so the condition `r["invoice"] in missing` is **True** → the invoice is **skipped** entirely.
-2. No other invoices exist in `invoices.csv`.
-3. Ash & Co's running total remains at the initial **0.00**.
-
-OWES 0.00

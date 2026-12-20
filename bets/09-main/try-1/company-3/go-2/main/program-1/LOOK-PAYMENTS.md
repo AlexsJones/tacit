@@ -1,1 +1,0 @@
-Payments, at `waypoint invoice`. Look at invoices paid in part, paid in several payments, paid late or very early, or paid too much, and at those where only a small amount is left. Is what is left on them treated in a special way?

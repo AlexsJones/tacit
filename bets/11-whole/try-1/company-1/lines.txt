@@ -1,3 +1,0 @@
-rule EUR_KIND50_TEN_PCT at invoice: when month_end - date >= 121 and month_end - date <= 180 left -= 10% of left
-rule FLAT_150 at customer: when month_end - max(mine.date) >= 90 balance += 150.00
-rule PAID_TEN_PCT at invoice: when month_end - date >= 121 and month_end - date <= 180 left -= 10% of paid

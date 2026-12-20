@@ -1,2 +1,0 @@
-rule late_fee at customer: when count(mine) == 1 and all(mine.kind in [10, 30, 40]) and all(month_end - mine.date > 90) balance += 150
-rule late_fee_kind20 at customer: when count(mine) == 1 and all(mine.kind == 20) and all(month_end - mine.date > 90) balance += 150

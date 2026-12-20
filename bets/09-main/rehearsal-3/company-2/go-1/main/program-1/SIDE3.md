@@ -1,1 +1,0 @@
-Rules about time. Compare dates: how old an invoice is at the month end, which month or part of the year it is, how long a payment took. Does the difference begin after a certain number of days, or only in certain months? Try several limits close to each other.

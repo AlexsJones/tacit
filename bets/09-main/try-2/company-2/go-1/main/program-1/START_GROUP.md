@@ -1,1 +1,0 @@
-Start with the wrong balances whose difference looks like a fixed round sum, or depends on the customer as a whole or on the payments. If none do, take the wrong balance with the largest difference. Leave the rule that is easiest to see to others, if you can find a second one.

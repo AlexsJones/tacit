@@ -1,1 +1,0 @@
-rule lone_old_invoice_fee at customer: when count(mine) == 1 and month_end - first(mine.date) > 90 balance += 150

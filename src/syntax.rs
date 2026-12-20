@@ -73,9 +73,6 @@ pub struct Test {
     pub after: Vec<(usize, String, Expr)>, pub approved: Vec<String>, pub expects: Vec<Check>, pub line: usize,
     /** a test of a goal alone: no agent, no model, only results `given` */ pub goal: bool, pub given: Vec<(String, Expr)>,
 }
-/// Owned by people. Lives in its own file; programs cannot name `want.*`, and no mutation can touch it.
-#[derive(Clone, Debug)]
-pub struct Goal { pub agent: String, pub accept: Vec<Check> }
 /// What people want from a run: the outcome in words, what it gives back, the checks they accept, and what it may spend.
 /// Written by people. A run may make its way stricter, never this.
 #[derive(Clone, Debug)]
@@ -83,7 +80,7 @@ pub struct Aim { pub name: String, pub param: String, pub ctx: String, pub says:
     pub steps: u32, /** model and tool time, as the recording has it */ pub ms: Option<u64>, /** prompt and output, as the model server counts them */ pub tokens: Option<u64>,
     /** goals that must be reached first, in the same run */ pub needs: Vec<String>, /** put the files back if it is not reached */ pub undo: bool, pub line: usize }
 #[derive(Clone, Debug, Default)]
-pub struct Program { pub tools: Vec<Tool>, pub contexts: Vec<Context>, pub agents: Vec<Agent>, pub tests: Vec<Test>, pub goals: Vec<Goal>, pub aims: Vec<Aim> }
+pub struct Program { pub tools: Vec<Tool>, pub contexts: Vec<Context>, pub agents: Vec<Agent>, pub tests: Vec<Test>, pub aims: Vec<Aim> }
 
 #[derive(Clone, Debug, PartialEq)]
 enum T { Id(String), Str(String), Int(i64), Sym(String), Eof }
@@ -438,22 +435,10 @@ pub fn parse(s: &str) -> Result<Program, String> {
             }
             g.tests.push(t);
         } else if p.eat("goal") {
-            // `goal for AGENT { accept ... }` is the older kind, kept in a file of its own for `evolve` and `judge`.
-            if !p.eat("for") { g.aims.push(p.aim(line)?); continue }
-            let agent = p.id()?; p.want("{")?;
-            let mut accept = vec![];
-            while !p.eat("}") { p.want("accept")?; accept.push(p.check()?) }
-            g.goals.push(Goal { agent, accept });
+            g.aims.push(p.aim(line)?);
         } else { return Err(format!("line {line}: expected `context`, `tool`, `goal`, `agent` or `test`, found {}", seen(p.peek()))) }
     }
     Ok(g)
-}
-
-pub fn parse_check(s: &str) -> Result<Check, String> {
-    let mut p = P { s, t: lex(s)?, i: 0 };
-    let c = p.check()?;
-    if *p.peek() != T::Eof { return Err(format!("unexpected {} after the expression", seen(p.peek()))) }
-    Ok(c)
 }
 
 // --- the text view of a program ---
@@ -494,8 +479,7 @@ pub fn show_aim(a: &Aim) -> String {
     if a.undo { o += "    if not reached undo\n" }
     o + "}\n"
 }
-/// Tools, contexts, goal blocks and agents. Tests, and the goals that live in their own file, are not part of what evolves.
-/// A goal block is printed so that the program still reads back, and no run can change it.
+/// Tools, contexts, goal blocks and agents; not tests.
 pub fn show(p: &Program) -> String {
     let mut o: String = p.tools.iter().map(show_tool).collect();
     for a in &p.aims { o += &show_aim(a) }

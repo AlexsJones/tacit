@@ -1,3 +1,0 @@
-rule house_fee_sole_kind10 at customer: when count(mine) == 1 and any(mine.kind == 10) balance += 15% of sum(mine.full)
-rule large_kind50_unpaid_credit at invoice: when kind == 50 and paid == 0 and left > 10000 left -= 150.00
-rule latest_kind50_half at invoice: when kind == 50 and count(mine where mine.kind == 50) > 1 and date == max(mine.date where mine.kind == 50) left -= 50% of full

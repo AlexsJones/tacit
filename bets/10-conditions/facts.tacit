@@ -1,3 +1,0 @@
-let out = []
-fork 1 into out { let answer = ask(text("FACTS.md")) }
-give out

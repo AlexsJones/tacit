@@ -1,2 +1,0 @@
-rule half_off_kind50 at invoice: when kind == 50 and count(mine where mine.kind == kind and mine.date < date) >= 1 left -= 50% of full
-rule flat_150_off_kind40_50 at customer: when balance >= 10000 and balance <= 20000 balance -= 150.00

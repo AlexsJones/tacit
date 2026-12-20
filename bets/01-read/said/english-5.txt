@@ -1,7 +1,0 @@
-Based on the rules provided:
-
-1.  **Analyze Invoice INV-7**: The invoice is dated 2026-04-10, which is on or before the month end (30 April 2026). However, the provided information explicitly states that the customer claims the goods for **INV-7** never arrived.
-2.  **Apply Rule 5**: "If a customer says in messages.csv that the goods on an invoice never arrived, nothing is owed for that invoice."
-3.  **Calculation**: Since the invoice is voided by Rule 5, the amount owed is £0.00.
-
-OWES 0.00

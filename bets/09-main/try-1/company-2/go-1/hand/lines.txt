@@ -1,5 +1,0 @@
-rule fx_uplift at invoice: when currency != "GBP" left += 0.75% of full
-rule kind40_late_uplift at invoice: when kind == 40 and any(payments.date > date + 30 days) left += 1% of left
-rule overpaid_late_charge at invoice: when left < 0 and kind != 40 and any(payments.date > date + 30 days) left += 1% of left
-rule kind20_large_fee at invoice: when kind == 20 and full > 3000 left -= 7% of full - 210
-rule late_unpaid_uplift at invoice: when kind != 40 and left > 0 and any(payments.date > date + 30 days) left += 1% of left

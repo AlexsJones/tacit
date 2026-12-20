@@ -1,5 +1,0 @@
-rule KIND_10_FIVE_PERCENT at invoice: when kind == 10 left -= 5% of full
-rule PAYMENT_FEE at invoice: when count(payments) > 0 left -= 3.25 * count(payments)
-rule SMALL_USD at invoice: when currency == "USD" and amount < 50 left += 10
-rule FIRST_DAY_8 at invoice: when day(date) == 1 left += 8.00
-rule MID_MONTH_8 at invoice: when day(date) == 15 left += 8.00

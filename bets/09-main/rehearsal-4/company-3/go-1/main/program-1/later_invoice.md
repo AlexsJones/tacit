@@ -1,1 +1,0 @@
-Rules about a single invoice. For each wrong balance, ask which one invoice could cause the gap. Compare its kind, currency, size, age, and how and when it was paid with the invoices in the balances that are right. Two conditions together are possible, such as a certain kind that is also older than some number of days.

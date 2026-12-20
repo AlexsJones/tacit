@@ -1,6 +1,0 @@
-20 rules, 50 companies: try keeps 383 of 500 (76.6%) right, 31 of 500 (6.2%) wrong. The proof alone keeps 243 of 500 (48.6%) right, 32 of 500 (6.4%)
-FAIL
- 5 rules, 50 companies: try keeps 150 of 150 (100.0%) right, 5 of 150 (3.3%) wrong. The proof alone keeps 133 of 150 (88.7%) right, 7 of 150 (4.7%)
-10 rules, 50 companies: try keeps 240 of 250 (96.0%) right, 7 of 250 (2.8%) wrong. The proof alone keeps 173 of 250 (69.2%) right, 6 of 250 (2.4%)
-40 rules, 50 companies: try keeps 493 of 1000 (49.3%) right, 67 of 981 (6.8%) wrong. The proof alone keeps not run right, -
-20 rules, 50 companies, near misses: try keeps 471 of 500 (94.2%) right, 250 of 500 (50.0%) near misses. The proof alone keeps 260 of 500 (52.0%) right, 55 of 500 (11.0%)

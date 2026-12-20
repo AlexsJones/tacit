@@ -1,3 +1,0 @@
-rule USD_UPLIFT at invoice: when currency == "USD" left += 8.00
-rule SETTLED_FEE at invoice: when paid >= full and all(payments.date >= date) and all(payments.date <= add_months(date, 1)) and (left == 0.00 or left < -5.00) left -= 0.5% of full
-rule KIND_10_AND_50 at customer: when any(mine.kind == 10) and any(mine.kind == 50) balance -= 40.00

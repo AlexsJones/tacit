@@ -1,7 +1,0 @@
-Looking at the single invoice:
-
-- **INV-7**: date 2026-05-03, which is after the period end (30 April 2026), so it is skipped.
-
-No other invoices exist.
-
-OWES 0.00

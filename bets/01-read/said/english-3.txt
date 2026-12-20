@@ -1,5 +1,0 @@
-INV-7 is kind 30, so it does not count at all.
-
-No other invoices or payments exist for Ash & Co.
-
-OWES 0.00

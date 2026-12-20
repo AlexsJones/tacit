@@ -1,3 +1,0 @@
-rule early_discount at invoice: when paid >= full and last(payments.date) - date <= 14 days  left -= 0.5% of full
-rule usd_flat_fee at invoice: when currency == "USD"  left += 8
-rule kind10_with_kind50 at customer: when any(mine.kind == 10) and any(mine.kind == 50) balance -= 40

@@ -82,3 +82,6 @@ fn forks(tokens: &Value, chose: &str) -> Value {
 pub fn name(url: &str) -> String {
     Command::new("curl").args(["-sS", "-m", "5", &format!("{url}/v1/models")]).output().ok().and_then(|o| serde_json::from_slice::<Value>(&o.stdout).ok()).and_then(|v| v["data"][0]["id"].as_str().map(String::from)).unwrap_or("unknown".into())
 }
+
+/// A fingerprint of some text.
+pub fn id(text: &str) -> String { hash(&serde_json::json!(text)) }

@@ -1,3 +1,0 @@
-rule WEEKEND_UPLIFT at invoice: when weekday(date) == "Saturday" or weekday(date) == "Sunday" left += 1% of full
-rule DecemberDiscount at invoice: when month(date) == 12 left -= 6% of full
-rule MIXED_CURRENCY_UPLIFT at invoice: when any(mine.currency != currency) left += 1% of full

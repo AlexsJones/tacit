@@ -1,1 +1,0 @@
-Look for a fixed sum: the same difference in pounds, often a round one, that turns up in several balances, such as a fee or a credit. Then find out what brings it about. If the same sum turns up two or three times over in one balance, it is probably for each invoice.
