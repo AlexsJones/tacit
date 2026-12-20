@@ -78,6 +78,20 @@ fault was the rig's: the stand-in began its script again from the top. Mended, t
 3. **The recording is never forced to disk** (read in `Rt::keep`: append, no sync). A kill
    cannot show this. Loss of power could.
 
-## Next, proposed, not built
-Write an answer down the moment it arrives. Mark: of trials with one kill inside a tool, none
+## Then: an answer is written down the moment it arrives (2026-12-20): PASSED
+Alex said go on 2026-12-20. One change, in `Rt::turn`: the recording is written again right after
+the model's answer is added to it. Mark, set before: of trials with one kill inside a tool, none
 asks a model call again; this bet still gives 200 of 200; every old recording still replays.
+
+| | Before (`out`) | After (`out-saved`) | After, stand-in at once (not counted) |
+|---|---|---|---|
+| Moments the same | 200 of 200 | 200 of 200 | 200 of 200 |
+| One kill inside a tool: calls asked again | 0 in 3, 1 in 10 | **0 in 10** | **0 in 30** |
+| One kill waiting for the model: calls asked again | 0 in 13, 1 in 69 | 0 in 8, 1 in 75 | 0 in 54, 1 in 12 |
+
+A kill while waiting for the model still costs that call, which is right: its answer never came.
+Replay: the kept recordings were replayed with the build before and the build after
+(`tacit replay`). Each replays exactly 2,625 of 2,800, and the 175 that do not are the same
+175 on both (older format changes, known). `cargo test` 91 of 91; example tests 43 of 43.
+
+Still open: the recording is not forced to disk (`sync`), so loss of power is not covered.

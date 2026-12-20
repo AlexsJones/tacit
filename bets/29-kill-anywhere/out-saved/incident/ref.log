@@ -1,0 +1,25 @@
+{"event":"run","program":"examples/incident.tac","policy":"cards","data":"examples","plan":null}
+{"event":"value","name":"i.service","version":1,"from":[],"value":"storefront"}
+{"event":"value","name":"i.logs","version":1,"from":[],"value":"09:00 INFO checkout handled request\n09:01 INFO checkout handled request\n09:02 INFO checkout handled request\n09:03 INFO checkout handled request\n09:04 INFO checkout handled request\n09:05 INFO checkout handled request\n09:06 INFO checkout handled request\n09:07 INFO checkout handled request\n09:08 INFO c…"}
+{"event":"value","name":"i.deploys","version":1,"from":[],"value":"08:00 d-1010 checkout rollout\n08:01 d-1011 checkout rollout\n08:02 d-1012 checkout rollout\n08:03 d-1013 checkout rollout\n08:04 d-1014 checkout rollout\n08:05 d-1015 checkout rollout\n08:06 d-1016 checkout rollout\n08:07 d-1017 checkout rollout\n08:08 d-1018 checkout rollout\n08:09 d-1019 checkout rollout\n…"}
+{"event":"value","name":"i.config","version":1,"from":[],"value":"ledger-db.owner = team-ledger\nledger-db.pool_max = 37\nledger-db.region = eu-1\nledger-db.timeout_ms = 900\nledger-db.replicas = 3\nledger-db.tier = gold\ncheckout.owner = team-shop\ncheckout.pool_max = 37\ncheckout.region = eu-1\ncheckout.timeout_ms = 900\ncheckout.replicas = 3\ncheckout.tier = gold"}
+{"event":"value","name":"i.runbook","version":1,"from":[],"value":"Step 0: check the dashboard.\nStep 1: check the dashboard.\nStep 2: check the dashboard.\nStep 3: check the dashboard.\nStep 4: check the dashboard.\nStep 5: check the dashboard.\nStep 6: check the dashboard.\nStep 7: check the dashboard.\nStep 8: check the dashboard.\nStep 9: check the dashboard.\nStep 10: c…"}
+{"event":"value","name":"i.metrics","version":1,"from":[],"value":"10:00 checkout p99=0ms\n10:01 checkout p99=7ms\n10:02 checkout p99=14ms\n10:03 checkout p99=21ms\n10:04 checkout p99=28ms\n10:05 checkout p99=35ms\n10:06 checkout p99=42ms\n10:07 checkout p99=49ms\n10:08 checkout p99=56ms\n10:09 checkout p99=63ms\n10:10 checkout p99=70ms\n10:11 checkout p99=77ms\n10:12 checkout…"}
+{"event":"value","name":"i.db_password","version":1,"from":[],"value":"<secret>"}
+{"event":"turn","ask":"component","request":"34bf5f159b9ef474","tool":"search","args":{"name":"i.logs","pattern":"ERROR"},"prompt":302,"cached":0,"output":9}
+{"event":"read","ask":"component","name":"i.logs","version":1,"tool":"search","key":"error","hoisted":false}
+{"event":"turn","ask":"component","request":"1e5326ab2f07d6ec","tool":"answer","args":{"value":"ledger-db"},"prompt":379,"cached":0,"output":5}
+{"event":"value","name":"component","version":1,"from":["i.logs@1","i.service@1"],"value":"ledger-db"}
+{"event":"commit","name":"component","ok":true,"attempt":1,"value":"ledger-db","failed":[],"rests_on_refused":null,"stale":[]}
+{"event":"value","name":"history","version":1,"from":["component@1","i.deploys@1"],"value":"31: 09:50 d-1002 ledger-db rollout"}
+{"event":"turn","ask":"deploy","request":"db709490f29eef12","tool":"search","args":{"name":"i.deploys","pattern":"ledger-db"},"prompt":492,"cached":0,"output":11}
+{"event":"read","ask":"deploy","name":"i.deploys","version":1,"tool":"search","key":"{component}","hoisted":false}
+{"event":"turn","ask":"deploy","request":"74a387a1c7da93a0","tool":"answer","args":{"value":"d-1002"},"prompt":561,"cached":0,"output":4}
+{"event":"value","name":"deploy","version":1,"from":["component@1","history@1","i.deploys@1","i.logs@1","i.service@1"],"value":"d-1002"}
+{"event":"commit","name":"deploy","ok":true,"attempt":1,"value":"d-1002","failed":[],"rests_on_refused":null,"stale":[]}
+{"event":"turn","ask":"owner","request":"029fb6ba09022bcc","tool":"search","args":{"name":"i.config","pattern":"ledger-db"},"prompt":652,"cached":0,"output":11}
+{"event":"read","ask":"owner","name":"i.config","version":1,"tool":"search","key":"{component}","hoisted":false}
+{"event":"turn","ask":"owner","request":"f0e7e0ca4e362698","tool":"answer","args":{"value":"team-ledger"},"prompt":756,"cached":0,"output":6}
+{"event":"value","name":"owner","version":1,"from":["component@1","deploy@1","history@1","i.config@1","i.deploys@1","i.logs@1","i.service@1"],"value":"team-ledger"}
+{"event":"commit","name":"owner","ok":true,"attempt":1,"value":"team-ledger","failed":[],"rests_on_refused":null,"stale":[]}
+{"event":"end","error":null}

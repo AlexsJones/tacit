@@ -297,6 +297,8 @@ impl<'a> Rt<'a> {
         self.cost.turns += 1; self.cost.prompt += r.prompt; self.cost.cached += r.cached; self.cost.output += r.output; self.cost.peak = self.cost.peak.max(r.prompt);
         self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": r.tool, "args": r.args, "prompt": r.prompt, "cached": r.cached, "output": r.output}));
         if self.traced { let e = self.log.last_mut().unwrap(); if !r.forks.is_null() { e["forks"] = r.forks.clone() } if r.ms > 0 { e["ms"] = json!(r.ms) } if r.forced { e["forced"] = json!(true) } }
+        // Written down the moment it arrives: a run killed while acting on this answer does not ask for it again.
+        self.keep()?;
         let id = format!("c{}", self.msgs.len());
         self.msgs.push(json!({"role": "assistant", "content": "", "tool_calls": [{"id": id, "type": "function", "function": {"name": r.tool, "arguments": r.args.to_string()}}]}));
         Ok(r)
