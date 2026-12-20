@@ -40,6 +40,15 @@ A tool that alters a file must say so, between its description and the `=`: `cha
 
 **`reach GOAL within STEPS { waypoint ... }`** lets the driver move freely until the waypoint called GOAL is reached. STEPS limits its calls to the model, for the whole journey.
 
+**`goal NAME(c: Context) "the outcome, in words" { ... }`** is a goal written by people, apart from the way to it. Agents cannot change it. Inside, all optional except `accept` and `within`:
+- `gives a: Type, b: Type`: the results people get back. Each one must be asked for by a waypoint of the same name, which then needs no type.
+- `accept CHECK, CHECK`: what people accept. Each check is applied as soon as every result it mentions is known, on the waypoint of the last of them, so a wrong answer is still refused at once. The goal is reached when all of them hold.
+- `within 12 steps, 5 minutes, 30000 tokens`: its limits. Steps are required. Minutes (or seconds) count the model's and the tools' time as the recording has it; tokens count what the model server reports. Running out is an outcome, `not done`, not an error.
+- `needs OTHER`: another goal must be reached first in the same run, or this one is `refused` and nobody is asked. It may mention what OTHER gives.
+- `if not reached undo`: if it is not reached, files are put back as they were when it set out. Its state is then `undone`.
+
+Then `reach NAME using tool, tool { waypoint ... }` sets out for it, with no `within`. The waypoints are the agent's way: they may add checks of their own, but never weaken the goal's. `using` names the tools of the last leg, after every waypoint is reached. `reach NAME grafts 2 using fix { }` writes no way at all, and lets the run lay its own. `state(NAME)` in a test is `"reached"`, `"not done"`, `"refused"`, `"undone"` or `"open"`, and `tacit status LOG` prints it from a recording. See `examples/diagnosed.tac`.
+
 **`waypoint NAME: Type "question" ... requires CHECK, CHECK`** asks for an answer. The driver claims a value, and it is accepted only if every check is true.
 **`waypoint NAME "what should be true" ... requires CHECK, CHECK`**, with no type, is a state of the world. Nobody claims it. It is reached the moment its checks are true, which may be as soon as it opens.
 
@@ -84,6 +93,25 @@ These also give text or numbers to use inside a check:
 | `List<T>`, `Map<T>` | several, or text to `T`. Written as JSON on one line | `list`, `dict` |
 
  Text goes in double quotes, with `\n`, `\t`, `\"` and `\\`, or between three double quotes exactly as written. `//` starts a comment.
+
+## Tests
+`tacit test FILE` runs every test with no model.
+```tacit
+test "a knock-on failure is refused" for diagnose {
+    with i.logs = "10:01 ERROR ledger-db pool exhausted\n10:02 ERROR checkout timeout"
+    model "arrive component: checkout", "arrive component: ledger-db", "arrive deploy: d-1002", "arrive owner: team-ledger"
+    expect attempts(component) == 2
+    expect state(diagnosed) == "reached"
+}
+test "a knock-on failure is not accepted as the cause" for goal diagnosed {
+    with i.logs = "10:01 ERROR ledger-db pool exhausted\n10:02 ERROR checkout timeout"
+    given component = "checkout"
+    expect refused(component)
+}
+```
+- `with c.field = value` sets a field. `model "..."` scripts the driver's replies in order: `arrive NAME: value`, `use TOOL {json}`, `open NAME`, `search NAME: pattern`, or a plain answer. `after ask N c.field = value` changes a field after the Nth answer. `approve TOOL` lets that tool act.
+- `expect` takes a check, and also `committed(NAME)`, `attempts(NAME)`, `asked()` and `state(GOAL)`.
+- A test `for goal NAME` has no agent and no model: `given` sets results, and it expects `reached`, `open` (something is not known yet), `refused`, or `refused(RESULT)`, which may sit inside a check like `refused(component) == false`.
 
 ## Writing a good program
 - **A wrong answer must be able to fail.** Ask of every check: what is the most likely wrong answer, and does this refuse it? `contains` and `mentions` only say that something appears, so they are weak alone.

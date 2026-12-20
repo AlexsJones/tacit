@@ -1,0 +1,26 @@
+# A real recording of examples/diagnosed.tac (the goal and agent in goal.tac), shortened for reading.
+# Tacit, the checks and the files were real. The model was a stand-in with fixed replies, so the run can be repeated.
+# One line per event, in order. Long values and bookkeeping are left out. Made 2026-12-20.
+#
+# step  event      what
+01      read       i.logs      (logs.txt)
+02      read       i.deploys   (deploys.txt)
+03      read       i.config    (config.txt)
+04      turn 1     the model claims component = "checkout"
+05      refused    component = "checkout"     failed: mentions(first(grep(i.logs, "ERROR")), component)
+06      turn 2     the model claims component = "ledger-db"
+07      accepted   component = "ledger-db"
+08      turn 3     the model claims deploy = "d-1001"
+09      refused    deploy = "d-1001"          failed: mentions(last(grep(i.deploys, component)), deploy)
+10      turn 4     the model claims deploy = "d-1002"
+11      accepted   deploy = "d-1002"
+12      turn 5     the model claims owner = "team-ledger"
+13      accepted   owner = "team-ledger"
+14      reached    diagnosed                  all four accepted checks hold
+15      goal       diagnosed: reached         5 of 12 steps, 2,496 of 30,000 tokens
+#
+# What happens when the run is killed, say during turn 4, and started again with --resume:
+# - events 01 to 11 are replayed from the recording, with no model. The files are read again and must be the same.
+# - the model is asked again only for turn 4, whose answer had not arrived. An answer that had arrived is already written down.
+# - from there it carries on, and the recording ends exactly as above.
+# Tested on 200 random moments (bet 29): every one ended with the same recording and files as a run nobody stopped.

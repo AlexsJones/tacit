@@ -1,13 +1,18 @@
 # Tacit
 
-Tacit is the first CIEL: a collective intelligence evolution language. Agents write it, run it and change it, and a fixed kernel they cannot change decides what counts. Early prototype. Design notes live in Obsidian under `creation/Tacit`.
+Tacit is a language for running AI agents as code: a harness. People write the goal, the checks they accept and its limits; an agent finds the way; the program decides arrival; every step is recorded, so a run can be killed and carried on, and every part can be tested with no model. Early prototype. Design notes live in Obsidian under `creation/Tacit` ("Tacit — Code Harness Thread").
 
     cargo build --release
-    target/release/tacit                          # lists the commands
-    target/release/tacit test examples/loops.tac  # language tests, no model needed
-    cargo test --release                          # undo, derived code, shapes
+    target/release/tacit                               # lists the commands
+    target/release/tacit test examples/diagnosed.tac   # a goal block, its agent, and tests of the goal alone
+    target/release/tacit status run.log                # what became of each goal in a recording
+    cargo test --release
 
-**Now: does a swarm run by a Tacit program get better outcomes than the same swarm without Tacit?** The goal has five bets. What runs on a large model server, in this order:
+**Now (since 2026-12-20, branch `harness`):** goal blocks (`LANGUAGE.md`, `examples/diagnosed.tac`), and restart tested by killing runs at random moments (`bets/29-kill-anywhere`).
+
+**Parked (2026-12-18): swarms.** Everything below is the earlier question, whether a swarm run by a Tacit program does better than the same swarm without it. It is kept as it was, and nothing below runs unless someone chooses to.
+
+**Parked: does a swarm run by a Tacit program get better outcomes than the same swarm without Tacit?** The goal has five bets. What runs on a large model server, in this order:
 
     # 1. the second rehearsal, which does not count. First a look of about 15 minutes at which effort lets a worker
     #    finish its answer, then two new companies at that effort. (In the first rehearsal, on 18 December, most answers
