@@ -1,5 +1,5 @@
 // nice -n 15 node shoot.mjs [out-dir] [--reduced] [--only=sel]
-// Software-rendered headless Chrome: screenshots of every section at 1440x900 and 390x844,
+// Software-rendered headless Chrome: screenshots of every section at 1440x900, 768x1000, 390x844 and 360x780,
 // console errors, and a few checks. One browser, always closed.
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -16,7 +16,7 @@ const args = ["--disable-gpu", "--use-angle=swiftshader", "--enable-unsafe-swift
 const browser = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", headless: "new", args, protocolTimeout: 120000 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
-  for (const [w, h, tag] of [[1440, 900, "d"], [390, 844, "m"]]) {
+  for (const [w, h, tag] of [[1440, 900, "d"], [768, 1000, "t"], [390, 844, "m"], [360, 780, "s"]]) {
     const page = await browser.newPage();
     const errors = [];
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });

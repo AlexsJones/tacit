@@ -2,8 +2,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import * as k from "./kit/iso-kit.mjs";
-import { fit, drawRig } from "./rig.mjs";
+import { NAMES } from "./views.mjs";
+import { ISO_CSS } from "./kit/iso-kit.mjs";
 import { parseRecording, useRecording } from "./model.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -62,86 +62,23 @@ function codeBlock(file, label) {
 }
 
 // ---------- the rigs ----------
-// A callout is a balloon at [x, y] in the drawing's viewBox, a leader from its centre to the part,
-// and a name beside it (left or right of the balloon). Names hide on phones; the legend lists them.
-const callout = (anchor, n, name, [lx, ly], side, alt) => ({ anchor, n, name, lx, ly, side, alt });
-const DETAILS = { A: { at: [-203, -22, 32], r: 36, name: "Recording", tag: 1.2 }, B: { at: [198, 0, 22], r: 34, name: "Limits", tag: 0.72 } };
-function rigFigure({ id, width, height, azimuth, elevation, label, callouts = [], variant, details = false }) {
-  const P = fit(width, height, { azimuth, elevation, pad: 14 });
-  const { body, anchors } = drawRig(P, { id, rec: REC });
-  const leaders = [], labels = [];
-  for (const c of callouts) {
-    if (c.anchor === "agent") leaders.push(`<path class="leader" data-leader="agent" data-from="${c.lx},${c.ly}" d=""/><circle class="leader-dot" data-leaderdot="agent" r="2.1"/>`);
-    else {
-      const [ax, ay] = anchors[c.anchor];
-      leaders.push(`<path class="leader" d="M${c.lx} ${c.ly}L${ax.toFixed(1)} ${ay.toFixed(1)}"/><circle class="leader-dot" cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.1"/>`);
-    }
-    const name = c.alt ? `<span class="on">${c.name}</span><span class="off">${c.alt}</span>` : `<span>${c.name}</span>`;
-    labels.push(`<span class="callout" data-k="${c.anchor}" data-side="${c.side}" style="left:${(c.lx / width * 100).toFixed(2)}%;top:${(c.ly / height * 100).toFixed(2)}%"><b>${c.n}</b>${name}</span>`);
-  }
-  // detail circles: drawn in phantom line on the main view, magnified beside it
-  const marks = [], views = [];
-  if (details) for (const [letter, d] of Object.entries(DETAILS)) {
-    const [cx, cy] = k.iso(d.at, P), R = d.r * P.scale;
-    marks.push(`<circle class="detail-ring" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${R.toFixed(1)}"/>`);
-    const a = Math.PI * d.tag, lx = cx + Math.cos(a) * R, ly = cy - Math.sin(a) * R;
-    labels.push(`<span class="callout detail-tag" style="left:${(lx / width * 100).toFixed(2)}%;top:${(ly / height * 100).toFixed(2)}%"><b>${letter}</b></span>`);
-    const artId = `art-${id}-${variant}`, clip = `clip-${id}-${variant}-${letter}`;
-    views.push(`<figure class="detail"><svg class="iso-svg" viewBox="${(cx - R).toFixed(1)} ${(cy - R).toFixed(1)} ${(2 * R).toFixed(1)} ${(2 * R).toFixed(1)}" role="img" aria-label="Detail ${letter}: the ${d.name.toLowerCase()}, magnified"><defs><clipPath id="${clip}"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(R - 0.5).toFixed(1)}"/></clipPath></defs><circle class="detail-ground" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${R.toFixed(1)}"/><g clip-path="url(#${clip})"><use href="#${artId}"/></g><circle class="detail-frame" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(R - 0.5).toFixed(1)}"/></svg><figcaption><b>${letter}</b>${d.name}</figcaption></figure>`);
-  }
-  const svg = `<svg class="rig iso-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}"><g class="rigart" id="art-${id}-${variant}">${body}</g><g class="leaders">${marks.join("")}${leaders.join("")}</g></svg>`;
-  return { html: `<div class="rigwrap v-${variant}" data-rig="${id}" data-p='${JSON.stringify(P)}'>${svg}<div class="callouts" aria-hidden="true">${labels.join("")}</div></div>`, details: views.length ? `<div class="details v-${variant}">${views.join("")}</div>` : "" };
-}
-
+// The drawings are made in the page from rig.mjs (one figure per width, only when needed), so the
+// page carries the drawing code once instead of four finished drawings.
 const RIG_LABEL = "An isometric drawing of a test rig on a bench. A probe on a gantry visits three document blocks and three waypoint pins, and finally lands in a nest on a goal fixture whose two gauges read steps and tokens. A drum on the left turns one notch for every recorded event and carries a mark for each one; a refused answer leaves a red mark. A kill switch sits at the front left.";
 const HERO_LABEL = RIG_LABEL + " In this loop the run is killed partway through; the drum rewinds, the probe replays what was recorded, then carries on to the same reading.";
 const FIG3_LABEL = RIG_LABEL + " Use the button beside the drawing to kill the run and restart it.";
-const NAMES = { goal: "Goal", waypoint: "Waypoint", tool: "Tool, behind its guard", recording: "Recording", agent: "Agent", power: "Kill switch", gauges: "Limits" };
-
-const hero = [
-  rigFigure({ id: "hero", variant: "wide", width: 1000, height: 470, azimuth: 58, elevation: 30, label: HERO_LABEL,
-    callouts: [
-      callout("recording", "04", NAMES.recording, [60, 26], "left"),
-      callout("agent", "05", NAMES.agent, [360, 22], "right"),
-      callout("waypoint", "02", NAMES.waypoint, [560, 40], "right"),
-      callout("tool", "03", NAMES.tool, [740, 120], "right"),
-      callout("goal", "01", NAMES.goal, [930, 210], "left"),
-      callout("gauges", "07", NAMES.gauges, [930, 440], "left"),
-      callout("power", "06", NAMES.power, [40, 340], "left", "Killed"),
-    ] }),
-  rigFigure({ id: "hero", variant: "narrow", width: 600, height: 500, azimuth: 34, elevation: 32, label: HERO_LABEL,
-    callouts: [
-      callout("recording", "04", NAMES.recording, [40, 34], "right"),
-      callout("agent", "05", NAMES.agent, [290, 28], "right"),
-      callout("waypoint", "02", NAMES.waypoint, [380, 110], "right"),
-      callout("tool", "03", NAMES.tool, [555, 220], "left"),
-      callout("goal", "01", NAMES.goal, [570, 300], "left"),
-      callout("gauges", "07", NAMES.gauges, [540, 470], "left"),
-      callout("power", "06", NAMES.power, [30, 290], "right", "Killed"),
-    ] }),
-].map((f) => f.html).join("");
 const legendOf = (items) => `<ul class="legend-m">${items.map(([n, k]) => `<li><b>${n}</b>${NAMES[k]}</li>`).join("")}</ul>`;
 const legend = legendOf([["01", "goal"], ["02", "waypoint"], ["03", "tool"], ["04", "recording"], ["05", "agent"], ["06", "power"], ["07", "gauges"]]);
-const fig3Parts = [
-  rigFigure({ id: "fig3", variant: "wide", width: 1000, height: 620, azimuth: 46, elevation: 33, label: FIG3_LABEL, details: true,
-    callouts: [
-      callout("recording", "04", NAMES.recording, [40, 30], "left"),
-      callout("power", "06", NAMES.power, [30, 340], "left", "Killed"),
-      callout("gauges", "07", NAMES.gauges, [900, 580], "left"),
-    ] }),
-  rigFigure({ id: "fig3", variant: "narrow", width: 600, height: 500, azimuth: 34, elevation: 32, label: FIG3_LABEL, details: true,
-    callouts: [
-      callout("recording", "04", NAMES.recording, [40, 34], "right"),
-      callout("power", "06", NAMES.power, [30, 290], "right", "Killed"),
-      callout("gauges", "07", NAMES.gauges, [540, 470], "left"),
-    ] }),
-];
-const fig3 = fig3Parts.map((f) => f.html).join("");
-const fig3Details = fig3Parts.map((f) => f.details).join("");
 
-// ---------- page ----------
-const RUNTIME = [read("kit/iso-kit.mjs"), `const REC = ${JSON.stringify(REC)};`, read("model.mjs"), read("dyn.mjs"), read("live.js")]
-  .map((s) => s.replace(/^import .*$/gm, "").replace(/^export /gm, ""))
+const KIT = read("kit/iso-kit.mjs");
+const KIT_NAMES = [...KIT.matchAll(/^export (?:function|const) (\w+)/gm)].map((m) => m[1]).filter((n) => n !== "ISO_CSS");
+const RUNTIME = [
+  KIT, `const K = { ${KIT_NAMES.join(", ")} };`,
+  `const REC = ${JSON.stringify(REC)};`,
+  `const FIG_LABELS = ${JSON.stringify({ hero: HERO_LABEL, fig3: FIG3_LABEL })};`,
+  read("model.mjs"), read("dyn.mjs"), read("rig.mjs"), read("views.mjs"), read("figure.mjs"), read("live.js"),
+]
+  .map((s) => s.replace(/^import .*$/gm, "").replace(/^export \{[^}]*\};?$/gm, "").replace(/^export /gm, ""))
   .join("\n");
 
 const ARROW_L = `<svg viewBox="0 0 16 12" aria-hidden="true"><path class="ext" d="M0.75 0V12"/><path class="head" d="M1 6 15 3.6V8.4Z"/></svg>`;
@@ -155,7 +92,7 @@ const CSS = read("page.css");
 
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tacit: goals as code for AI agents</title>
-<style>${FONT_CSS}${k.ISO_CSS}${CSS}</style></head>
+<style>${FONT_CSS}${ISO_CSS}${CSS}</style></head>
 <body class="iso" data-theme="light">
 <div class="sheet">
 <a class="skip" href="#s3">Skip to the run you can kill</a>
@@ -170,7 +107,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   </div>
   <figure class="hero">
     <figcaption class="fig-corner"><span>Fig. 1</span><span class="fc-r">The rig, running · illustration <button type="button" class="pause" data-act="pause" aria-pressed="false">Pause</button></span></figcaption>
-    ${hero}
+    <div class="rigslot" data-slot="hero"></div>
     ${legend}
   </figure>
 </section>
@@ -218,7 +155,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   <figure class="fig3" data-power="on">
     <figcaption class="fig-corner"><span>Fig. 3</span><span>An illustration of how resuming works</span></figcaption>
     <div class="fig3-grid">
-    <div class="fig3-draw">${fig3}${legendOf([["04", "recording"], ["06", "power"], ["07", "gauges"]])}</div>
+    <div class="fig3-draw"><div class="rigslot" data-slot="fig3"></div>${legendOf([["04", "recording"], ["06", "power"], ["07", "gauges"]])}</div>
     <div class="console">
       <div class="controls">
         <button type="button" class="plug" data-act="power" data-state="on">Kill the run</button>
@@ -235,7 +172,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       </table>
       <p class="event"><span class="event-l">Last event on the drum</span><code data-event>nothing recorded yet</code></p>
       <p class="same" data-same hidden></p>
-      ${fig3Details}
+      <div data-details="fig3"></div>
       <p class="vh" aria-live="polite" data-say></p>
     </div>
     </div>

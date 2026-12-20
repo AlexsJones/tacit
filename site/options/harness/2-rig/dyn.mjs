@@ -26,7 +26,7 @@ export function drumMarks(P, rot, recorded, steps, step) {
     if (facing < 0.12) continue;
     const x = DRUM.cx + Math.cos(a) * (DRUM.r + 0.1);
     const y = DRUM.cy + Math.sin(a) * (DRUM.r + 0.1);
-    const d = pathOf([iso([x, y, DRUM.z0 + 0.8], P), iso([x, y, DRUM.z1 - 0.8], P)]);
+    const d = pathOf([iso([x, y, DRUM.z0], P), iso([x, y, DRUM.z1], P)]);
     if (facing < 0.35) out.fade += d;
     else if (steps[i].ok === false) out.red += d;
     else out.ink += d;
@@ -37,14 +37,14 @@ export function drumMarks(P, rot, recorded, steps, step) {
 // The index line on the drum's top cap, which turns with the drum.
 export function drumIndex(P, rot) {
   const a = rot * RAD;
-  return lineOnTop([DRUM.cx + Math.cos(a) * 8.6, DRUM.cy + Math.sin(a) * 8.6], [DRUM.cx + Math.cos(a) * 20.5, DRUM.cy + Math.sin(a) * 20.5], DRUM.top, P);
+  return lineOnTop([DRUM.cx + Math.cos(a) * 3, DRUM.cy + Math.sin(a) * 3], [DRUM.cx + Math.cos(a) * 20.5, DRUM.cy + Math.sin(a) * 20.5], DRUM.top, P);
 }
 
 // A gauge needle at a share (0..1) of its scale.
 export function needle(P, g, share) {
   const a = GAUGE.from + Math.max(0, Math.min(1, share)) * GAUGE.span;
   const sx = Math.sin(a), sy = -Math.cos(a);
-  return lineOnTop([g.cx - sx * 2.4, g.cy - sy * 2.4], [g.cx + sx * (GAUGE.r - 3.2), g.cy + sy * (GAUGE.r - 3.2)], GAUGE.z + 0.25, P);
+  return lineOnTop([g.cx + sx * 1.3, g.cy + sy * 1.3], [g.cx + sx * (GAUGE.r - 3.2), g.cy + sy * (GAUGE.r - 3.2)], GAUGE.z + 0.25, P);
 }
 
 // A small filled wedge just outside the scale: where a run that was never stopped ends.

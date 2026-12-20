@@ -29,8 +29,10 @@ class Rig {
       index: q("drumindex"), lever: q("lever"), knob: q("leverknob"), lamp: q("lamp"), nest: q("nest"),
       needles: Object.fromEntries([...this.svg.querySelectorAll(".needle")].map((n) => [n.dataset.gauge, n])),
       pins: Object.fromEntries([...this.svg.querySelectorAll(".pinlamp")].map((n) => [n.dataset.pin, n])),
-      agentLeader: root.querySelector('[data-leader="agent"]'), agentDot: root.querySelector('[data-leaderdot="agent"]'),
+      agentLeader: root.querySelector('[data-leader="agent"]'), agentDot: root.querySelector('[data-leaderdot="agent"]'), agentTag: root.querySelector("[data-agent]"),
     };
+    this.vw = +root.dataset.w; this.vh = +root.dataset.h;
+    this.tagOff = this.el.agentTag ? this.el.agentTag.dataset.agent.split(",").map(Number) : null;
     this.still = matchMedia("(prefers-reduced-motion: reduce)");
     this.visible = false; this.frame = 0; this.last = 0;
     this.listeners = [];
@@ -198,19 +200,24 @@ class Rig {
     e.trace.setAttribute("d", this.mode === "rewind" ? "" : trace(P, pts));
     const dots = this.mode === "rewind" ? "" : pts.slice(0, this.shown + 1).map(([x, y]) => { const [sx, sy] = iso([x, y, 0.1], P); return `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="1.5"/>`; }).join("");
     if (dots !== this.lastDots) { e.dots.innerHTML = dots; this.lastDots = dots; }
-    if (e.agentLeader) {
-      const [sx, sy] = iso([this.head[0], this.head[1] + 10, 46], P);
-      const [lx, ly] = e.agentLeader.dataset.from.split(",").map(Number);
-      e.agentLeader.setAttribute("d", `M${lx} ${ly}L${sx.toFixed(1)} ${sy.toFixed(1)}`);
-      e.agentDot.setAttribute("cx", sx.toFixed(1)); e.agentDot.setAttribute("cy", sy.toFixed(1));
+    if (e.agentTag) {
+      // the agent's tag rides with the head, on the near side of the beam
+      const [hx, hy] = this.head, [ox, oy, oz] = this.tagOff;
+      const [ax, ay] = iso([hx + 10, hy, 44], P), [tx, ty] = iso([hx + ox, hy + oy, oz], P);
+      e.agentLeader.setAttribute("d", `M${tx.toFixed(1)} ${ty.toFixed(1)}L${ax.toFixed(1)} ${ay.toFixed(1)}`);
+      e.agentDot.setAttribute("cx", ax.toFixed(1)); e.agentDot.setAttribute("cy", ay.toFixed(1));
+      // near the right edge the name goes on the balloon's left, so it stays inside the figure
+      const side = tx > this.vw * 0.7 ? "right" : "left";
+      if (e.agentTag.dataset.side !== side) e.agentTag.dataset.side = side;
+      e.agentTag.style.left = `${((tx / this.vw) * 100).toFixed(2)}%`; e.agentTag.style.top = `${((ty / this.vh) * 100).toFixed(2)}%`;
     }
     if (this.cfg.onDraw) this.cfg.onDraw(this);
   }
 }
 
 // ---------- the opening ----------
+const heroes = [];
 {
-  const heroes = [...document.querySelectorAll("[data-rig='hero']")].map((root) => new Rig(root, { P: JSON.parse(root.dataset.p), auto: true }));
   const pause = document.querySelector("[data-act='pause']");
   if (pause) {
     const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -225,7 +232,8 @@ class Rig {
 }
 
 // ---------- section 3: the reader kills the run ----------
-for (const fig of document.querySelectorAll(".fig3")) {
+const console3 = (() => {
+  const fig = document.querySelector(".fig3");
   const btn = fig.querySelector("[data-act='power']");
   const again = fig.querySelector("[data-act='again']");
   const status = fig.querySelector("[data-status]");
@@ -233,7 +241,7 @@ for (const fig of document.querySelectorAll(".fig3")) {
   const cells = Object.fromEntries([...fig.querySelectorAll("[data-cell]")].map((c) => [c.dataset.cell, c]));
   const same = fig.querySelector("[data-same]");
   const evEl = fig.querySelector("[data-event]");
-  let rigs = [];
+  const rigs = [];
   // one console drives whichever drawing is on screen (wide or narrow)
   const active = () => rigs.find((r) => r.svg.getClientRects().length) || rigs[0];
   const onDraw = (r) => {
@@ -255,7 +263,7 @@ for (const fig of document.querySelectorAll(".fig3")) {
     if (status.textContent !== s) status.textContent = s;
   };
   const sync = (kind, r = active()) => {
-    if (r !== active()) return;
+    if (!r || r !== active()) return;
     btn.textContent = r.power ? "Kill the run" : "Restart";
     btn.dataset.state = r.power ? "on" : "off";
     btn.disabled = r.mode === "done" && !r.still.matches;
@@ -268,11 +276,34 @@ for (const fig of document.querySelectorAll(".fig3")) {
     } else same.hidden = true;
     if (kind === "off") say.textContent = `Run killed. ${r.done} events are on the drum.`;
     if (kind === "carry") say.textContent = "Recording replayed with no model. Carrying on.";
+    onDraw(r);
   };
-  rigs = [...fig.querySelectorAll("[data-rig='fig3']")].map((root) => new Rig(root, { P: JSON.parse(root.dataset.p), auto: false, onDraw }));
-  for (const r of rigs) r.on(sync);
   btn.addEventListener("click", () => { const r = active(); r.power ? r.cut() : r.restore(); sync("", r); });
   again.addEventListener("click", () => { const r = active(); r.again(); sync("", r); btn.focus(); });
   addEventListener("resize", () => sync(""));
-  sync("");
+  return { onDraw, add(r) { rigs.push(r); r.on(sync); sync(""); return r; } };
+})();
+
+// ---------- drawing the figures, one per width, only when that width is shown ----------
+const narrow = matchMedia("(max-width: 700px)");
+const mounted = new Set();
+function mountAll() {
+  const variant = narrow.matches ? "narrow" : "wide";
+  for (const fig of ["hero", "fig3"]) {
+    const key = `${fig}-${variant}`;
+    if (mounted.has(key)) continue;
+    mounted.add(key);
+    const out = figureHtml(VIEWS.find((v) => v.key === key), REC, FIG_LABELS[fig]);
+    const slot = document.querySelector(`[data-slot="${fig}"]`);
+    slot.insertAdjacentHTML("beforeend", out.html);
+    if (out.details) document.querySelector(`[data-details="${fig}"]`).insertAdjacentHTML("beforeend", out.details);
+    const root = slot.lastElementChild;
+    if (fig === "hero") {
+      const r = new Rig(root, { P: out.P, auto: true });
+      if (document.querySelector("[data-act='pause']")?.getAttribute("aria-pressed") === "true") r.paused = true;
+      heroes.push(r);
+    } else console3.add(new Rig(root, { P: out.P, auto: false, onDraw: console3.onDraw }));
+  }
 }
+mountAll();
+narrow.addEventListener?.("change", mountAll);
