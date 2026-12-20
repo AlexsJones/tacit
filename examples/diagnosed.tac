@@ -133,3 +133,22 @@ test "if what it rests on is not reached, the goal is refused, and nobody is ask
     expect state(owned) == "refused"
     expect attempts(owner) == 0
 }
+
+// --- a limit holds to the end ---
+goal named_cheaply(i: Incident) "We know which component failed first, for very few tokens" {
+    gives component: Text
+    accept mentions(i.config, component), mentions(first(grep(i.logs, "ERROR")), component)
+    within 12 steps, 100 tokens
+}
+agent name_it_cheaply(i: Incident) {
+    reach named_cheaply {
+        waypoint component "Which component failed first? The earliest ERROR line names the root cause."
+    }
+}
+test "a goal got to only after a limit ran out is not reached" for name_it_cheaply {
+    with i.logs = "10:01 ERROR ledger-db pool exhausted\n10:02 ERROR checkout timeout"
+    with i.config = "ledger-db.owner = team-ledger\ncheckout.owner = team-shop"
+    model "arrive component: ledger-db"
+    expect state(named_cheaply) == "not done"
+    expect component == "ledger-db"
+}

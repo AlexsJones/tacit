@@ -229,7 +229,7 @@ fn main() {
             for (name, e) in &ends { if !p.aims.iter().any(|a| a.name == *name) { println!("goal {name}   {}   {}", e["state"].as_str().unwrap_or("?").to_uppercase(), e["why"].as_str().unwrap_or("")) } }
             for a in set_out {
                 let e = ends.get(&a.name);
-                let state = e.map_or("NOT DONE".to_string(), |e| e["state"].as_str().unwrap_or("?").to_uppercase());
+                let state = e.map_or(if ended { "NOT DONE" } else { "STOPPED" }.to_string(), |e| e["state"].as_str().unwrap_or("?").to_uppercase());
                 let (s, k, m) = e.map_or((steps, tokens, ms), |e| (e["steps"].as_u64().unwrap_or(0), e["tokens"].as_u64().unwrap_or(0), e["ms"].as_u64().unwrap_or(0)));
                 let got = a.gives.iter().filter(|g| at.contains_key(&g.0)).count();
                 let mut lim = vec![format!("{s} of {} steps", a.steps)];

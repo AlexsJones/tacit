@@ -195,8 +195,11 @@ impl<'a> Rt<'a> {
         }
         if let Some(a) = aim {
             // Running out is an outcome, not an error: the run says which limit, and can carry on with more.
-            let reached = t.held.iter().any(|h| h == goal);
-            let why = if reached { String::new() } else { format!("ran out of {}", ran_out.unwrap_or("steps")) };
+            // The limits hold to the end: a goal got to only after one ran out is not reached.
+            let over = if a.tokens.is_some_and(|n| self.cost.prompt + self.cost.output - spent.1 > n) { Some("tokens") } else if a.ms.is_some_and(|n| self.cost.ms - spent.2 > n) { Some("time") } else { None };
+            let late = t.held.iter().any(|h| h == goal) && over.is_some();
+            let reached = t.held.iter().any(|h| h == goal) && !late;
+            let why = if reached { String::new() } else if late { format!("ran out of {}: the goal was got to only after it ran out", over.unwrap()) } else { format!("ran out of {}", ran_out.unwrap_or("steps")) };
             let mut state = if reached { "reached" } else { "not done" };
             if !reached && a.undo { if self.world.restore(&snap)? { self.refresh(&Deps::new())? } state = "undone" }
             self.goal_ends(a, state, &why, spent);

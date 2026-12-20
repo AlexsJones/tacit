@@ -43,7 +43,13 @@ impl World {
         let temp = work.is_none();
         let dir = work.unwrap_or_else(|| std::env::temp_dir().join(format!("tacit-{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))));
         if live {
-            if !temp && dir.exists() { return Err(format!("{}: already exists; a run starts from a fresh copy of its data", dir.display())) }
+            if !temp && dir.exists() {
+                if past.is_empty() { return Err(format!("{}: already exists; a run starts from a fresh copy of its data", dir.display())) }
+                // Carrying on rebuilds the files from the recording. What the stopped run left is moved aside, never deleted.
+                let aside = (1..).map(|n| PathBuf::from(format!("{}.stopped-{n}", dir.display()))).find(|p| !p.exists()).unwrap();
+                std::fs::rename(&dir, &aside).map_err(|e| format!("{}: {e}", dir.display()))?;
+                eprintln!("the files the stopped run left are in {}; carrying on rebuilds {} from the recording", aside.display(), dir.display());
+            }
             copy(data, &dir).map_err(|e| format!("{}: {e}", data.display()))?;
         }
         Ok(World { kernel: crate::run::KERNEL, words: vec![], seed: 0, dir, temp, live, past: past.into(), now: BTreeMap::new(), first: BTreeMap::new(), timed: false })

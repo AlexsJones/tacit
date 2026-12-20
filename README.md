@@ -37,7 +37,7 @@ It needs [Rust](https://rustup.rs), and for a real model, [llama.cpp](https://gi
     cargo build --release
     export PATH=$PWD/target/release:$PATH
 
-    tacit test examples/diagnosed.tac        # the goal alone, and the agent with scripted replies; no model
+    tacit test examples/diagnosed.tac        # 11 passed: the goal alone, and the agent with scripted replies; no model
 
 In a second shell, a 4B model that runs on a laptop's CPU (the first start downloads about 3.5 GB):
 
@@ -56,7 +56,8 @@ Other commands: `check`, `audit` (delete each check; does a test notice?), `repl
 ## What has been shown
 
 - **Restart** ([`bets/29-kill-anywhere`](bets/29-kill-anywhere/README.md)): four programs killed or cut off at 200 random moments, with a stand-in for the model. All 200 carried on to the same recording and the same files as a run nobody stopped. Since an answer is now written down the moment it arrives, a kill inside a tool costs no model call. The goal programs were also killed at 100 random moments: 100 of 100.
-- **A real model:** from a fresh clone, Qwen3.5 4B on the CPU reached the goal in under a minute, and runs stopped with Ctrl-C or killed outright carried on to it.
+- **A real model:** from a fresh clone, Qwen3.5 4B on the CPU reached the goal in under a minute, and runs stopped with Ctrl-C or killed outright carried on to it. On a GPU, Qwen3.6 35B-A3B fixed the bug in `examples/repair` (`bets/29-kill-anywhere/mend.tac`) in 20 seconds, carried on after kills with the same `--work` folder, and, given a goal it could not reach, put the file back as it was.
+- **Limits hold to the end:** a goal got to only after its time or tokens ran out is not reached. Every event of the recording is on the disk before the run goes on.
 
 ## Layout
 

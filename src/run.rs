@@ -314,8 +314,15 @@ impl<'a> Rt<'a> {
         if self.model.catching_up() || self.world.catching_up() { return Ok(()) }
         let text = if *n == 0 { self.head.iter().map(|h| h.to_string() + "\n").collect::<String>() + &lines(&self.log) } else { lines(&self.log[*n - 1..]) };
         let e = |e: std::io::Error| format!("{}: {e}", path.display());
-        if *n == 0 { let t = path.with_extension("tmp"); std::fs::write(&t, text).and_then(|_| std::fs::rename(&t, &*path)).map_err(e)? }
-        else { use std::io::Write; std::fs::OpenOptions::new().append(true).open(&*path).and_then(|mut f| f.write_all(text.as_bytes())).map_err(e)? }
+        // On the disk before the run goes on, so that a loss of power keeps what a kill keeps.
+        use std::io::Write;
+        if *n == 0 {
+            let t = path.with_extension("tmp");
+            std::fs::File::create(&t).and_then(|mut f| { f.write_all(text.as_bytes())?; f.sync_all() }).and_then(|_| std::fs::rename(&t, &*path)).map_err(e)?;
+            let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+            std::fs::File::open(dir).and_then(|d| d.sync_all()).map_err(e)?;
+        }
+        else { std::fs::OpenOptions::new().append(true).open(&*path).and_then(|mut f| { f.write_all(text.as_bytes())?; f.sync_data() }).map_err(e)? }
         *n = self.log.len() + 1;
         Ok(())
     }
