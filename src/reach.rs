@@ -73,6 +73,7 @@ impl<'a> Rt<'a> {
         let mut args = BTreeMap::new();
         for ((n, _), x) in t.params.iter().zip(a) { args.insert(n.clone(), self.eval(x)?.0.to_string()); }
         let d = self.world.act(&t, &args, false)?;
+        self.cost.ms += d.event["ms"].as_u64().unwrap_or(0);
         self.log.push(d.event);
         Ok(Some(Val::S(d.output)))
     }
@@ -90,8 +91,25 @@ impl<'a> Rt<'a> {
     }
     fn hide(&mut self, n: &str) { if let Some(c) = self.cells.iter_mut().find(|c| c.name == n) { c.label = Label::Local } }
 
-    pub fn reach(&mut self, goal: &str, within: u32, grafts: u32, coins: u32, points: &[Point]) -> Result<(), String> {
+    /// Set out for a goal block: the way the agent wrote, held to what people accept, within the goal's limits.
+    pub fn reach_goal(&mut self, a: &Aim, grafts: u32, coins: u32, using: &[String], own: &[Point]) -> Result<(), String> {
+        let points = route(a, &self.agent.param, using, own)?;
+        if let Some(n) = a.needs.iter().find(|n| self.states.get(*n).map(String::as_str) != Some("reached")) {
+            let why = format!("it needs `{n}`, which was not reached first");
+            self.goal_ends(a, "refused", &why, (self.cost.turns, self.cost.prompt + self.cost.output, self.cost.ms));
+            return Ok(());
+        }
+        self.reach(&a.name, a.steps, grafts, coins, &points, Some(a))
+    }
+    /// What became of a goal, recorded, and kept for whatever comes after it.
+    fn goal_ends(&mut self, a: &Aim, state: &str, why: &str, (turns, tokens, ms): (u64, u64, u64)) {
+        self.log.push(json!({"event": "goal", "name": a.name, "state": state, "why": why, "steps": self.cost.turns - turns, "tokens": self.cost.prompt + self.cost.output - tokens, "ms": self.cost.ms - ms}));
+        self.states.insert(a.name.clone(), state.into());
+    }
+    pub fn reach(&mut self, goal: &str, within: u32, grafts: u32, coins: u32, points: &[Point], aim: Option<&Aim>) -> Result<(), String> {
         self.may_tell(&Deps::new())?;
+        // Where the goal's limits are counted from, and the files as they were, to put back if it is not reached.
+        let (spent, snap, mut ran_out) = ((self.cost.turns, self.cost.prompt + self.cost.output, self.cost.ms), self.world.now.clone(), None);
         if let Some(p) = points.iter().find(|p| p.name == goal) { self.aim = self.text_lenient(&p.says).0 }
         let (mut points, mut grafts, mut coins) = (points.to_vec(), grafts, coins);
         let (msgs, now) = (self.msgs.len(), self.now.clone());
@@ -101,6 +119,10 @@ impl<'a> Rt<'a> {
             if !self.planning && self.measure(&points, &mut t)? { setting_out = true }
             while !self.planning && self.work_out(&points, &mut t)? { self.measure(&points, &mut t)?; setting_out = true }
             if t.held.iter().any(|h| h == goal) || step == within { break }
+            if let Some(a) = aim {
+                if a.tokens.is_some_and(|n| self.cost.prompt + self.cost.output - spent.1 >= n) { ran_out = Some("tokens"); break }
+                if a.ms.is_some_and(|n| self.cost.ms - spent.2 >= n) { ran_out = Some("time"); break }
+            }
             for p in points.iter().filter(|p| !t.held.contains(&p.name)) {
                 if !p.after.iter().all(|a| t.held.contains(a)) { t.spent.remove(&p.name); t.at.remove(&p.name); continue }
                 if !t.spent.contains_key(&p.name) { t.spent.insert(p.name.clone(), 0); t.at.insert(p.name.clone(), self.world.now.clone()); }
@@ -170,6 +192,14 @@ impl<'a> Rt<'a> {
             let mut checks = vec![];
             for k in &p.checks { checks.push((k.src.clone(), held || (!c.val.to_string().is_empty() && self.eval(&k.expr).is_ok_and(|v| v.0 == Val::B(true))))) }
             self.outcomes.push(Outcome { name: p.name.clone(), committed: held, attempts: t.tries.get(&p.name).copied().unwrap_or(0), value: if held || p.ty.is_some() { c.val.to_string() } else { "not reached".into() }, checks, basis: c.deps, unopened: vec![], notes: t.notes.remove(&p.name).unwrap_or_default(), live: true, settled: false });
+        }
+        if let Some(a) = aim {
+            // Running out is an outcome, not an error: the run says which limit, and can carry on with more.
+            let reached = t.held.iter().any(|h| h == goal);
+            let why = if reached { String::new() } else { format!("ran out of {}", ran_out.unwrap_or("steps")) };
+            let mut state = if reached { "reached" } else { "not done" };
+            if !reached && a.undo { if self.world.restore(&snap)? { self.refresh(&Deps::new())? } state = "undone" }
+            self.goal_ends(a, state, &why, spent);
         }
         Ok(())
     }
@@ -560,6 +590,7 @@ impl<'a> Rt<'a> {
             match (ty, a[n].as_str()) { (Ty::Text, Some(s)) => { args.insert(n.clone(), s.to_string()); } _ => match typed(&a[n], ty) { Ok(v) => { args.insert(n.clone(), v.to_string()); } Err(e) => return Ok(format!("`{n}`: {e}")) } }
         }
         let d = self.world.act(&t, &args, self.approved.iter().any(|a| a == name))?;
+        self.cost.ms += d.event["ms"].as_u64().unwrap_or(0);
         self.log.push(d.event);
         if d.barred { return Ok(d.output) }
         self.cost.acts += 1;

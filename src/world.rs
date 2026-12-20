@@ -5,7 +5,8 @@ use serde_json::{json, Value};
 use std::{collections::{BTreeMap, VecDeque}, path::{Path, PathBuf}, process::{Command, Stdio}};
 
 pub struct World { pub kernel: u64, /** the words a piece of code may use */ pub words: Vec<Tool>, /** Python's order for sets. Fixed, so that a run can be repeated. Changed only to catch code that depends on it */ pub seed: u8, pub dir: PathBuf, temp: bool, live: bool, past: VecDeque<Value>,
-    /** what each altered file now holds */ pub now: BTreeMap<String, String>, /** and what it held before the run touched it */ first: BTreeMap<String, String> }
+    /** what each altered file now holds */ pub now: BTreeMap<String, String>, /** and what it held before the run touched it */ first: BTreeMap<String, String>,
+    /** record how long each tool took: only for a program whose goal has a time limit, so no other recording changes */ pub timed: bool }
 pub struct Did { /** it was not allowed, so nothing ran */ pub barred: bool, pub ok: bool, pub output: String, pub wrote: BTreeMap<String, String>, pub event: Value }
 const KEEP: usize = 20_000;
 /// What code prints when a word it uses turns out not to agree with itself.
@@ -35,7 +36,7 @@ pub fn inside(p: &str) -> bool { !p.is_empty() && Path::new(p).components().all(
 
 impl World {
     /// No tools: values are read straight from the data directory, as they always were.
-    pub fn plain(dir: PathBuf) -> World { World { kernel: 1, words: vec![], seed: 0, dir, temp: false, live: true, past: VecDeque::new(), now: BTreeMap::new(), first: BTreeMap::new() } }
+    pub fn plain(dir: PathBuf) -> World { World { kernel: 1, words: vec![], seed: 0, dir, temp: false, live: true, past: VecDeque::new(), now: BTreeMap::new(), first: BTreeMap::new(), timed: false } }
     /// `past` is what an earlier recording says happened. With `live`, the run carries on for real once that is used up.
     pub fn open(data: &Path, work: Option<PathBuf>, past: Vec<Value>, live: bool) -> Result<World, String> {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -45,7 +46,7 @@ impl World {
             if !temp && dir.exists() { return Err(format!("{}: already exists; a run starts from a fresh copy of its data", dir.display())) }
             copy(data, &dir).map_err(|e| format!("{}: {e}", data.display()))?;
         }
-        Ok(World { kernel: crate::run::KERNEL, words: vec![], seed: 0, dir, temp, live, past: past.into(), now: BTreeMap::new(), first: BTreeMap::new() })
+        Ok(World { kernel: crate::run::KERNEL, words: vec![], seed: 0, dir, temp, live, past: past.into(), now: BTreeMap::new(), first: BTreeMap::new(), timed: false })
     }
     pub fn catching_up(&self) -> bool { self.live && !self.past.is_empty() }
     fn next(&mut self, kind: &str, key: &Value) -> Result<Option<Value>, String> {
@@ -81,12 +82,15 @@ impl World {
         }
         let was = self.files(t);
         let barred = t.approval && !approved;
+        let t0 = std::time::Instant::now();
         let (ok, output) = if barred { (false, format!("`{}` needs a person to approve it, and nobody has. Nothing was done.", t.name)) } else { self.perform(t, args)? };
+        let ms = t0.elapsed().as_millis() as u64;
         let wrote: BTreeMap<String, String> = self.files(t).into_iter().filter(|(k, v)| was.get(k) != Some(v)).collect();
         let first: BTreeMap<String, String> = was.into_iter().filter(|(k, _)| wrote.contains_key(k) && !self.first.contains_key(k)).collect();
         self.now.extend(wrote.clone());
         let output = if output.len() > KEEP { output.chars().take(KEEP).collect::<String>() + "\n... cut" } else { output };
-        let event = json!({"event": "act", "key": key, "ok": ok, "output": output, "wrote": wrote, "first": first, "barred": barred});
+        let mut event = json!({"event": "act", "key": key, "ok": ok, "output": output, "wrote": wrote, "first": first, "barred": barred});
+        if self.timed && ms > 0 { event["ms"] = json!(ms) }
         self.first.extend(first);
         Ok(Did { barred, ok, output, wrote, event })
     }

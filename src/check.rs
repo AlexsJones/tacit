@@ -88,7 +88,7 @@ fn same(a: &Ty, b: &Ty) -> bool { let t = |x: &Ty| matches!(x, Ty::Text | Ty::On
 #[derive(Clone, Copy, Default)]
 struct At<'a> { looping: bool, settling: bool, /** a secret that decides whether this code runs */ hidden: Option<&'a str> }
 
-struct Checker<'a> { out: Vec<Diag>, tools: &'a [Tool] }
+struct Checker<'a> { out: Vec<Diag>, tools: &'a [Tool], aims: &'a [Aim], /** the agent being checked: its name for the context, and the context */ param: String, ctx: String }
 impl Checker<'_> {
     /// Everything that must hold for a set of waypoints to be worth setting out on.
     fn reach(&mut self, l: usize, goal: &str, within: u32, points: &[Point], s: &mut Scope, at: At) {
@@ -200,7 +200,18 @@ impl Checker<'_> {
                     if !at.settling { self.add("E-SETTLE", true, l, "`yield` only means something inside `settle`".into(), "") }
                     if let Err((k, m)) = s.infer(e, None) { self.add(k, true, l, m, "") }
                 }
-                Kind::Reach { goal, within, points, .. } => self.reach(l, goal, *within, points, s, at),
+                Kind::Reach { goal, within, using, points, .. } => match { let aims = self.aims; aims.iter().find(|a| a.name == *goal) } {
+                    Some(a) => {
+                        if *within > 0 { self.add("E-REACH", true, l, format!("the limits of `{goal}` are in its goal block"), "drop `within` here, or change the goal") }
+                        if a.ctx != self.ctx { self.add("E-TYPE", true, l, format!("the goal `{goal}` is about {}, and this agent works on {}", a.ctx, self.ctx), "") }
+                        match route(a, &self.param.clone(), using, points) { Ok(pts) => self.reach(l, goal, a.steps.max(1), &pts, s, at), Err(e) => self.add("E-REACH", true, l, e, "") }
+                    }
+                    None => {
+                        if !using.is_empty() { self.add("E-REACH", true, l, format!("`using` after `reach` is for a goal block, and `{goal}` is not one"), "put `using` on a waypoint") }
+                        if *within == 0 { self.add("E-REACH", true, l, format!("`reach {goal}` needs `within N`, or a goal block called `{goal}`"), "add `within N`, or write the goal with `goal`") }
+                        self.reach(l, goal, (*within).max(1), points, s, at)
+                    }
+                },
                 Kind::Stop => if !at.looping { self.add("E-LOOP", true, l, "`stop` is not inside a loop".into(), "") },
             }
         }
@@ -217,10 +228,12 @@ pub fn before(points: &[Point], name: &str) -> HashSet<String> {
 pub fn check_reach(tools: &[Tool], vals: impl Iterator<Item = (String, Ty, bool)>, goal: &str, within: u32, points: &[Point]) -> Vec<Diag> {
     let mut s = Scope { ty: HashMap::new(), secret: HashSet::new(), tools: tools.iter().map(|t| t.name.clone()).collect(), looks: HashMap::new() };
     for (n, t, sec) in vals { if sec { s.secret.insert(n.clone()); } s.ty.insert(n, t); }
-    let mut d = Checker { out: vec![], tools };
+    let mut d = Checker { out: vec![], tools, aims: &[], param: String::new(), ctx: String::new() };
     d.reach(0, goal, within, points, &mut s, At::default());
     d.out
 }
+/// The goals an agent sets out for.
+fn reaches(b: &[Stmt], out: &mut Vec<String>) { for s in b { match &s.kind { Kind::Reach { goal, .. } => out.push(goal.clone()), Kind::For { body, .. } => reaches(body, out), Kind::If { then, other, .. } => { reaches(then, out); reaches(other, out) } _ => {} } } }
 fn yields(b: &[Stmt]) -> bool { b.iter().any(|s| match &s.kind { Kind::Yield(_) => true, Kind::For { body, .. } => yields(body), Kind::If { then, other, .. } => yields(then) || yields(other), _ => false }) }
 
 /// The program without what is in quotes: a question that says "look" does not use a tool called `look`.
@@ -235,7 +248,7 @@ fn unquoted(s: &str) -> String {
     out + rest
 }
 pub fn check(p: &Program) -> Vec<Diag> {
-    let mut d = Checker { out: vec![], tools: &p.tools };
+    let mut d = Checker { out: vec![], tools: &p.tools, aims: &p.aims, param: String::new(), ctx: String::new() };
     let text = unquoted(&crate::syntax::show(&Program { tools: vec![], ..p.clone() }));
     for (i, t) in p.tools.iter().enumerate() {
         let l = t.line;
@@ -254,8 +267,38 @@ pub fn check(p: &Program) -> Vec<Diag> {
         if t.twin.is_none() && !text.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == t.name) { d.add("W-UNUSED", false, l, format!("nothing can use `{}`: no waypoint lists it and nothing calls it", t.name), "add it to a waypoint with `using`, or drop it") }
         for (n, _) in &t.params { if !uses.contains(&n) { d.add("W-UNUSED", false, l, format!("`{}` ignores `{n}`", t.name), "use it or drop it") } }
         if let Body::Replace(f, ..) | Body::Write(f, _) = &t.body { if !t.changes.contains(f) { d.add("E-TOOL", true, l, format!("`{}` writes {f:?} without saying so", t.name), &format!("add `changes {f:?}`")) } }
-    }    for a in &p.agents {
+    }
+    // Goal blocks: people's part. Each is checked on its own, before any agent sets out for it.
+    let mut reached = vec![]; for a in &p.agents { reaches(&a.body, &mut reached) }
+    for (i, a) in p.aims.iter().enumerate() {
+        let l = a.line;
+        if p.aims[..i].iter().any(|b| b.name == a.name) || p.agents.iter().any(|g| g.name == a.name) || p.tools.iter().any(|t| t.name == a.name) || BUILTIN.contains(&a.name.as_str()) { d.add("E-NAME", true, l, format!("the name `{}` is taken", a.name), "pick another name") }
+        let Some(c) = p.contexts.iter().find(|c| c.name == a.ctx) else { d.add("E-NAME", true, l, format!("no context `{}`", a.ctx), "declare it with `context`"); continue };
+        if a.steps == 0 { d.add("E-REACH", true, l, format!("the goal `{}` has no limit on steps", a.name), "add `within N steps`: running out is an outcome, so there must be a limit") }
+        if a.accept.is_empty() { d.add("E-REACH", true, l, format!("the goal `{}` accepts nothing, so any result would do", a.name), "add `accept CHECK, CHECK`") }
+        let mut s = Scope { ty: HashMap::new(), secret: HashSet::new(), tools: p.tools.iter().map(|t| t.name.clone()).collect(), looks: p.tools.iter().filter(|t| t.looks()).map(|t| (t.name.clone(), t.params.iter().map(|x| x.1.clone()).collect())).collect() };
+        for f in &c.fields { let n = format!("{}.{}", a.param, f.name); if f.label == Label::Secret { s.secret.insert(n.clone()); } s.ty.insert(n, f.ty.clone()); }
+        // A goal that rests on others may speak of what they gave.
+        let mut todo = a.needs.clone(); let mut seen = HashSet::new();
+        while let Some(n) = todo.pop() { if seen.insert(n.clone()) && n != a.name { if let Some(b) = p.aims.iter().find(|b| b.name == n) { for (g, t) in &b.gives { s.ty.insert(g.clone(), t.clone()); } todo.extend(b.needs.clone()) } } }
+        let earlier: HashSet<String> = s.ty.keys().filter(|k| !k.contains('.')).cloned().collect();
+        for (j, (g, t)) in a.gives.iter().enumerate() {
+            if a.gives[..j].iter().any(|x| x.0 == *g) || (s.ty.contains_key(g) && !earlier.contains(g)) || earlier.contains(g) { d.add("E-NAME", true, l, format!("`{g}` is already declared"), "pick another name") }
+            s.ty.insert(g.clone(), t.clone());
+            if !a.accept.iter().any(|c| all(&c.expr).contains(g)) { d.add("E-REACH", true, l, format!("no check the goal `{}` accepts mentions `{g}`, so any answer at all would be accepted", a.name), "accept a check on it") }
+        }
+        for k in &a.accept {
+            match s.infer(&k.expr, None) { Err((code, m)) => d.add(code, true, l, m, ""), Ok(Ty::Bool) => {}, Ok(t) => d.add("E-TYPE", true, l, format!("check `{}` is {t}, not Bool", k.src), "") }
+            if all(&k.expr).is_empty() { d.add("W-VACUOUS", false, l, format!("check `{}` watches nothing that can change", k.src), "check a value") }
+        }
+        for n in &a.needs { if !p.aims.iter().any(|b| b.name == *n) { d.add("E-NAME", true, l, format!("`{}` needs `{n}`, which is not a goal", a.name), "") } }
+        let mut todo = a.needs.clone(); let mut seen = HashSet::new();
+        while let Some(n) = todo.pop() { if n == a.name { d.add("E-REACH", true, l, format!("`{}` needs itself", a.name), "break the circle"); break } if seen.insert(n.clone()) { if let Some(b) = p.aims.iter().find(|b| b.name == n) { todo.extend(b.needs.clone()) } } }
+        if !reached.contains(&a.name) && !p.tests.iter().any(|t| t.goal && t.agent == a.name) { d.add("W-UNUSED", false, l, format!("nothing reaches the goal `{}`, and no test is for it", a.name), "`reach` it from an agent") }
+    }
+    for a in &p.agents {
         let Some(c) = p.contexts.iter().find(|c| c.name == a.ctx) else { d.add("E-NAME", true, 0, format!("no context `{}`", a.ctx), "declare it with `context`"); continue };
+        (d.param, d.ctx) = (a.param.clone(), a.ctx.clone());
         let mut s = Scope { ty: HashMap::new(), secret: HashSet::new(), tools: p.tools.iter().map(|t| t.name.clone()).collect(), looks: HashMap::new() };
         for f in &c.fields {
             // A tool in a field is a sensor: it may look, but not touch.
@@ -280,7 +323,16 @@ pub fn check(p: &Program) -> Vec<Diag> {
         }
         d.block(&a.body, &mut s, At::default());
     }
-    for t in &p.tests { if !p.agents.iter().any(|a| a.name == t.agent) { d.add("E-NAME", true, t.line, format!("no agent `{}`", t.agent), "") } if t.expects.is_empty() { d.add("W-UNCHECKED", false, t.line, format!("test {:?} expects nothing", t.name), "add `expect`") } }
+    for t in &p.tests {
+        if t.goal {
+            match p.aims.iter().find(|a| a.name == t.agent) {
+                None => d.add("E-NAME", true, t.line, format!("no goal `{}`", t.agent), ""),
+                Some(a) => for (g, _) in &t.given { if !a.gives.iter().any(|x| x.0 == *g) { d.add("E-NAME", true, t.line, format!("the goal `{}` gives no `{g}`", a.name), "") } },
+            }
+            if !t.mocks.is_empty() || !t.after.is_empty() || !t.approved.is_empty() { d.add("E-TEST", true, t.line, format!("test {:?} is of a goal alone: it has no model, no later changes and nothing to approve", t.name), "test an agent for that") }
+        } else if !p.agents.iter().any(|a| a.name == t.agent) { d.add("E-NAME", true, t.line, format!("no agent `{}`", t.agent), "") }
+        if t.expects.is_empty() { d.add("W-UNCHECKED", false, t.line, format!("test {:?} expects nothing", t.name), "add `expect`") }
+    }
     d.out.sort_by_key(|x| (x.line, !x.error));
     d.out
 }

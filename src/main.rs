@@ -2,7 +2,7 @@ mod check; mod compare; mod evolve; mod grow; mod model; mod reach; mod rules; m
 use model::Model; use run::*; use serde_json::{json, Value}; use std::{collections::BTreeMap, path::{Path, PathBuf}, process::exit}; use syntax::*;
 
 const HELP: &str = "tacit check FILE            compile-time checks
-tacit test FILE             run every test with scripted models
+tacit test FILE             run every test with scripted models, and every test of a goal alone with none
 tacit audit FILE            delete each commit check in turn; does any test notice?
 tacit run FILE --model URL  run for real  [--policy cards|eager|none] [--data DIR] [--plan F] [--out LOG] [--seed N] [--json]
                             [--work DIR] keep the changed files  [--approve TOOL,..] let these tools act
@@ -10,6 +10,7 @@ tacit run FILE --model URL  run for real  [--policy cards|eager|none] [--data DI
 tacit plan FILE --model URL  let a model lay the waypoints to the goal, and print the program  [--out LOG]
 tacit fork LOG TURN [CHOICE] --model URL --out LOG2   go back to a turn, choose differently, and carry on from there
                             CHOICE is an answer, or {\"tool\": ..., \"args\": {...}}; without one the model chooses again  [--seed N] [--temp T]
+tacit status LOG            what became of each goal: reached, not done, refused or undone, each result, and what was spent
 tacit why LOG [WAYPOINT]    how the run got there, worked out from the recording with no model  [--json]
 tacit grown FILE LOG        the program as a run left it, with the waypoints it gave itself
 tacit id FILE               what exactly this language is: one fingerprint for the whole, and one for each part
@@ -70,8 +71,47 @@ fn route(log: &[Value]) -> Option<String> {
     if steps > 0 && any { out.push(format!("({steps}) …")) }
     any.then(|| out.join(" "))
 }
+/// A goal alone: a state of the world and some results go in, and reached, open or refused comes out. No agent and no model.
+/// A check is applied once every result it mentions is given, as it would be on the way. Returns failures, and the goal's state.
+fn goal_test(p: &Program, t: &Test, dir: &Path, policy: Policy) -> (Vec<String>, String) {
+    let Some(a) = p.aims.iter().find(|a| a.name == t.agent) else { return (vec![format!("no goal {}", t.agent)], String::new()) };
+    let ag = Agent { name: format!("goal {}", a.name), param: a.param.clone(), ctx: a.ctx.clone(), body: vec![] };
+    let w = match if p.tools.is_empty() { Ok(world::World::plain(dir.into())) } else { world::World::open(dir, None, vec![], true) } { Ok(w) => w, Err(e) => return (vec![e], String::new()) };
+    let mut r = match Rt::new(p, &ag, Model::Script(Default::default()), policy, Value::Null, w, &t.with, vec![]) { Ok(r) => r, Err(e) => return (vec![e], String::new()) };
+    let mut known = vec![];
+    for (n, e) in &t.given {
+        let val = match r.eval(e) { Ok(v) => v.0, Err(e) => return (vec![e], String::new()) };
+        let ty = a.gives.iter().find(|g| g.0 == *n).map_or(Ty::Text, |g| g.1.clone());
+        r.declare(Cell { name: n.clone(), val, ty, label: Label::Public, version: 1, deps: Default::default(), origin: "given".into(), cause: Default::default() });
+        known.push(n.clone());
+    }
+    let (mut refused, mut failed, mut open) = (vec![], false, a.gives.iter().any(|g| !known.contains(&g.0)));
+    for c in &a.accept {
+        let on = results_in(a, c);
+        if !on.iter().all(|n| known.contains(n)) { open = true; continue }
+        match r.eval(&c.expr) { Ok((Val::B(true), _)) => {} Ok(_) => { failed = true; refused.extend(lands_on(&[], &on)) } Err(e) => return (vec![e], String::new()) }
+    }
+    let state = if failed { "refused" } else if open { "open" } else { "reached" };
+    let mut f = vec![];
+    // `reached`, `open` and `refused` say what became of the goal; `refused(NAME)`, which result was refused. They may sit inside any expectation.
+    fn verdicts(e: &Expr, state: &str, refused: &[String]) -> Expr {
+        match e {
+            Expr::Ref(w) if ["reached", "open", "refused"].contains(&w.as_str()) => Expr::Bool(state == w),
+            Expr::Call(w, v) if w == "refused" => Expr::Bool(matches!(v.as_slice(), [Expr::Ref(n)] if refused.contains(n))),
+            Expr::Bin(o, a, b) => Expr::Bin(o.clone(), Box::new(verdicts(a, state, refused)), Box::new(verdicts(b, state, refused))),
+            Expr::Call(w, v) => Expr::Call(w.clone(), v.iter().map(|x| verdicts(x, state, refused)).collect()),
+            x => x.clone(),
+        }
+    }
+    for x in &t.expects {
+        let ok = match r.eval(&verdicts(&x.expr, state, &refused)) { Ok((Val::B(b), _)) => b, Ok(_) => false, Err(e) => { f.push(e); continue } };
+        if !ok { f.push(format!("expected {}, and the goal is {state}{}", x.src, if refused.is_empty() { String::new() } else { format!(", refusing {}", refused.join(", ")) })) }
+    }
+    (f, state.into())
+}
 /// Run one test; returns failures.
 fn test<'a>(p: &'a Program, t: &'a Test, dir: &Path, policy: Policy) -> (Vec<String>, Option<Rt<'a>>) {
+    if t.goal { return (goal_test(p, t, dir, policy).0, None) }
     let Some(a) = p.agents.iter().find(|a| a.name == t.agent) else { return (vec![format!("no agent {}", t.agent)], None) };
     let w = match if p.tools.is_empty() { Ok(world::World::plain(dir.into())) } else { world::World::open(dir, None, vec![], true) } { Ok(w) => w, Err(e) => return (vec![e], None) };
     let mut r = match Rt::new(p, a, Model::Script(t.mocks.clone().into()), policy, Value::Null, w, &t.with, t.after.clone()) { Ok(r) => r, Err(e) => return (vec![e], None) };
@@ -112,7 +152,7 @@ fn main() {
             let mut bad = 0;
             for t in &p.tests {
                 let (fail, r) = test(&p, t, &dir(f), pol);
-                println!("{} {}", if fail.is_empty() { "PASS" } else { "FAIL" }, t.name);
+                println!("{} {}{}", if fail.is_empty() { "PASS" } else { "FAIL" }, t.name, if t.goal { format!(" (the goal {} alone, no model: {})", t.agent, goal_test(&p, t, &dir(f), pol).1) } else { String::new() });
                 for x in &fail { println!("  !! {x}") }
                 if let Some(r) = r { r.outcomes.iter().for_each(show) }
                 bad += !fail.is_empty() as i32;
@@ -223,6 +263,41 @@ fn main() {
             if let Err(e) = res { eprintln!("stopped: {e}"); exit(1) }
         }
         // Every event must come out the same, including a run that stopped part-way.
+        "status" => {
+            let log = read_log(f).unwrap_or_else(|e| die(&e));
+            let Some(h) = log.first().filter(|h| h["event"] == "run") else { die(&format!("{f}: not a recording")) };
+            let file = h["program"].as_str().unwrap_or("");
+            let p = std::fs::read_to_string(file).ok().and_then(|s| parse(&s).ok()).unwrap_or_default();
+            let ended = log.iter().any(|e| e["event"] == "end");
+            let (mut steps, mut tokens, mut ms, mut at) = (0u64, 0u64, 0u64, BTreeMap::new());
+            let mut ends = BTreeMap::new();
+            for e in &log { match e["event"].as_str().unwrap_or("") {
+                "turn" => { steps += 1; tokens += e["prompt"].as_u64().unwrap_or(0) + e["output"].as_u64().unwrap_or(0); ms += e["ms"].as_u64().unwrap_or(0) }
+                "act" => ms += e["ms"].as_u64().unwrap_or(0),
+                "commit" if e["ok"] == true => { at.insert(e["name"].as_str().unwrap_or("").to_string(), (e["value"].clone(), steps)); }
+                "commit" => { at.remove(e["name"].as_str().unwrap_or("")); }
+                "goal" => { ends.insert(e["name"].as_str().unwrap_or("").to_string(), e.clone()); }
+                _ => {}
+            } }
+            let time = |ms: u64| format!("{}m{:02}s", ms / 60_000, ms / 1000 % 60);
+            let mut set_out: Vec<&Aim> = p.aims.iter().filter(|a| ends.contains_key(&a.name) || log.iter().any(|e| e["event"] == "turn" && e["ask"] == a.name.as_str())).collect();
+            if set_out.is_empty() && ends.is_empty() { println!("{f}: no goal block was set out for in this run ({steps} steps)"); }
+            set_out.dedup_by_key(|a| a.name.clone());
+            for (name, e) in &ends { if !p.aims.iter().any(|a| a.name == *name) { println!("goal {name}   {}   {}", e["state"].as_str().unwrap_or("?").to_uppercase(), e["why"].as_str().unwrap_or("")) } }
+            for a in set_out {
+                let e = ends.get(&a.name);
+                let state = e.map_or("NOT DONE".to_string(), |e| e["state"].as_str().unwrap_or("?").to_uppercase());
+                let (s, k, m) = e.map_or((steps, tokens, ms), |e| (e["steps"].as_u64().unwrap_or(0), e["tokens"].as_u64().unwrap_or(0), e["ms"].as_u64().unwrap_or(0)));
+                let got = a.gives.iter().filter(|g| at.contains_key(&g.0)).count();
+                let mut lim = vec![format!("{s} of {} steps", a.steps)];
+                lim.push(a.ms.map_or(time(m), |n| format!("{} of {}", time(m), time(n))));
+                lim.push(a.tokens.map_or(format!("{k} tokens"), |n| format!("{k} of {n} tokens")));
+                println!("goal {}   {state}{}   {}", a.name, if a.gives.is_empty() { String::new() } else { format!("   {got} of {} results", a.gives.len()) }, lim.join(" · "));
+                for (g, _) in &a.gives { match at.get(g) { Some((v, n)) => println!("  {g:12} {v}   accepted at step {n}"), None => println!("  {g:12} (open)") } }
+                if let Some(w) = e.and_then(|e| e["why"].as_str()).filter(|w| !w.is_empty()) { println!("  {w}") }
+                if e.is_none() && !ended { println!("  stopped at step {steps}: the run was cut short. Carry on with: tacit run {file} --resume {f}") }
+            }
+        }
         "replay" => {
             let mut bad = 0;
             let (logs, file): (Vec<&String>, _) = if pos.len() == 3 && pos[2].ends_with(".tac") { (vec![f], Some(pos[2].clone())) } else { (pos[1..].iter().collect(), None) };

@@ -1,0 +1,43 @@
+{"event":"run","program":"bets/29-kill-anywhere/mend.tac","policy":"cards","data":"examples/repair","plan":null,"approved":[],"by":{"model":"stand-in","seed":1,"temp":0.0,"program":"94ff90212dc06d11"},"kernel":15}
+{"event":"file","key":"calc.py","text":"def total(prices):\n    s = 0\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / (len(prices) - 1)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n"}
+{"event":"value","name":"r.source","version":1,"from":[],"value":"def total(prices):\n    s = 0\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / (len(prices) - 1)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n","seen":{}}
+{"event":"act","key":["check",{},"3b9c56c72cba0ad4"],"ok":true,"output":"FAILED test_average: got 6.0, wanted 4\n1 failed","wrote":{},"first":{},"barred":false,"ms":18}
+{"event":"value","name":"r.report","version":1,"from":[],"value":"FAILED test_average: got 6.0, wanted 4\n1 failed","seen":{}}
+{"event":"turn","ask":"mended","request":"ec5ca28d01cd5cac","tool":"arrive_failing","args":{"value":"test_average"},"prompt":286,"cached":0,"output":6,"ms":57}
+{"event":"value","name":"failing","version":1,"from":["r.report@1"],"value":"test_average","seen":{"r.report@1":"shown"}}
+{"event":"commit","name":"failing","ok":true,"attempt":1,"value":"test_average","failed":[],"rests_on_refused":null,"stale":[]}
+{"event":"arrive","name":"failing","by":"claimed"}
+{"event":"turn","ask":"mended","request":"ecea915a633aa3d9","tool":"arrive_fault","args":{"value":"average"},"prompt":297,"cached":0,"output":5,"ms":55}
+{"event":"value","name":"fault","version":1,"from":["failing@1","r.report@1"],"value":"average","seen":{"failing@1":"quoted","r.report@1":"shown"}}
+{"event":"commit","name":"fault","ok":true,"attempt":1,"value":"average","failed":[],"rests_on_refused":null,"stale":[]}
+{"event":"arrive","name":"fault","by":"claimed"}
+{"event":"turn","ask":"mended","request":"c59180dc5528f769","tool":"fix","args":{"old":"s = 0","new":"s = 5"},"prompt":284,"cached":0,"output":8,"ms":58}
+{"event":"act","key":["fix",{"new":"s = 5","old":"s = 0"},"03cbd206bd97fc0b"],"ok":true,"output":"calc.py changed","wrote":{"calc.py":"def total(prices):\n    s = 5\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / (len(prices) - 1)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n"},"first":{"calc.py":"def total(prices):\n    s = 0\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / (len(prices) - 1)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n"},"barred":false}
+{"event":"value","name":"fix#1","version":1,"from":[],"value":"calc.py changed","seen":{},"cause":{"failing@1":"reached before acting","fault@1":"reached before acting","r.report@1":"shown"}}
+{"event":"file","key":"calc.py","text":"def total(prices):\n    s = 5\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / (len(prices) - 1)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n"}
+{"event":"value","name":"r.source","version":2,"from":[],"value":"def total(prices):\n    s = 5\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / (len(prices) - 1)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n","seen":{},"cause":{"failing@1":"reached before acting","fault@1":"reached before acting","r.report@1":"shown"}}
+{"event":"act","key":["check",{},"3b9c56c72cba0ad4"],"ok":true,"output":"FAILED test_total: got 11, wanted 6\nFAILED test_average: got 8.5, wanted 4\n2 failed","wrote":{},"first":{},"barred":false,"ms":23}
+{"event":"value","name":"r.report","version":2,"from":[],"value":"FAILED test_total: got 11, wanted 6\nFAILED test_average: got 8.5, wanted 4\n2 failed","seen":{},"cause":{"failing@1":"reached before acting","fault@1":"reached before acting"}}
+{"event":"turn","ask":"mended","request":"3ac41b75d3a39655","tool":"open","args":{"name":"r.source"},"prompt":434,"cached":0,"output":5,"ms":56}
+{"event":"read","ask":"mended","name":"r.source","version":2,"tool":"open","key":"1","hoisted":false}
+{"event":"turn","ask":"mended","request":"bdba7c201f649f45","tool":"open","args":{"name":"r.report"},"prompt":566,"cached":0,"output":5,"ms":58}
+{"event":"read","ask":"mended","name":"r.report","version":2,"tool":"open","key":"1","hoisted":false}
+{"event":"turn","ask":"mended","request":"8b49937f00a696b2","tool":"search","args":{"name":"r.source","pattern":"def"},"prompt":651,"cached":0,"output":9,"ms":56}
+{"event":"read","ask":"mended","name":"r.source","version":2,"tool":"search","key":"def","hoisted":false}
+{"event":"turn","ask":"mended","request":"8786e8b679bf25fa","tool":"search","args":{"name":"r.report","pattern":"FAILED"},"prompt":735,"cached":0,"output":10,"ms":58}
+{"event":"read","ask":"mended","name":"r.report","version":2,"tool":"search","key":"failed","hoisted":false}
+{"event":"turn","ask":"mended","request":"94e7c39bbf27fd67","tool":"open","args":{"name":"r.source"},"prompt":823,"cached":0,"output":5,"ms":56}
+{"event":"turn","ask":"mended","request":"80565fc6d08c0138","tool":"open","args":{"name":"r.report"},"prompt":901,"cached":0,"output":5,"ms":57}
+{"event":"turn","ask":"mended","request":"63ca5036ec40a8df","tool":"search","args":{"name":"r.source","pattern":"return"},"prompt":979,"cached":0,"output":10,"ms":56}
+{"event":"read","ask":"mended","name":"r.source","version":2,"tool":"search","key":"return","hoisted":false}
+{"event":"turn","ask":"mended","request":"0dcfa9c8b0aa21a6","tool":"search","args":{"name":"r.source","pattern":"s"},"prompt":1071,"cached":0,"output":9,"ms":56}
+{"event":"read","ask":"mended","name":"r.source","version":2,"tool":"search","key":"s","hoisted":false}
+{"event":"turn","ask":"mended","request":"713f3c554cc1d895","tool":"search","args":{"name":"r.report","pattern":"test"},"prompt":1186,"cached":0,"output":9,"ms":56}
+{"event":"read","ask":"mended","name":"r.report","version":2,"tool":"search","key":"test","hoisted":false}
+{"event":"value","name":"mended","version":1,"from":[],"value":"","seen":{}}
+{"event":"file","key":"calc.py","text":"def total(prices):\n    s = 0\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / (len(prices) - 1)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n"}
+{"event":"value","name":"r.source","version":3,"from":[],"value":"def total(prices):\n    s = 0\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / (len(prices) - 1)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n","seen":{}}
+{"event":"act","key":["check",{},"3b9c56c72cba0ad4"],"ok":true,"output":"FAILED test_average: got 6.0, wanted 4\n1 failed","wrote":{},"first":{},"barred":false,"ms":19}
+{"event":"value","name":"r.report","version":3,"from":[],"value":"FAILED test_average: got 6.0, wanted 4\n1 failed","seen":{}}
+{"event":"goal","name":"mended","state":"undone","why":"ran out of steps","steps":12,"tokens":8299,"ms":721}
+{"event":"end","error":null}

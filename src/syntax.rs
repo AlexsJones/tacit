@@ -44,7 +44,8 @@ pub enum Kind {
     /// Free movement: inference picks the way, the program decides arrival.
     /// `grafts` is how many waypoints the program may add to itself while it runs.
     /// `coins` is how many words it may add to the language while it runs.
-    Reach { goal: String, within: u32, grafts: u32, coins: u32, points: Vec<Point> },
+    /// `using` names the tools of the last leg, when `goal` is a goal block. Its limits then come from the goal, and `within` is 0.
+    Reach { goal: String, within: u32, grafts: u32, coins: u32, using: Vec<String>, points: Vec<Point> },
 }
 /// Somewhere a run can verifiably get to. With a type it holds an answer; without one it is a state of the world.
 #[derive(Clone, Debug)]
@@ -61,7 +62,7 @@ impl Tool {
     pub fn looks(&self) -> bool { self.changes.is_empty() && !self.approval && matches!(self.body, Body::Run(_) | Body::Python(_)) && !BUILTIN.contains(&self.name.as_str()) }
 }
 /// Names with a fixed meaning. No tool can take one over.
-pub const BUILTIN: [&str; 22] = ["word", "coin", "lay", "start", "answer", "none", "file", "grep", "first", "last", "words", "rows", "contains", "mentions", "like", "lines", "printed", "asked", "committed", "attempts", "settled", "commits"];
+pub const BUILTIN: [&str; 23] = ["word", "coin", "lay", "start", "answer", "none", "file", "grep", "first", "last", "words", "rows", "contains", "mentions", "like", "lines", "printed", "asked", "committed", "attempts", "settled", "commits", "state"];
 #[derive(Clone, Debug)]
 pub struct Stmt { pub line: usize, pub kind: Kind }
 #[derive(Clone, Debug)]
@@ -70,12 +71,19 @@ pub struct Agent { pub name: String, pub param: String, pub ctx: String, pub bod
 pub struct Test {
     pub name: String, pub agent: String, pub with: Vec<(String, Expr)>, pub mocks: Vec<String>,
     pub after: Vec<(usize, String, Expr)>, pub approved: Vec<String>, pub expects: Vec<Check>, pub line: usize,
+    /** a test of a goal alone: no agent, no model, only results `given` */ pub goal: bool, pub given: Vec<(String, Expr)>,
 }
 /// Owned by people. Lives in its own file; programs cannot name `want.*`, and no mutation can touch it.
 #[derive(Clone, Debug)]
 pub struct Goal { pub agent: String, pub accept: Vec<Check> }
+/// What people want from a run: the outcome in words, what it gives back, the checks they accept, and what it may spend.
+/// Written by people. A run may make its way stricter, never this.
+#[derive(Clone, Debug)]
+pub struct Aim { pub name: String, pub param: String, pub ctx: String, pub says: Vec<Part>, pub gives: Vec<(String, Ty)>, pub accept: Vec<Check>,
+    pub steps: u32, /** model and tool time, as the recording has it */ pub ms: Option<u64>, /** prompt and output, as the model server counts them */ pub tokens: Option<u64>,
+    /** goals that must be reached first, in the same run */ pub needs: Vec<String>, /** put the files back if it is not reached */ pub undo: bool, pub line: usize }
 #[derive(Clone, Debug, Default)]
-pub struct Program { pub tools: Vec<Tool>, pub contexts: Vec<Context>, pub agents: Vec<Agent>, pub tests: Vec<Test>, pub goals: Vec<Goal> }
+pub struct Program { pub tools: Vec<Tool>, pub contexts: Vec<Context>, pub agents: Vec<Agent>, pub tests: Vec<Test>, pub goals: Vec<Goal>, pub aims: Vec<Aim> }
 
 #[derive(Clone, Debug, PartialEq)]
 enum T { Id(String), Str(String), Int(i64), Sym(String), Eof }
@@ -248,10 +256,13 @@ impl P<'_> {
         } else if self.eat("yield") { Kind::Yield(self.expr()?) }
         else if self.eat("stop") { Kind::Stop }
         else if self.eat("reach") {
-            let goal = self.id()?; self.want("within")?; let within = self.int()? as u32; let grafts = if self.eat("grafts") { self.int()? as u32 } else { 0 }; let coins = if self.eat("coins") { self.int()? as u32 } else { 0 }; self.want("{")?;
+            // `within` may be left out only when the goal is a goal block, which holds the limits.
+            let goal = self.id()?; let within = if self.eat("within") { self.int()? as u32 } else { 0 }; let grafts = if self.eat("grafts") { self.int()? as u32 } else { 0 }; let coins = if self.eat("coins") { self.int()? as u32 } else { 0 };
+            let using = if self.eat("using") { self.names()? } else { vec![] };
+            self.want("{")?;
             let mut points = vec![];
             while !self.eat("}") { points.push(self.point()?) }
-            Kind::Reach { goal, within, grafts, coins, points }
+            Kind::Reach { goal, within, grafts, coins, using, points }
         }
         else { let cell = self.id()?; self.want("=")?; Kind::Set { cell, expr: self.expr()? } };
         Ok(Stmt { line, kind })
@@ -304,6 +315,78 @@ impl P<'_> {
         let twin = if let (true, Body::Python(c)) = (alone, &body) { Some(c.clone()) } else if matches!(body, Body::Python(_)) && self.eat("agrees") { self.want("python")?; Some(self.str()?) } else { None };
         Ok(Tool { name, params, says, changes, approval, body, twin, alone, gives, always, line })
     }
+    /// `goal NAME(c: Context) "the outcome" { gives ... accept ... within ... needs ... if not reached undo }`
+    fn aim(&mut self, line: usize) -> R<Aim> {
+        let name = self.id()?; self.want("(")?; let param = self.id()?; self.want(":")?; let ctx = self.id()?; self.want(")")?;
+        let says = parts(&self.str()?); self.want("{")?;
+        let mut a = Aim { name, param, ctx, says, gives: vec![], accept: vec![], steps: 0, ms: None, tokens: None, needs: vec![], undo: false, line };
+        while !self.eat("}") {
+            let l = self.line();
+            if self.eat("gives") { loop { let n = self.id()?; self.want(":")?; a.gives.push((n, self.ty()?)); if !self.eat(",") { break } } }
+            else if self.eat("accept") { a.accept.push(self.check()?); while self.eat(",") { a.accept.push(self.check()?) } }
+            else if self.eat("within") { loop {
+                let n = self.int()? as u64;
+                match self.id()?.as_str() { "steps" | "step" => a.steps = n as u32, "minutes" | "minute" => a.ms = Some(n * 60_000), "seconds" | "second" => a.ms = Some(n * 1000), "tokens" => a.tokens = Some(n),
+                    x => return Err(format!("line {l}: a goal's limits are in steps, minutes, seconds or tokens, not `{x}`")) }
+                if !self.eat(",") { break }
+            } }
+            else if self.eat("needs") { a.needs.extend(self.names()?) }
+            else if self.eat("if") { self.want("not")?; self.want("reached")?; self.want("undo")?; a.undo = true }
+            else { return Err(format!("line {l}: in a goal, expected `gives`, `accept`, `within`, `needs` or `if not reached undo`, found {}", seen(self.peek()))) }
+        }
+        Ok(a)
+    }
+}
+/// A name in an expression, or in a value put into text, replaced by another. The goal's own name for the context becomes the agent's.
+fn rename(e: &Expr, from: &str, to: &str) -> Expr {
+    let r = |n: &str| if from == to { n.to_string() } else if n == from { to.to_string() } else if let Some(rest) = n.strip_prefix(&format!("{from}.")) { format!("{to}.{rest}") } else { n.to_string() };
+    let ps = |p: &[Part]| p.iter().map(|x| match x { Part::Ref(n) => Part::Ref(r(n)), l => l.clone() }).collect::<Vec<_>>();
+    match e {
+        Expr::Ref(n) => Expr::Ref(r(n)), Expr::Str(p) => Expr::Str(ps(p)), Expr::Ask(p) => Expr::Ask(ps(p)),
+        Expr::Call(f, a) => Expr::Call(f.clone(), a.iter().map(|x| rename(x, from, to)).collect()),
+        Expr::Bin(o, a, b) => Expr::Bin(o.clone(), Box::new(rename(a, from, to)), Box::new(rename(b, from, to))),
+        x => x.clone(),
+    }
+}
+/// The goal's checks, in the agent's names.
+pub fn accepted(a: &Aim, param: &str) -> Vec<Check> { a.accept.iter().map(|c| Check { expr: rename(&c.expr, &a.param, param), src: c.src.clone() }).collect() }
+/// Every name a check mentions.
+fn mentioned(e: &Expr) -> Vec<String> {
+    let mut out = vec![];
+    fn go(e: &Expr, out: &mut Vec<String>) { match e { Expr::Ref(r) => out.push(r.clone()), Expr::Str(p) | Expr::Ask(p) => for x in p { if let Part::Ref(r) = x { out.push(r.clone()) } }, Expr::Call(_, a) => a.iter().for_each(|x| go(x, out)), Expr::Bin(_, a, b) => { go(a, out); go(b, out) } _ => {} } }
+    go(e, &mut out); out
+}
+/// The results of a goal that a check mentions.
+pub fn results_in(a: &Aim, c: &Check) -> Vec<String> { let m = mentioned(&c.expr); a.gives.iter().map(|g| g.0.clone()).filter(|g| m.contains(g)).collect() }
+/// Which result a check is applied to: the last of those it mentions to become known. On the way, that is the one that comes
+/// after the others; with no way written, the last in the order the goal gives them. A failing check refuses that result.
+pub fn lands_on(points: &[Point], on: &[String]) -> Option<String> {
+    on.iter().find(|n| on.iter().all(|m| m == *n || crate::check::before(points, n).contains(m))).or(on.last()).cloned()
+}
+/// The way to a goal, as waypoints. Each result the goal gives is a waypoint the agent wrote, typed by the goal. Each check the goal
+/// accepts is applied as soon as every result it mentions is known, on the waypoint of the last of them. The goal itself is the final
+/// waypoint: it comes after every other, may use the tools named on `reach`, and holds when everything people accept holds.
+pub fn route(a: &Aim, param: &str, using: &[String], own: &[Point]) -> Result<Vec<Point>, String> {
+    let mut points = own.to_vec();
+    if points.iter().any(|p| p.name == a.name) { return Err(format!("`{}` is the goal; a waypoint cannot take its name", a.name)) }
+    for (g, ty) in &a.gives {
+        let Some(p) = points.iter_mut().find(|p| p.name == *g) else { return Err(format!("the goal `{}` gives `{g}`, and no waypoint here asks for it", a.name)) };
+        if let Some(t) = &p.ty { if t != ty { return Err(format!("the goal says `{g}` is {ty}, and the waypoint says {t}")) } }
+        p.ty = Some(ty.clone());
+    }
+    let accept = accepted(a, param);
+    for c in &accept {
+        let on = results_in(a, c);
+        let Some(last) = lands_on(&points, &on) else { continue };
+        let p = points.iter_mut().find(|p| p.name == last).unwrap();
+        // The check needs the others to be known first.
+        for m in on.iter().filter(|m| **m != last) { if !p.after.contains(m) { p.after.push(m.clone()) } }
+        p.checks.push(c.clone());
+    }
+    let says = a.says.iter().map(|x| match x { Part::Ref(n) => match rename(&Expr::Ref(n.clone()), &a.param, param) { Expr::Ref(m) => Part::Ref(m), _ => unreachable!() }, l => l.clone() }).collect();
+    let after = points.iter().map(|p| p.name.clone()).collect();
+    points.push(Point { name: a.name.clone(), ty: None, says, after, using: using.to_vec(), checks: accept, within: None, by: None, line: a.line });
+    Ok(points)
 }
 /// Add a waypoint that has to be reached before another. Nothing already there is removed or weakened.
 pub fn lay(points: &mut Vec<Point>, before: &str, mut p: Point) -> Result<(), String> {
@@ -343,10 +426,11 @@ pub fn parse(s: &str) -> Result<Program, String> {
             let body = p.block()?;
             g.agents.push(Agent { name, param, ctx, body });
         } else if p.eat("test") {
-            let name = p.str()?; p.want("for")?; let agent = p.id()?; p.want("{")?;
-            let mut t = Test { name, agent, with: vec![], mocks: vec![], after: vec![], approved: vec![], expects: vec![], line };
+            let name = p.str()?; p.want("for")?; let goal = p.eat("goal"); let agent = p.id()?; p.want("{")?;
+            let mut t = Test { name, agent, with: vec![], mocks: vec![], after: vec![], approved: vec![], expects: vec![], line, goal, given: vec![] };
             while !p.eat("}") {
                 if p.eat("with") { let c = p.id()?; p.want("=")?; t.with.push((c, p.expr()?)) }
+                else if goal && p.eat("given") { loop { let c = p.id()?; p.want("=")?; t.given.push((c, p.expr()?)); if !p.eat(",") { break } } }
                 else if p.eat("model") { t.mocks.push(p.str()?); while p.eat(",") { t.mocks.push(p.str()?) } }
                 else if p.eat("approve") { t.approved.extend(p.names()?) }
                 else if p.eat("after") { p.want("ask")?; let n = p.int()?; let c = p.id()?; p.want("=")?; t.after.push((n, c, p.expr()?)) }
@@ -354,11 +438,13 @@ pub fn parse(s: &str) -> Result<Program, String> {
             }
             g.tests.push(t);
         } else if p.eat("goal") {
-            p.want("for")?; let agent = p.id()?; p.want("{")?;
+            // `goal for AGENT { accept ... }` is the older kind, kept in a file of its own for `evolve` and `judge`.
+            if !p.eat("for") { g.aims.push(p.aim(line)?); continue }
+            let agent = p.id()?; p.want("{")?;
             let mut accept = vec![];
             while !p.eat("}") { p.want("accept")?; accept.push(p.check()?) }
             g.goals.push(Goal { agent, accept });
-        } else { return Err(format!("line {line}: expected `context`, `tool`, `agent` or `test`, found {}", seen(p.peek()))) }
+        } else { return Err(format!("line {line}: expected `context`, `tool`, `goal`, `agent` or `test`, found {}", seen(p.peek()))) }
     }
     Ok(g)
 }
@@ -395,9 +481,24 @@ pub fn show_tool(t: &Tool) -> String {
         if t.changes.is_empty() { String::new() } else { format!(" changes {}", t.changes.iter().map(|c| lit(c)).collect::<Vec<_>>().join(", ")) }, if t.approval { " needs approval" } else { "" },
         match &t.body { Body::Run(p) => quote(p), Body::Python(c) => format!("python {}", lit(c)), Body::Replace(f, a, b) => format!("replace({}, {a}, {b})", lit(f)), Body::Write(f, a) => format!("write({}, {a})", lit(f)) }, if t.alone { " alone".into() } else { t.twin.as_ref().map_or(String::new(), |c| format!(" agrees python {}", lit(c))) })
 }
-/// Tools, contexts and agents only: tests and goals are not part of what evolves.
+/// A goal block, as people wrote it.
+pub fn show_aim(a: &Aim) -> String {
+    let mut o = format!("goal {}({}: {}) {} {{\n", a.name, a.param, a.ctx, quote(&a.says));
+    if !a.gives.is_empty() { o += &format!("    gives {}\n", a.gives.iter().map(|(n, t)| format!("{n}: {t}")).collect::<Vec<_>>().join(", ")) }
+    if !a.accept.is_empty() { o += &format!("    accept {}\n", a.accept.iter().map(|c| show_expr(&c.expr)).collect::<Vec<_>>().join(",\n           ")) }
+    let mut lim = vec![format!("{} steps", a.steps)];
+    if let Some(ms) = a.ms { lim.push(if ms % 60_000 == 0 { format!("{} minutes", ms / 60_000) } else { format!("{} seconds", ms / 1000) }) }
+    if let Some(t) = a.tokens { lim.push(format!("{t} tokens")) }
+    o += &format!("    within {}\n", lim.join(", "));
+    if !a.needs.is_empty() { o += &format!("    needs {}\n", a.needs.join(", ")) }
+    if a.undo { o += "    if not reached undo\n" }
+    o + "}\n"
+}
+/// Tools, contexts, goal blocks and agents. Tests, and the goals that live in their own file, are not part of what evolves.
+/// A goal block is printed so that the program still reads back, and no run can change it.
 pub fn show(p: &Program) -> String {
     let mut o: String = p.tools.iter().map(show_tool).collect();
+    for a in &p.aims { o += &show_aim(a) }
     for c in &p.contexts {
         o += &format!("context {} {{\n", c.name);
         for f in &c.fields { o += &format!("    {}{}: {} = {}\n", match f.label { Label::Public => "", Label::Local => "local ", Label::Secret => "secret " }, f.name, f.ty, show_expr(&f.init)) }
@@ -425,7 +526,7 @@ fn show_block(b: &[Stmt], depth: usize, o: &mut String) {
             }
             Kind::Yield(e) => *o += &format!("yield {}\n", show_expr(e)),
             Kind::Stop => *o += "stop\n",
-            Kind::Reach { goal, within, grafts, coins, points } => { *o += &format!("reach {goal} within {within}{}{} {{\n", if *grafts > 0 { format!(" grafts {grafts}") } else { String::new() }, if *coins > 0 { format!(" coins {coins}") } else { String::new() }); for p in points { *o += &format!("{pad}    {}\n", show_point(p)) } *o += &format!("{pad}}}\n") }
+            Kind::Reach { goal, within, grafts, coins, using, points } => { *o += &format!("reach {goal}{}{}{}{} {{\n", if *within > 0 { format!(" within {within}") } else { String::new() }, if *grafts > 0 { format!(" grafts {grafts}") } else { String::new() }, if *coins > 0 { format!(" coins {coins}") } else { String::new() }, if using.is_empty() { String::new() } else { format!(" using {}", using.join(", ")) }); for p in points { *o += &format!("{pad}    {}\n", show_point(p)) } *o += &format!("{pad}}}\n") }
         }
     }
 }

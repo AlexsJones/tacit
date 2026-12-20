@@ -1,0 +1,4 @@
+diagnosed one run  0.31 s, 5 model calls, 35 events | kills 35 of 35 the same (in tacit 0, in a tool 0, waiting for the model 35) | cuts 15 of 15 the same | model calls asked again, per kill trial: {0: 4, 1: 24, 2: 2}
+mend      one run  0.77 s, 12 model calls, 43 events | kills 35 of 35 the same (in tacit 0, in a tool 1, waiting for the model 34) | cuts 15 of 15 the same | model calls asked again, per kill trial: {0: 4, 1: 20, 2: 5}
+
+The same recording and the same files as a run nobody stopped: 100 of 100 moments.

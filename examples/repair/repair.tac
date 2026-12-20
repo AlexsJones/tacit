@@ -166,3 +166,54 @@ test "it cannot replace the goal, use a tool it was not given, or lay without en
     expect attempts(c) == 0
     expect committed(done)
 }
+
+// The same repair with its goal as a goal block. If the goal is not reached, the files are put back as they were.
+goal mended(r: Repair) "Every test in check.py passes" {
+    accept contains(r.report, "all passed")
+    within 12 steps, 10 minutes, 40000 tokens
+    if not reached undo
+}
+agent mend(r: Repair) {
+    reach mended using fix {
+        waypoint failing: Text "Which test fails?" requires mentions(grep(r.report, "FAILED"), failing), like(failing, "test_*")
+        waypoint fault: Text "Which function in calc.py makes {failing} fail?" after failing requires contains(r.source, "def {fault}(")
+    }
+}
+test "the goal is reached, and the program decides it" for mend {
+    model "arrive failing: test_average", "arrive fault: average", "use fix {\"old\": \"(len(prices) - 1)\", \"new\": \"len(prices)\"}"
+    expect state(mended) == "reached"
+    expect contains(r.source, "/ len(prices)")
+}
+test "a goal not reached puts the files back" for mend {
+    model "arrive failing: test_average", "arrive fault: average", "use fix {\"old\": \"s = 0\", \"new\": \"s = 5\"}",
+        "open r.source", "open r.report", "search r.source: def", "search r.report: FAILED", "open r.source", "open r.report", "search r.source: return", "search r.source: s", "search r.report: test"
+    expect state(mended) == "undone"
+    expect contains(r.source, "s = 0")
+    expect contains(r.report, "all passed") == false
+}
+test "saying it is done does not make it done" for mend {
+    model "arrive failing: test_average", "arrive fault: average", "arrive mended: true", "use fix {\"old\": \"(len(prices) - 1)\", \"new\": \"len(prices)\"}"
+    expect state(mended) == "reached"
+}
+
+// A person writes the goal, and the run lays its own way to it.
+agent selfmend(r: Repair) {
+    reach mended grafts 2 using fix { }
+}
+test "with no way written, the goal alone is enough to set out" for selfmend {
+    model "use fix {\"old\": \"(len(prices) - 1)\", \"new\": \"len(prices)\"}"
+    expect state(mended) == "reached"
+}
+test "the goal alone: a report that does not say all passed is refused" for goal mended {
+    with r.report = "FAILED test_average"
+    expect refused
+}
+test "a run cannot lay an easier goal in place of the people's one" for selfmend {
+    model "use lay {\"before\": \"mended\", \"waypoint\": \"waypoint mended \\\"Easier\\\" requires contains(r.source, \\\"s = 5\\\")\"}",
+        "use fix {\"old\": \"s = 0\", \"new\": \"s = 5\"}",
+        "use fix {\"old\": \"s = 5\", \"new\": \"s = 0\"}",
+        "use fix {\"old\": \"(len(prices) - 1)\", \"new\": \"len(prices)\"}"
+    expect state(mended) == "reached"
+    expect contains(r.source, "s = 0")
+    expect contains(r.source, "/ len(prices)")
+}

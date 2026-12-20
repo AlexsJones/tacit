@@ -6,9 +6,11 @@ use sha2::{Digest, Sha256};
 fn sha(kind: &str, text: &str) -> String { let mut h = Sha256::new(); h.update(format!("{kind}:{}:", text.len())); h.update(text); format!("{:x}", h.finalize()) }
 /// Every part by its own fingerprint, taken from the program as read and not from the file, so spacing and comments do not count.
 fn parts(p: &Program) -> Vec<(String, String, String)> {
-    let none = Program { tools: vec![], contexts: vec![], agents: vec![], tests: vec![], goals: vec![] };
+    let none = Program { tools: vec![], contexts: vec![], agents: vec![], tests: vec![], goals: vec![], aims: vec![] };
     let mut v = vec![];
     for t in &p.tools { let s = show_tool(t); v.push((if t.twin.is_some() { "word" } else { "tool" }.to_string(), t.name.clone(), s)) }
+    // A goal has a fingerprint of its own, so the way to it can change while the goal provably does not.
+    for a in &p.aims { v.push(("goal".into(), a.name.clone(), show_aim(a))) }
     for c in &p.contexts { v.push(("context".into(), c.name.clone(), show(&Program { contexts: vec![c.clone()], ..none.clone() }))) }
     // Which words a waypoint is offered follows from the words themselves.
     for a in &p.agents { let mut a = a.clone(); bare(&mut a.body, p); v.push(("agent".into(), a.name.clone(), show(&Program { agents: vec![a], ..none.clone() }))) }

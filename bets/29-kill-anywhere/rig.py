@@ -35,6 +35,21 @@ PROGRAMS = {
               ["arrive fault: total", 'use fix {"old": "s = 0", "new": "s = 5"}', 'use fix {"old": "s + p", "new": "s - p"}',
                "arrive fault: total", "arrive fault: average", FIX]),
 }
+# Programs with a goal block (2026-12-20), run with ONLY=diagnosed,mend. Not part of the 200 moments of the bet.
+GOALS = {
+    "diagnosed": ("examples/diagnosed.tac", None, False,
+                  ["arrive component: checkout", "arrive component: ledger-db", "arrive deploy: d-1001", "arrive deploy: d-1002", "arrive owner: team-ledger"]),
+    # not reached in 12 steps, so the goal is undone and the files are put back
+    "mend": ("bets/29-kill-anywhere/mend.tac", "examples/repair", True,
+             ["arrive failing: test_average", "arrive fault: average", 'use fix {"old": "s = 0", "new": "s = 5"}', "open r.source", "open r.report",
+              "search r.source: def", "search r.report: FAILED", "open r.source", "open r.report", "search r.source: return", "search r.source: s", "search r.report: test"]),
+}
+ALL = {**PROGRAMS, **GOALS}
+
+
+def chosen():
+    only = [n for n in os.environ.get("ONLY", "").split(",") if n]
+    return [(n, ALL[n]) for n in only] if only else list(PROGRAMS.items())
 
 
 def to_call(s):
@@ -92,7 +107,7 @@ class StandIn:
 
 
 def start(name, url, log, work, errs):
-    prog, data, tools, _ = PROGRAMS[name]
+    prog, data, tools, _ = ALL[name]
     cmd = [str(TACIT), "run", prog, "--model", url, "--resume" if log.exists() else "--out", str(log)]
     if tools: cmd += ["--work", str(work)]
     if data: cmd += ["--data", data]
@@ -179,7 +194,7 @@ def bet(out, kills_each, cuts_each):
     stand = StandIn(float(os.environ.get("DELAY", "0.05"))); base = stand.serve()
     results, lines = open(out / "results.jsonl", "w"), []
     total = {"moments": 0, "same": 0}
-    for name, (prog, data, tools, script) in PROGRAMS.items():
+    for name, (prog, data, tools, script) in chosen():
         rng, d = random.Random(f"kill-anywhere-{name}"), out / name
         d.mkdir()
 
@@ -235,7 +250,7 @@ def bet(out, kills_each, cuts_each):
 def look():
     stand = StandIn(0.0); base = stand.serve()
     out = Path(os.environ.get("TMPDIR", "/tmp")) / f"tacit-kill-look-{os.getpid()}"; out.mkdir()
-    for name, (prog, data, tools, script) in PROGRAMS.items():
+    for name, (prog, data, tools, script) in chosen():
         stand.scripts[name] = script
         span, code = whole(name, f"{base}/t/{name}", out, name)
         log = recording(out / f"{name}.log") if (out / f"{name}.log").exists() else []

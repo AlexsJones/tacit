@@ -21,7 +21,7 @@ pub enum Policy { None, Eager, Cards }
 pub struct Mark { msgs: usize, pub told: BTreeMap<String, u32>, pub seen: Deps }
 pub struct Outcome { pub name: String, pub committed: bool, pub attempts: u32, pub value: String, pub checks: Vec<(String, bool)>, pub basis: Deps, pub unopened: Vec<String>, pub notes: Vec<String>, /** still in scope */ pub live: bool, /** answered by code */ pub settled: bool }
 #[derive(Default)]
-pub struct Cost { pub turns: u64, pub prompt: u64, pub cached: u64, pub output: u64, pub reads: u64, pub peak: u64, pub acts: u64 }
+pub struct Cost { pub turns: u64, pub prompt: u64, pub cached: u64, pub output: u64, pub reads: u64, pub peak: u64, pub acts: u64, /** model and tool time, as recorded */ pub ms: u64 }
 
 /// Why something was not accepted: checks that were false, what it rested on that has moved, and a refused answer underneath it.
 pub struct Verdict { pub failed: Vec<String>, pub stale: Vec<(String, String)>, pub on: Option<String> }
@@ -29,13 +29,14 @@ impl Verdict { pub fn ok(&self) -> bool { self.failed.is_empty() && self.stale.i
 
 pub struct Rt<'a> {
     pub cells: Vec<Cell>, pub outcomes: Vec<Outcome>, pub cost: Cost, pub log: Vec<Value>,
+    /** the goal blocks of the program */ pub aims: Vec<Aim>, /** what became of each goal set out for: reached, not done, refused, undone */ pub states: BTreeMap<String, String>,
     pub tools: Vec<Tool>, pub world: World, pub approved: Vec<String>,
     /** fields to look at again when the world changes */ pub watched: Vec<(String, Expr)>,
     /** everything the model was ever sent, kept for tests */ #[cfg(test)] pub shown: Vec<Value>,
     /** what tools called inside checks said, for the files as they were */ looked: BTreeMap<String, (bool, String)>,
     /** what the driver gave each call it made */ pub given: BTreeMap<String, String>, /** calls that failed */ pub flops: Vec<String>, /** words it added to the language */ pub coined: Vec<String>, /** what the goal asks for */ pub aim: String, /** the second author's own last script for each word, whether or not it got in */ pub seconds: BTreeMap<String, (usize, String)>, /** something to tell the worker about the word just made */ pub remark: String, /** how often the two versions of a word have differed in a row */ pub split: BTreeMap<String, u32>,
     pub traced: bool, /** the rules this recording was made under; old ones keep theirs */ pub kernel: u64, /** only lay the waypoints, do not set out */ pub planning: bool, pub head: Option<Value>, /** where the recording is kept as it happens, and how much of it is there */ pub sink: Option<(PathBuf, usize)>,
-    agent: &'a Agent, model: Model, pub policy: Policy, plan: Value,
+    pub agent: &'a Agent, model: Model, pub policy: Policy, plan: Value,
     pub msgs: Vec<Value>, pub now: Mark, marks: BTreeMap<String, Mark>, asks: usize, after: Vec<(usize, String, Expr)>,
     /// Outer values that rest on a refused belief whose scope has ended.
     tainted: BTreeMap<String, String>,
@@ -69,7 +70,8 @@ pub fn grep(t: &str, pat: &str) -> Vec<String> {
 
 impl<'a> Rt<'a> {
     pub fn new(p: &Program, agent: &'a Agent, model: Model, policy: Policy, plan: Value, world: World, with: &[(String, Expr)], after: Vec<(usize, String, Expr)>) -> Result<Self, String> {
-        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), #[cfg(test)] shown: vec![], looked: BTreeMap::new(), given: BTreeMap::new(), flops: vec![], coined: vec![], aim: String::new(), seconds: BTreeMap::new(), remark: String::new(), split: BTreeMap::new(), kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
+        let mut world = world; world.timed = p.aims.iter().any(|a| a.ms.is_some());
+        let mut r = Rt { cells: vec![], outcomes: vec![], cost: Cost::default(), log: vec![], aims: p.aims.clone(), states: BTreeMap::new(), tools: p.tools.clone(), world, approved: vec![], watched: vec![], traced: reach::has_reach(&agent.body), #[cfg(test)] shown: vec![], looked: BTreeMap::new(), given: BTreeMap::new(), flops: vec![], coined: vec![], aim: String::new(), seconds: BTreeMap::new(), remark: String::new(), split: BTreeMap::new(), kernel: if reach::has_reach(&agent.body) { KERNEL } else { 1 }, planning: false, head: None, sink: None, agent, model, policy, plan, msgs: vec![json!({"role": "system", "content": if reach::has_reach(&agent.body) { reach::SYSTEM } else { SYSTEM }})],
             now: Mark::default(), marks: BTreeMap::new(), asks: 0, after, tainted: BTreeMap::new(), control: vec![] };
         for f in &p.contexts.iter().find(|c| c.name == agent.ctx).ok_or("no such context")?.fields {
             let name = format!("{}.{}", agent.param, f.name);
@@ -187,6 +189,8 @@ impl<'a> Rt<'a> {
                 (Val::S(self.looked.get(&key).ok_or(format!("KERNEL: `{f}` was used before it was run"))?.1.clone()), deps)
             }
             Expr::Call(f, a) if f == "asked" && a.is_empty() => (Val::I(self.asks as i64), Deps::new()),
+            // What became of a goal: "open" until a run has set out for it and stopped.
+            Expr::Call(f, a) if f == "state" => { let Some(Expr::Ref(n)) = a.first() else { return Err("`state` takes a goal name".into()) }; (Val::S(self.states.get(n).cloned().unwrap_or("open".into())), Deps::new()) }
             Expr::Call(f, a) if ["committed", "attempts", "settled", "commits"].contains(&f.as_str()) => {
                 let Some(Expr::Ref(n)) = a.first() else { return Err(format!("`{f}` takes a belief name")) };
                 let o = self.outcomes.iter().rev().find(|o| o.name == *n);
@@ -294,7 +298,7 @@ impl<'a> Rt<'a> {
             // A refusal by the model server is part of what happened, so it is recorded too.
             Err(e) => { if e.starts_with("model error") { self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": "!error", "args": {"error": e}})) } return Err(e) }
         };
-        self.cost.turns += 1; self.cost.prompt += r.prompt; self.cost.cached += r.cached; self.cost.output += r.output; self.cost.peak = self.cost.peak.max(r.prompt);
+        self.cost.turns += 1; self.cost.ms += r.ms; self.cost.prompt += r.prompt; self.cost.cached += r.cached; self.cost.output += r.output; self.cost.peak = self.cost.peak.max(r.prompt);
         self.log.push(json!({"event": "turn", "ask": site, "request": req, "tool": r.tool, "args": r.args, "prompt": r.prompt, "cached": r.cached, "output": r.output}));
         if self.traced { let e = self.log.last_mut().unwrap(); if !r.forks.is_null() { e["forks"] = r.forks.clone() } if r.ms > 0 { e["ms"] = json!(r.ms) } if r.forced { e["forced"] = json!(true) } }
         // Written down the moment it arrives: a run killed while acting on this answer does not ask for it again.
@@ -536,7 +540,10 @@ impl<'a> Rt<'a> {
                     self.decided(&deps, &[then, other])?;
                     if stopped { return Ok(true) }
                 }
-                Kind::Reach { goal, within, grafts, coins, points } => self.reach(goal, *within, *grafts, *coins, points)?,
+                Kind::Reach { goal, within, grafts, coins, using, points } => match self.aims.iter().find(|a| a.name == *goal).cloned() {
+                    Some(a) => self.reach_goal(&a, *grafts, *coins, using, points)?,
+                    None => self.reach(goal, *within, *grafts, *coins, points, None)?,
+                },
                 Kind::Stop => return Ok(true),
                 Kind::Yield(_) => return Err("`yield` outside `settle`".into()),
             }
