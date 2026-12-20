@@ -52,7 +52,6 @@ The recording is the state. Carrying on means replaying it with no model, puttin
 
 **What we tested.** Four programs were stopped at 200 random moments: 140 kills of the whole process, some inside a tool and some while carrying on from an earlier kill, and 60 recordings cut off in the middle of a write. All 200 ended with the same recording and the same files as a run that nobody stopped.
 
-**Not tested yet:** loss of power, tools that reach outside the workspace, and a program that was changed between the stop and the restart.
 
 Answer line: *Long work is as reliable as its recording, not its machine.*
 

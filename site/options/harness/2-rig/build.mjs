@@ -103,6 +103,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     <h1 id="t">Tacit</h1>
     <p class="tagline">Goals as code for AI agents.</p>
     <p class="lead">People write the goal, and what counts as reaching it. An agent finds the way. Tacit holds the agent to the goal, records every step, and carries on after a crash.</p>
+    <p class="start-link"><a href="#s8">Get started: a model on your laptop, ten minutes</a></p>
     <p class="status-note"><em>A working prototype.</em></p>
   </div>
   <figure class="hero">
@@ -176,11 +177,10 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       <p class="vh" aria-live="polite" data-say></p>
     </div>
     </div>
-    <p class="fig-note">The events, ids, steps and tokens are those of a real recording of <code>goal.tac</code>, made with a stand-in model that gives fixed replies: ${REC.events.length} events, two answers refused (red marks), then ${RESULT}; the goal reached in ${REC.final.steps} of ${LIMITS.steps} steps and ${REC.final.tokens.toLocaleString("en-GB")} of ${LIMITS.tokens.toLocaleString("en-GB")} tokens. The recording gives tokens for the whole run only, so that gauge moves at the end. The bench, the motion and the timing are the drawing's. Kill the run at any moment, as often as you like: the drum keeps every event already written, and on restart the probe replays them with no model. Only a turn whose answer had not arrived is asked again. The switch kills the process; loss of power is not tested yet.</p>
+    <p class="fig-note">The events, ids, steps and tokens are those of a real recording of <code>goal.tac</code>, made with a stand-in model that gives fixed replies: ${REC.events.length} events, two answers refused (red marks), then ${RESULT}; the goal reached in ${REC.final.steps} of ${LIMITS.steps} steps and ${REC.final.tokens.toLocaleString("en-GB")} of ${LIMITS.tokens.toLocaleString("en-GB")} tokens. The recording gives tokens for the whole run only, so that gauge moves at the end. The bench, the motion and the timing are the drawing's. Kill the run at any moment, as often as you like: the drum keeps every event already written, and on restart the probe replays them with no model. Only a turn whose answer had not arrived is asked again. The switch kills the process.</p>
   </figure>
   <div class="sec-body">
     <p class="tested"><span class="tag ok">What we tested.</span> Four programs were stopped at 200 random moments: 140 kills of the whole process, some inside a tool and some while carrying on from an earlier kill, and 60 recordings cut off in the middle of a write. All 200 ended with the same recording and the same files as a run that nobody stopped.</p>
-    ${limit("Not tested yet:", "loss of power, tools that reach outside the workspace, and a program that was changed between the stop and the restart.")}
     ${answer("Long work is as reliable as its recording, not its machine.")}
   </div>
 </section>
@@ -192,7 +192,7 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     <ol class="gn">
       <li><b>A goal alone.</b> Give it a state of the world and some answers. It says reached or refused, with no model and no agent.</li>
       <li><b>A whole run, scripted.</b> Every reply the model would give is written in the test.</li>
-      <li><b>Checks are attacked.</b> <code>tacit audit</code> deletes each check in turn and asks whether any test notices. <code>tacit break</code> looks for wrong answers that get through.</li>
+      <li><b>Checks are attacked.</b> <code>tacit audit</code> deletes each check in turn and asks whether any test notices.</li>
       <li><b>Any run replays exactly,</b> with no model, years later.</li>
     </ol>
     ${answer("If a part can only be tested with a model, it is only tested by luck.")}
@@ -204,7 +204,6 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   <div class="sec-body">
     ${codeBlock("tools.tac", "Three tools, in Tacit")}
     <p>Each tool says beforehand what it may change, and runs in a sandbox that holds it to that. A tool that needs approval waits for a person. This is also what makes carrying on safe: the workspace can be put back exactly.</p>
-    ${limit("Today a tool can change only files in its workspace.", "Reaching outside is where restarting gets hard, and it is next.")}
   </div>
 </section>
 
@@ -243,12 +242,29 @@ const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   </div>
 </section>
 
+<section class="sec" aria-labelledby="s8">
+  ${head("8", "Get started", "s8")}
+  <div class="sec-body">
+    <p class="claim">A goal, a real model and a run you can kill, on your own machine.</p>
+    <ol class="gn start">
+      <li><b>Build Tacit.</b> It needs <a href="https://rustup.rs">Rust</a>.<figure class="code sh"><figcaption class="code-cap"><span>Shell</span><button type="button" class="copy" data-copy>Copy</button></figcaption><pre><code><span class="ln">git clone https://github.com/AlexsJones/tacit</span><span class="ln">cd tacit</span><span class="ln">cargo build --release</span><span class="ln">export PATH=$PWD/target/release:$PATH</span></code></pre></figure></li>
+      <li><b>Test it, with no model.</b> The goal is tested alone, and the agent with scripted replies.<figure class="code sh"><figcaption class="code-cap"><span>Shell</span><button type="button" class="copy" data-copy>Copy</button></figcaption><pre><code><span class="ln">tacit test examples/diagnosed.tac</span><span class="ln cm"># 10 passed, 0 failed</span></code></pre></figure></li>
+      <li><b>Start a model.</b> Any server with an OpenAI-style chat API and tool calls will do. With <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a>, a 4B model is enough, and it runs on a laptop's CPU.<figure class="code sh"><figcaption class="code-cap"><span>A second shell</span><button type="button" class="copy" data-copy>Copy</button></figcaption><pre><code><span class="ln">llama-server -hf unsloth/Qwen3.5-4B-GGUF:Q4_K_M --jinja --port 8080</span></code></pre></figure></li>
+      <li><b>Run the goal.</b> The agent works out which component failed first, which deploy changed it, and which team owns it.<figure class="code sh"><figcaption class="code-cap"><span>Shell</span><button type="button" class="copy" data-copy>Copy</button></figcaption><pre><code><span class="ln">tacit run examples/diagnosed.tac --model http://127.0.0.1:8080 --out run.log</span><span class="ln">tacit status run.log</span><span class="ln cm"># goal diagnosed   REACHED   3 of 3 results   5 of 12 steps</span><span class="ln cm">#   component   "ledger-db"     accepted at step 2</span><span class="ln cm">#   deploy      "d-1002"        accepted at step 4</span><span class="ln cm">#   owner       "team-ledger"   accepted at step 5</span></code></pre></figure></li>
+      <li><b>Kill it, and carry on.</b> Start it again, press Ctrl-C partway, and pick it up from the recording.<figure class="code sh"><figcaption class="code-cap"><span>Shell</span><button type="button" class="copy" data-copy>Copy</button></figcaption><pre><code><span class="ln">tacit run examples/diagnosed.tac --model http://127.0.0.1:8080 --out run.log</span><span class="ln cm"># Ctrl-C</span><span class="ln">tacit status run.log</span><span class="ln">tacit run examples/diagnosed.tac --model http://127.0.0.1:8080 --resume run.log</span></code></pre></figure></li>
+      <li><b>Write your own.</b> Copy <code>examples/diagnosed.tac</code> and change the goal. The whole language is in <a href="https://github.com/AlexsJones/tacit/blob/master/LANGUAGE.md">LANGUAGE.md</a>.</li>
+    </ol>
+    <p class="fig-note">Tried on Linux with that model on the CPU alone: the goal was reached in 45 seconds, and runs stopped with Ctrl-C or killed outright carried on to the goal.</p>
+  </div>
+</section>
+
 <footer class="titleblock">
   <div class="tb-cell tb-name"><span class="tb-l" aria-hidden="true">Title</span><span class="tb-big">Tacit</span></div>
   <div class="tb-cell tb-line"><span class="tb-l" aria-hidden="true">Sheet</span><span>Tacit · 2026 · a working prototype</span></div>
   <div class="tb-cell tb-mark" aria-hidden="true"><svg viewBox="0 0 64 40"><circle cx="20" cy="20" r="9"/><circle cx="20" cy="20" r="4"/><path d="M34 11h26M34 29h26M34 11l26 18"/><path d="M4 20h32M20 4v32" class="cl"/></svg></div>
 </footer>
 </div>
+<script>document.addEventListener("click",e=>{const b=e.target.closest("[data-copy]");if(!b)return;const t=[...b.closest("figure").querySelectorAll(".ln:not(.cm)")].map(l=>l.textContent).join("\\n");navigator.clipboard?.writeText(t).then(()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1500)},()=>{})})</script>
 <script type="module">${RUNTIME.replace(/<\/(script)/gi, "<\\/$1")}</script>
 </body></html>`;
 

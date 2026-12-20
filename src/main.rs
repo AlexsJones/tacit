@@ -238,7 +238,7 @@ fn main() {
                 println!("goal {}   {state}{}   {}", a.name, if a.gives.is_empty() { String::new() } else { format!("   {got} of {} results", a.gives.len()) }, lim.join(" · "));
                 for (g, _) in &a.gives { match at.get(g) { Some((v, n)) => println!("  {g:12} {v}   accepted at step {n}"), None => println!("  {g:12} (open)") } }
                 if let Some(w) = e.and_then(|e| e["why"].as_str()).filter(|w| !w.is_empty()) { println!("  {w}") }
-                if e.is_none() && !ended { println!("  stopped at step {steps}: the run was cut short. Carry on with: tacit run {file} --resume {f}") }
+                if e.is_none() && !ended { println!("  stopped at step {steps}: the run was cut short. Carry on with: tacit run {file} --model URL --resume {f}") }
             }
         }
         "replay" => {
