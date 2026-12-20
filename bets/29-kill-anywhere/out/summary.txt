@@ -1,0 +1,6 @@
+incident  one run  0.42 s, 6 model calls, 25 events | kills 35 of 35 the same (in tacit 1, in a tool 0, waiting for the model 34) | cuts 15 of 15 the same | model calls asked again, per kill trial: {0: 3, 1: 23, 2: 2}
+loops     one run  0.32 s, 4 model calls, 23 events | kills 35 of 35 the same (in tacit 0, in a tool 0, waiting for the model 35) | cuts 15 of 15 the same | model calls asked again, per kill trial: {0: 6, 1: 18, 2: 4}
+repair    one run  0.57 s, 6 model calls, 32 events | kills 35 of 35 the same (in tacit 0, in a tool 4, waiting for the model 31) | cuts 15 of 15 the same | model calls asked again, per kill trial: {0: 5, 1: 25, 2: 2}
+doubt     one run  0.72 s, 6 model calls, 43 events | kills 35 of 35 the same (in tacit 0, in a tool 14, waiting for the model 21) | cuts 15 of 15 the same | model calls asked again, per kill trial: {0: 4, 1: 22, 2: 4}
+
+The same recording and the same files as a run nobody stopped: 200 of 200 moments.

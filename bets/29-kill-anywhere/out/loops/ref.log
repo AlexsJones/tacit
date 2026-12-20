@@ -1,0 +1,23 @@
+{"event":"run","program":"examples/loops.tac","policy":"cards","data":"examples","plan":null}
+{"event":"value","name":"q.tickets","version":1,"from":[],"value":"T-1 printer on fire\nT-2 password reset\nT-3 screen flickers"}
+{"event":"value","name":"q.staff","version":1,"from":[],"value":"ana = hardware\nbo = accounts"}
+{"event":"value","name":"q.note","version":1,"from":[],"value":"nothing yet"}
+{"event":"value","name":"ticket","version":1,"from":["q.tickets@1"],"value":"T-1 printer on fire"}
+{"event":"turn","ask":"team","request":"b992c98e85b9cdf7","tool":"answer","args":{"value":"hardware"},"prompt":189,"cached":0,"output":5}
+{"event":"value","name":"team","version":1,"from":["q.note@1","q.staff@1","q.tickets@1","ticket@1"],"value":"hardware"}
+{"event":"commit","name":"team","ok":true,"attempt":1,"value":"hardware","failed":[],"rests_on_refused":null,"stale":[]}
+{"event":"value","name":"q.note","version":1,"from":["q.tickets@1","team@1","ticket@1"],"value":"T-1 printer on fire went to hardware"}
+{"event":"value","name":"ticket","version":1,"from":["q.tickets@1"],"value":"T-2 password reset"}
+{"event":"turn","ask":"team","request":"c1957237e1ba7400","tool":"answer","args":{"value":"accounts"},"prompt":195,"cached":0,"output":5}
+{"event":"value","name":"team","version":1,"from":["q.note@2","q.staff@1","q.tickets@1","ticket@1"],"value":"accounts"}
+{"event":"commit","name":"team","ok":true,"attempt":1,"value":"accounts","failed":[],"rests_on_refused":null,"stale":[]}
+{"event":"value","name":"q.note","version":2,"from":["q.tickets@1","team@1","ticket@1"],"value":"T-2 password reset went to accounts"}
+{"event":"value","name":"ticket","version":1,"from":["q.tickets@1"],"value":"T-3 screen flickers"}
+{"event":"turn","ask":"team","request":"7c80b90aef0008d2","tool":"answer","args":{"value":"hardware"},"prompt":195,"cached":0,"output":5}
+{"event":"value","name":"team","version":1,"from":["q.note@3","q.staff@1","q.tickets@1","ticket@1"],"value":"hardware"}
+{"event":"commit","name":"team","ok":true,"attempt":1,"value":"hardware","failed":[],"rests_on_refused":null,"stale":[]}
+{"event":"value","name":"q.note","version":3,"from":["q.tickets@1","team@1","ticket@1"],"value":"T-3 screen flickers went to hardware"}
+{"event":"turn","ask":"urgent","request":"592292bf634bde88","tool":"answer","args":{"value":"true"},"prompt":181,"cached":0,"output":4}
+{"event":"value","name":"urgent","version":1,"from":["q.note@4","q.staff@1","q.tickets@1"],"value":"true"}
+{"event":"commit","name":"urgent","ok":true,"attempt":1,"value":"true","failed":[],"rests_on_refused":null,"stale":[]}
+{"event":"end","error":null}

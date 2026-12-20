@@ -1,0 +1,32 @@
+{"event":"run","program":"examples/repair/repair.tac","policy":"cards","data":"examples/repair","plan":null,"approved":[],"by":{"model":"stand-in","seed":1,"temp":0.0,"program":"94b9521955da2817"},"kernel":15}
+{"event":"file","key":"calc.py","text":"def total(prices):\n    s = 0\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / (len(prices) - 1)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n"}
+{"event":"value","name":"r.source","version":1,"from":[],"value":"def total(prices):\n    s = 0\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / (len(prices) - 1)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n","seen":{}}
+{"event":"act","key":["check",{},"3b9c56c72cba0ad4"],"ok":true,"output":"FAILED test_average: got 6.0, wanted 4\n1 failed","wrote":{},"first":{},"barred":false}
+{"event":"value","name":"r.report","version":1,"from":[],"value":"FAILED test_average: got 6.0, wanted 4\n1 failed","seen":{}}
+{"event":"turn","ask":"done","request":"00c99a678c975d60","tool":"arrive_failing","args":{"value":"test_total"},"prompt":288,"cached":0,"output":5,"ms":64}
+{"event":"value","name":"failing","version":1,"from":["r.report@1"],"value":"test_total","seen":{"r.report@1":"shown"}}
+{"event":"commit","name":"failing","ok":false,"attempt":1,"value":"test_total","failed":["mentions(grep(r.report, \"FAILED\"), failing)"],"rests_on_refused":null,"stale":[]}
+{"event":"turn","ask":"done","request":"c14fddb487d48a29","tool":"arrive_failing","args":{"value":"average"},"prompt":380,"cached":0,"output":5,"ms":67}
+{"event":"value","name":"failing","version":2,"from":["r.report@1"],"value":"average","seen":{"r.report@1":"shown"}}
+{"event":"commit","name":"failing","ok":false,"attempt":2,"value":"average","failed":["mentions(grep(r.report, \"FAILED\"), failing)","like(failing, \"test_*\")"],"rests_on_refused":null,"stale":[]}
+{"event":"turn","ask":"done","request":"f43936a6327cc237","tool":"arrive_failing","args":{"value":"test_average"},"prompt":478,"cached":0,"output":6,"ms":66}
+{"event":"value","name":"failing","version":3,"from":["r.report@1"],"value":"test_average","seen":{"r.report@1":"shown"}}
+{"event":"commit","name":"failing","ok":true,"attempt":3,"value":"test_average","failed":[],"rests_on_refused":null,"stale":[]}
+{"event":"arrive","name":"failing","by":"claimed"}
+{"event":"turn","ask":"done","request":"f38c2175d2aa03f2","tool":"arrive_fault","args":{"value":"mean"},"prompt":299,"cached":0,"output":4,"ms":66}
+{"event":"value","name":"fault","version":1,"from":["failing@3","r.report@1"],"value":"mean","seen":{"failing@3":"quoted","r.report@1":"shown"}}
+{"event":"commit","name":"fault","ok":false,"attempt":1,"value":"mean","failed":["contains(r.source, \"def {fault}(\")"],"rests_on_refused":null,"stale":[]}
+{"event":"turn","ask":"done","request":"99b4e6906c9e5643","tool":"arrive_fault","args":{"value":"average"},"prompt":385,"cached":0,"output":5,"ms":66}
+{"event":"value","name":"fault","version":2,"from":["failing@3","r.report@1"],"value":"average","seen":{"failing@3":"quoted","r.report@1":"shown"}}
+{"event":"commit","name":"fault","ok":true,"attempt":2,"value":"average","failed":[],"rests_on_refused":null,"stale":[]}
+{"event":"arrive","name":"fault","by":"claimed"}
+{"event":"turn","ask":"done","request":"97bc474b0f0b7c60","tool":"fix","args":{"old":"(len(prices) - 1)","new":"len(prices)"},"prompt":285,"cached":0,"output":12,"ms":65}
+{"event":"act","key":["fix",{"new":"len(prices)","old":"(len(prices) - 1)"},"03cbd206bd97fc0b"],"ok":true,"output":"calc.py changed","wrote":{"calc.py":"def total(prices):\n    s = 0\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / len(prices)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n"},"first":{"calc.py":"def total(prices):\n    s = 0\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / (len(prices) - 1)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n"},"barred":false}
+{"event":"value","name":"fix#1","version":1,"from":[],"value":"calc.py changed","seen":{},"cause":{"failing@3":"reached before acting","fault@2":"reached before acting","r.report@1":"shown"}}
+{"event":"file","key":"calc.py","text":"def total(prices):\n    s = 0\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / len(prices)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n"}
+{"event":"value","name":"r.source","version":2,"from":[],"value":"def total(prices):\n    s = 0\n    for p in prices:\n        s = s + p\n    return s\n\n\ndef average(prices):\n    return total(prices) / len(prices)\n\n\ndef discount(price, percent):\n    return price - price * percent / 100\n","seen":{},"cause":{"failing@3":"reached before acting","fault@2":"reached before acting","r.report@1":"shown"}}
+{"event":"act","key":["check",{},"3b9c56c72cba0ad4"],"ok":true,"output":"all passed","wrote":{},"first":{},"barred":false}
+{"event":"value","name":"r.report","version":2,"from":[],"value":"all passed","seen":{},"cause":{"failing@3":"reached before acting","fault@2":"reached before acting"}}
+{"event":"value","name":"done","version":1,"from":["fault@2","r.report@2"],"value":"true","seen":{"fault@2":"on the way here","r.report@2":"used"}}
+{"event":"arrive","name":"done","by":"measured"}
+{"event":"end","error":null}
